@@ -6,4 +6,4 @@ description: Read before you define Zedflow behavior or assess a technology for 
 
 ## Owns
 
-- The [product intent](intent.md): purpose, composition, resources, context, runs, interaction, and evolution.
+- The [product intent](intent.md): purpose, composition, resources, request context, runs, interaction, evolution, and the responsibility test.

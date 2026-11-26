@@ -27,8 +27,11 @@
   },
   "include": [
     "packages/*/src/**/*.ts",
-    "test/**/*.ts",
-    "dev/**/*.ts",
+    "packages/*/tests/**/*.ts",
+    "packages/*/bin/**/*.ts",
+    "packages/machines/*/src/**/*.ts",
+    "packages/machines/*/tests/**/*.ts",
+    "tests/**/*.ts",
     "vite.config.ts",
     "scripts/**/*.ts",
     "src/**/*.ts"

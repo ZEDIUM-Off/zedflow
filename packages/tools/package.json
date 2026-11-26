@@ -4,14 +4,20 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
-    "./names": "./src/names.ts"
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vp test run packages/tools/",
+    "test:unit": "vp test run packages/tools/src/",
+    "test:business": "vp test run packages/tools/tests/",
+    "test:attest": "python3 ../../scripts/testing/attest.py tools",
+    "test:attested": "python3 ../../scripts/testing/attest.py tools --check"
   },
   "dependencies": {
     "@earendil-works/pi-ai": "1.5.2",
     "@earendil-works/pi-codemode": "1.5.2",
     "@earendil-works/pi-coding-agent": "1.5.2",
-    "@zf/core": "workspace:*",
-    "typebox": "1.3.27"
+    "@zf/config": "workspace:*",
+    "zod": "4.6.7"
   }
 }

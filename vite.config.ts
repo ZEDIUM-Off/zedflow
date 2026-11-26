@@ -4,7 +4,7 @@ import { rulesFor, structuralRules } from './scripts/lint/profile.ts';
 
 export default defineConfig({
   fmt: {
-    ignorePatterns: ['references/**', 'docs/**', 'AGENTS.md', 'README.md'],
+    ignorePatterns: ['references/**', 'docs/**', 'AGENTS.md', 'README.md', '**/machine.zf.json'],
     printWidth: 100,
     tabWidth: 2,
     useTabs: false,
@@ -20,6 +20,19 @@ export default defineConfig({
     jsPlugins: [{ name: 'zf', specifier: './scripts/lint/plugin.ts' }],
     rules: {
       'zf/arrow-functions': 'error',
+      // Run data stays on the operator host: only the local graph library @statelyai/graph is allowed.
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@statelyai/**', '!@statelyai/graph'],
+              message:
+                'Only @statelyai/graph is allowed; other Stately modules can send data to Stately services. See docs/domains/development/references.md.',
+            },
+          ],
+        },
+      ],
       'func-style': ['error', 'expression', { overrides: { namedExports: 'expression' } }],
       'prefer-const': 'error',
       'prefer-arrow-callback': 'error',
@@ -55,12 +68,20 @@ export default defineConfig({
     },
     overrides: [
       {
-        files: ['**/test/**/*.ts'],
-        excludeFiles: ['**/test/support/**'],
+        files: ['**/*.unit.test.ts', '**/tests/**/*.test.ts'],
         rules: { ...rulesFor(limits.test), 'typescript/explicit-function-return-type': 'off' },
       },
       { files: ['**/machines/**/*.ts'], rules: rulesFor(limits.machine) },
     ],
   },
-  test: { include: ['test/**/*.test.ts'], environment: 'node' },
+  test: {
+    include: [
+      'packages/*/src/**/*.unit.test.ts',
+      'packages/*/tests/**/*.test.ts',
+      'packages/machines/*/src/**/*.unit.test.ts',
+      'packages/machines/*/tests/**/*.test.ts',
+      'tests/**/*.test.ts',
+    ],
+    environment: 'node',
+  },
 });

@@ -6,11 +6,14 @@
   "exports": {
     ".": "./src/index.ts"
   },
-  "dependencies": {
-    "@zf/core": "workspace:*",
-    "proper-lockfile": "4.1.2"
+  "scripts": {
+    "test": "vp test run packages/config/",
+    "test:unit": "vp test run packages/config/src/",
+    "test:business": "vp test run packages/config/tests/",
+    "test:attest": "python3 ../../scripts/testing/attest.py config",
+    "test:attested": "python3 ../../scripts/testing/attest.py config --check"
   },
-  "devDependencies": {
-    "@types/proper-lockfile": "4.1.4"
+  "dependencies": {
+    "zod": "4.6.7"
   }
 }

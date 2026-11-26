@@ -9,6 +9,10 @@
   "scripts": {
     "bootstrap": "bash scripts/install.sh",
     "test": "vp test run",
+    "test:repo": "vp test run tests/ --exclude 'packages/**'",
+    "test:attest": "python3 scripts/testing/attest.py tests",
+    "test:attested": "python3 scripts/testing/attest.py tests --check",
+    "test:pyramid": "python3 scripts/testing/pyramid-gate.py --repository",
     "format": "vp fmt",
     "lint": "vp check --deny-warnings",
     "typecheck": "tsc --noEmit",
@@ -20,19 +24,20 @@
   },
   "devDependencies": {
     "@earendil-works/pi-ai": "1.5.2",
-    "@statelyai/sdk": "0.48.0",
+    "@statelyai/graph": "2.6.0",
     "@types/node": "24.10.1",
     "@types/proper-lockfile": "4.1.4",
-    "@zf/capabilities": "workspace:*",
-    "@zf/core": "workspace:*",
+    "@zf/ai": "workspace:*",
+    "@zf/config": "workspace:*",
+    "@zf/kit": "workspace:*",
     "@zf/machines": "workspace:*",
-    "@zf/run": "workspace:*",
     "@zf/storage": "workspace:*",
-    "@zf/xstate": "workspace:*",
+    "@zf/tools": "workspace:*",
     "proper-lockfile": "4.1.2",
     "typescript": "5.9.3",
     "vite-plus": "1.6.0",
-    "xstate": "6.0.0-beta.0"
+    "xstate": "6.0.0-beta.5",
+    "zod": "4.6.7"
   },
   "engines": {
     "node": ">=24.16.0",

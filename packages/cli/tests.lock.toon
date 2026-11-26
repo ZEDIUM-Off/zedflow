@@ -1,0 +1,6 @@
+schema: 1
+scope: "@zf/cli"
+runtime: v24.16.0/linux/arm64
+inputsSha256: 2716f2c5fd60a40ce89cb46170578e5d1ce844318dfea4d24dad561470ba4f8b
+files[1]{path,sha256,result,passed}:
+  "packages/cli/src/command.unit.test.ts",2308c8b0e4c8af8b5681ab20b752c71b14b844b7913fecce55b8f722a4bd8469,passed,2

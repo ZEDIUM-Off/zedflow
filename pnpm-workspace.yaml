@@ -1,5 +1,6 @@
 packages:
   - packages/*
+  - packages/machines/*
 
 verifyDepsBeforeRun: false
 

@@ -19,5 +19,12 @@ description: Read before you organize repository work or prepare an experiment.
 - The [coordinator architecture experiment](coordinator-prototype.md).
 - The [program workspace guide](workspace-loop.md).
 - The [CLI operation guide](cli-kit.md).
-- The [Effect infrastructure evaluation](effect-evaluation.md).
+- The [run lifecycle guide](run-lifecycle.md).
+- The [socket protocol reference](socket-protocol.md).
+- The [machine authoring guide](authoring-machines.md), including the create → refine operator journey and manual recovery.
+- The [agent loop parity boundary](agent-loop-parity.md).
+- The [source release mission report](mission-reports/agent-and-machine-authoring.md).
+- The [Effect infrastructure evaluation](effect-evaluation.md), not adopted.
 - The [code limits guide](code-limits.md).
+- The [reference repositories guide](references.md), including the XState release follow-up.
+- The [mission reports](mission-reports/), including [responsibility cleanup](mission-reports/responsibility-cleanup.md) and [machine trace reading](mission-reports/machine-trace-reading.md).

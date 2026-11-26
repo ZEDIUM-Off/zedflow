@@ -1,0 +1,24 @@
+{
+  "name": "@zf/machine-agent",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vp test run packages/machines/agent/",
+    "test:unit": "vp test run packages/machines/agent/src/",
+    "test:business": "vp test run packages/machines/agent/tests/",
+    "test:attest": "python3 ../../../scripts/testing/attest.py machines/agent",
+    "test:attested": "python3 ../../../scripts/testing/attest.py machines/agent --check"
+  },
+  "dependencies": {
+    "@zf/ai": "workspace:*",
+    "@zf/kit": "workspace:*",
+    "@zf/machine-agent-turn": "workspace:*",
+    "@zf/tools": "workspace:*",
+    "xstate": "6.0.0-beta.5",
+    "zod": "4.6.7"
+  }
+}

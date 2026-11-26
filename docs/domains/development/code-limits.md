@@ -16,8 +16,8 @@ Run `pnpm lint` for the limits alone, or `pnpm check` for the full gate describe
 
 | Profile | Files | Difference |
 |---|---|---|
-| source | Every linted file that no other profile matches, including `test/support/**` | The source thresholds apply. |
-| test | `**/test/**/*.ts`, except `test/support/**` | Statements, complexity, depth, imports, classes, module functions, variables and class members are off. File and function lengths are larger. |
+| source | Every linted file that no other profile matches, including `tests/support/**` | The source thresholds apply. |
+| test | `**/*.unit.test.ts` and `**/tests/**/*.test.ts` | Statements, complexity, depth, imports, classes, module functions, variables and class members are off. File and function lengths are larger. |
 | machine | `**/machines/**/*.ts` | The source limits, with a larger function length and a limit on functions written inside a machine config. |
 
 Lint reports a limit as an error. Lint skips blank lines and comment-only lines when it counts lines.

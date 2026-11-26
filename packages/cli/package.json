@@ -9,18 +9,22 @@
   "exports": {
     ".": "./src/index.ts"
   },
+  "scripts": {
+    "test": "vp test run packages/cli/",
+    "test:unit": "vp test run packages/cli/src/",
+    "test:business": "vp test run packages/cli/tests/",
+    "test:attest": "python3 ../../scripts/testing/attest.py cli",
+    "test:attested": "python3 ../../scripts/testing/attest.py cli --check"
+  },
   "dependencies": {
-    "@earendil-works/pi-ai": "1.5.2",
-    "@earendil-works/pi-schema": "1.5.2",
-    "@zf/capabilities": "workspace:*",
+    "@statelyai/graph": "2.6.0",
+    "@zf/ai": "workspace:*",
     "@zf/config": "workspace:*",
-    "@zf/core": "workspace:*",
+    "@zf/kit": "workspace:*",
     "@zf/machines": "workspace:*",
-    "@zf/manager": "workspace:*",
-    "@zf/run": "workspace:*",
     "@zf/storage": "workspace:*",
     "@zf/tools": "workspace:*",
-    "@zf/tui": "workspace:*",
-    "@zf/xstate": "workspace:*"
+    "xstate": "6.0.0-beta.5",
+    "zod": "4.6.7"
   }
 }

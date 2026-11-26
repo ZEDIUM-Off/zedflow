@@ -1,7 +1,7 @@
 [gitflow]
 	version = 1.0
 	initialized = true
-[gitflow "branch.reboot/xstate"]
+[gitflow "branch.main"]
 	type = base
 	upstreamStrategy = none
 	downstreamStrategy = none
@@ -9,8 +9,8 @@
 	tag = false
 [gitflow "branch.mission"]
 	type = topic
-	parent = reboot/xstate
-	startPoint = reboot/xstate
+	parent = main
+	startPoint = main
 	prefix = mission/
 	upstreamStrategy = merge
 	downstreamStrategy = merge

@@ -6,9 +6,15 @@
   "exports": {
     ".": "./src/index.ts"
   },
+  "scripts": {
+    "test": "vp test run packages/machines/ --exclude 'packages/machines/agent/**' --exclude 'packages/machines/agent-turn/**'",
+    "test:unit": "vp test run packages/machines/src/",
+    "test:business": "vp test run packages/machines/tests/",
+    "test:attest": "python3 ../../scripts/testing/attest.py machines",
+    "test:attested": "python3 ../../scripts/testing/attest.py machines --check"
+  },
   "dependencies": {
-    "@earendil-works/pi-ai": "1.5.2",
-    "@zf/core": "workspace:*",
-    "xstate": "6.0.0-beta.0"
+    "@zf/machine-agent": "workspace:*",
+    "@zf/machine-agent-turn": "workspace:*"
   }
 }

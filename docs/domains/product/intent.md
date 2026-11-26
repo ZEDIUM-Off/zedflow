@@ -37,9 +37,13 @@ The operator needs to choose independent instances or shared resources deliberat
 | Run state | Controls progress and continuation. |
 | Store | Holds work data with an explicit lifetime and access contract. |
 | Service | Supplies a capability to a flow. |
-| Model context | Contains the selected input for one model call. |
+| Machine context | Holds the XState `context` of one machine: control data, work data and checkpoint content. |
+| Request | Contains the system, tools, messages and options of one model call. |
+| Request element | Produces one identified part of a request through its own class. |
 
-The operator needs to compose reusable context strategies that select, transform, and order available sources.
+A machine context can hold request elements, and a request can render machine context data.
+The operator needs request code that selects, transforms, and orders available sources.
+This code lives beside a machine or in a dedicated machine.
 The operator needs to inspect the exact prepared context and trace its parts to their sources.
 The operator needs model context that preserves message roles, tool associations, and compatible media.
 Resource access and model exposure require separate choices.
@@ -74,3 +78,33 @@ Stately Graph offers structural graph operations; XState supplies execution sema
 The operator can assess Pi AI and Pi Code Mode for reuse.
 Stately Agent remains optional.
 The operator must verify technology capabilities against these needs before adoption.
+
+## Responsibility test
+
+Before code adds a capability to Zedflow, the agent asks four questions in order.
+
+1. Does XState, Pi AI or Pi Durable provide it? Use it unchanged.
+2. Can a machine carry it? Ship it as a machine.
+3. Can TypeScript code beside a machine carry it? Leave it to the machine author.
+4. Can another program carry it, such as pnpm or a terminal multiplexer? Leave it outside Zedflow.
+
+Zedflow owns a capability only when each answer is no and several machines need it.
+Zedflow provides mechanisms. A machine chooses each policy, such as turns, sessions, pinning or compaction.
+
+## Boundary decisions
+
+The operator applied the responsibility test to each capability below.
+
+| Capability | Owner | Zedflow keeps |
+|---|---|---|
+| Installation | pnpm | The commands that call pnpm, and the discovery of the machines of an installed package. |
+| Settings | The machine | The primitive that declares a settings contract, and the check of each value against it. |
+| Tools and skills | The machine | The adapter of a Pi tool and the Code Mode host. |
+| Models and sign-in | Pi AI | The credential file and the sign-in commands. |
+| Terminal interface | A separate program | The run socket that the program attaches to. |
+| Budgets and history | The machine | The traces of each run, and their reading from a machine. |
+
+A package carries machines. Zedflow has no extension and no hook.
+The operator signs in with `zf`. Zedflow does not require an installed Pi.
+The operator launches a machine from the command line with a direct input.
+A machine reads the traces of its own run and of its child runs: calls, usage and messages.

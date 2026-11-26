@@ -1,0 +1,21 @@
+{
+  "name": "@zf/ai",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vp test run packages/ai/",
+    "test:unit": "vp test run packages/ai/src/",
+    "test:business": "vp test run packages/ai/tests/",
+    "test:attest": "python3 ../../scripts/testing/attest.py ai",
+    "test:attested": "python3 ../../scripts/testing/attest.py ai --check"
+  },
+  "dependencies": {
+    "@earendil-works/pi-ai": "1.5.2",
+    "@zf/config": "workspace:*",
+    "proper-lockfile": "4.1.2"
+  }
+}

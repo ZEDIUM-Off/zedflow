@@ -1,2 +1,1 @@
-export { JsonlRunStore } from './fs-store.ts';
-export { JsonCredentialStore } from './credential-store.ts';
+export type { CheckpointBackend } from './types.ts';

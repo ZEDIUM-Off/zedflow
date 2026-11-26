@@ -2,11 +2,14 @@
 	path = references/pi
 	url = https://github.com/earendil-works/pi.git
 [submodule "references/xstate"]
-	path = references/xstate
+	path = references/stately/xstate
 	url = https://github.com/statelyai/xstate.git
 [submodule "references/stately-agent"]
-	path = references/stately-agent
+	path = references/stately/agent
 	url = https://github.com/statelyai/agent.git
 [submodule "references/stately-graph"]
-	path = references/stately-graph
+	path = references/stately/graph
 	url = https://github.com/statelyai/graph.git
+[submodule "references/stately-docs"]
+	path = references/stately/docs
+	url = https://github.com/statelyai/docs.git
