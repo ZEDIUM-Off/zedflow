@@ -1,0 +1,23 @@
+import type { ParsedCliArgs } from '../args/parser.ts';
+import { AuthCommand } from './auth.ts';
+import { ConfigCommand } from './config.ts';
+import type { CliContext } from './context.ts';
+import { MachinesCommand } from './machines.ts';
+import { ModelsCommand } from './models.ts';
+import { PackagesCommand } from './packages.ts';
+import { RunCommand } from './run.ts';
+import { ToolsCommand } from './tools.ts';
+
+export interface CommandHandler {
+  readonly execute: (ctx: CliContext, parsed: ParsedCliArgs) => Promise<number>;
+}
+
+export const createCommandHandlers = (): Readonly<Record<string, CommandHandler>> => ({
+  run: new RunCommand(),
+  config: new ConfigCommand(),
+  auth: new AuthCommand(),
+  models: new ModelsCommand(),
+  machines: new MachinesCommand(),
+  tools: new ToolsCommand(),
+  packages: new PackagesCommand(),
+});

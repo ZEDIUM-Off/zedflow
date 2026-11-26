@@ -14,23 +14,31 @@ const createBuffer = () => {
 };
 
 describe('Command', () => {
-  test('prints usage and exits 0 when invoked with no arguments', async () => {
+  test('prints usage and exits 0 when invoked with no arguments or --help', async () => {
     const stdout = createBuffer();
     const stderr = createBuffer();
     const command = new Command({ stdout: stdout.writer, stderr: stderr.writer });
-    const code = await command.run([]);
-    expect(code).toBe(0);
+    expect(await command.run([])).toBe(0);
     expect(stdout.chunks.join('')).toContain('Usage: zf');
     expect(stderr.chunks).toEqual([]);
+
+    const helpOut = createBuffer();
+    const helpCmd = new Command({ stdout: helpOut.writer, stderr: stderr.writer });
+    expect(await helpCmd.run(['--help'])).toBe(0);
+    expect(helpOut.chunks.join('')).toContain('Commands:');
   });
 
-  test('reports unknown commands on stderr and exits 1', async () => {
+  test('reports unknown commands and parse errors on stderr and exits 1', async () => {
     const stdout = createBuffer();
     const stderr = createBuffer();
     const command = new Command({ stdout: stdout.writer, stderr: stderr.writer });
-    const code = await command.run(['unknown']);
-    expect(code).toBe(1);
+    expect(await command.run(['unknown'])).toBe(1);
     expect(stdout.chunks).toEqual([]);
     expect(stderr.chunks.join('')).toContain('Unknown command: unknown');
+
+    const jsonErr = createBuffer();
+    const jsonCmd = new Command({ stdout: stdout.writer, stderr: jsonErr.writer });
+    expect(await jsonCmd.run(['--bad-flag', '--json'])).toBe(1);
+    expect(JSON.parse(jsonErr.chunks.join(''))).toMatchObject({ ok: false });
   });
 });

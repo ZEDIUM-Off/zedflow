@@ -1,0 +1,202 @@
+import {
+  type DurableRunResult,
+  DurableRunner,
+  FsCheckpointBackend,
+  JsonlTraceSink,
+  MemoryCheckpointBackend,
+  type RunExecutionOptions,
+  RunIndex,
+  RunLayout,
+} from '@zf/storage';
+import type { AnyActorLogic, EventObject } from 'xstate';
+import type { CliFlags, ParsedCliArgs } from '../args/parser.ts';
+import { MachineCatalog } from '../discovery/catalog.ts';
+import { TsModuleLoader } from '../loader/ts-loader.ts';
+import type { CliContext } from './context.ts';
+import {
+  buildMachineInput,
+  type ResolvedRunEnvironment,
+  RunRuntimeBuilder,
+} from './run-runtime.ts';
+
+interface RunSummaryPayload {
+  readonly runId: string;
+  readonly machineId: string;
+  readonly status: string;
+  readonly durable: boolean;
+  readonly state: unknown;
+  readonly output?: unknown;
+  readonly lastReply?: string;
+  readonly turnCount?: number;
+  readonly traceFile?: string;
+}
+
+type RunEvent = EventObject & Readonly<Record<string, unknown>>;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const parseEventsFlag = (raw: string | undefined): readonly RunEvent[] => {
+  if (raw === undefined) {
+    return [];
+  }
+  const parsed: unknown = JSON.parse(raw);
+  const list = Array.isArray(parsed) ? parsed : [parsed];
+  for (const item of list) {
+    if (!isRecord(item) || typeof item['type'] !== 'string') {
+      throw new Error('--event must be a JSON object (or array) with a string "type" property');
+    }
+  }
+  return list as readonly RunEvent[];
+};
+
+const readContextMetrics = (
+  snapshot: Record<string, unknown>,
+): { readonly lastReply?: string; readonly turnCount?: number } => {
+  const context = isRecord(snapshot['context']) ? snapshot['context'] : undefined;
+  const lastReply = typeof context?.['lastReply'] === 'string' ? context['lastReply'] : undefined;
+  const turnCount = typeof context?.['turnCount'] === 'number' ? context['turnCount'] : undefined;
+  return {
+    ...(lastReply !== undefined ? { lastReply } : {}),
+    ...(turnCount !== undefined ? { turnCount } : {}),
+  };
+};
+
+const extractRunSummary = (
+  machineId: string,
+  durable: boolean,
+  result: DurableRunResult<AnyActorLogic>,
+  traceFile: string | undefined,
+): RunSummaryPayload => {
+  const snapshot = result.snapshot as unknown as Record<string, unknown>;
+  return {
+    runId: result.runId,
+    machineId,
+    status: result.status,
+    durable,
+    state: snapshot['value'] ?? null,
+    ...(snapshot['output'] !== undefined ? { output: snapshot['output'] } : {}),
+    ...readContextMetrics(snapshot),
+    ...(traceFile !== undefined ? { traceFile } : {}),
+  };
+};
+
+const formatRunHuman = (summary: RunSummaryPayload): string => {
+  const lines = [
+    `runId: ${summary.runId}`,
+    `machine: ${summary.machineId}`,
+    `status: ${summary.status} (${summary.durable ? 'durable' : 'ephemeral'})`,
+    `state: ${JSON.stringify(summary.state)}`,
+  ];
+  if (summary.lastReply !== undefined && summary.lastReply.length > 0) {
+    lines.push(`reply: ${summary.lastReply}`);
+  }
+  return lines.join('\n');
+};
+
+const createRunner = (
+  env: ResolvedRunEnvironment,
+): { readonly runner: DurableRunner; readonly layout: RunLayout | undefined } => {
+  if (env.ephemeral) {
+    return {
+      runner: new DurableRunner({ backend: new MemoryCheckpointBackend() }),
+      layout: undefined,
+    };
+  }
+  const layout = new RunLayout(env.runsDir);
+  const backend = new FsCheckpointBackend({ layout });
+  const index = new RunIndex({ filePath: layout.indexFile() });
+  return { runner: new DurableRunner({ backend, layout, index }), layout };
+};
+
+export class RunCommand {
+  readonly #loader = new TsModuleLoader(true);
+  readonly #runtime = new RunRuntimeBuilder();
+
+  public async execute(ctx: CliContext, parsed: ParsedCliArgs): Promise<number> {
+    const machineId = parsed.subargs[0];
+    if (machineId === undefined || machineId.length === 0) {
+      ctx.presenter.error('Usage: zf run <machineId> [options]');
+      return 1;
+    }
+    const env = await this.#prepareEnv(ctx, machineId, parsed);
+    const { runner, layout } = createRunner(env);
+    const result = await this.#runSession(ctx, runner, env, parsed);
+    const summary = extractRunSummary(
+      machineId,
+      !env.ephemeral,
+      result,
+      layout?.traceFile(result.runId),
+    );
+    ctx.presenter.data(summary, formatRunHuman(summary));
+    return 0;
+  }
+
+  async #prepareEnv(
+    ctx: CliContext,
+    machineId: string,
+    parsed: ParsedCliArgs,
+  ): Promise<ResolvedRunEnvironment> {
+    const entry = await new MachineCatalog(ctx.paths).get(machineId);
+    if (entry === undefined) {
+      throw new Error(`Machine "${machineId}" not found`);
+    }
+    return this.#runtime.prepare(ctx, entry, parsed.flags, this.#loader);
+  }
+
+  async #runSession(
+    ctx: CliContext,
+    runner: DurableRunner,
+    env: ResolvedRunEnvironment,
+    parsed: ParsedCliArgs,
+  ): Promise<DurableRunResult<AnyActorLogic>> {
+    const initial = await this.#startOrResume(ctx, runner, env, parsed);
+    return this.#sendFollowups(runner, env.logic, initial, parsed.flags);
+  }
+
+  async #startOrResume(
+    ctx: CliContext,
+    runner: DurableRunner,
+    env: ResolvedRunEnvironment,
+    parsed: ParsedCliArgs,
+  ): Promise<DurableRunResult<AnyActorLogic>> {
+    const { flags } = parsed;
+    const execOptions = this.#execOptions(flags, env.ephemeral);
+    if (flags.resume !== undefined) {
+      return runner.resume(flags.resume, env.logic, execOptions);
+    }
+    const machineId = parsed.subargs[0] ?? '';
+    return runner.start({
+      logic: env.logic,
+      input: buildMachineInput(machineId, env, flags, ctx.kitActors !== undefined),
+      ...execOptions,
+    });
+  }
+
+  async #sendFollowups(
+    runner: DurableRunner,
+    logic: AnyActorLogic,
+    initial: DurableRunResult<AnyActorLogic>,
+    flags: CliFlags,
+  ): Promise<DurableRunResult<AnyActorLogic>> {
+    const execOptions = this.#execOptions(flags, runner.backend.kind === 'memory');
+    const followups: readonly RunEvent[] = [
+      ...(flags.prompt !== undefined ? [{ type: 'PROMPT', text: flags.prompt }] : []),
+      ...parseEventsFlag(flags.event),
+    ];
+    let current = initial;
+    for (const event of followups) {
+      if (current.status !== 'waiting') {
+        break;
+      }
+      current = await runner.send(current.runId, logic, event, execOptions);
+    }
+    return current;
+  }
+
+  #execOptions(flags: CliFlags, ephemeral: boolean): RunExecutionOptions {
+    return flags.trace && ephemeral
+      ? { traceSink: new JsonlTraceSink({ runId: flags.resume ?? 'ephemeral' }) }
+      : {};
+  }
+}

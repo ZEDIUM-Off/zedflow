@@ -1,0 +1,204 @@
+export interface CliFlags {
+  readonly cwd?: string;
+  readonly globalDir?: string;
+  readonly json: boolean;
+  readonly help: boolean;
+  readonly sets: readonly string[];
+  readonly resume?: string;
+  readonly dir?: string;
+  readonly ephemeral: boolean;
+  readonly trace: boolean;
+  readonly prompt?: string;
+  readonly event?: string;
+  readonly config?: string;
+  readonly model?: string;
+  readonly thinking?: string;
+  readonly tools?: string;
+  readonly format?: string;
+  readonly template?: string;
+  readonly scope?: string;
+  readonly key?: string;
+  readonly provider?: string;
+  readonly maxStates?: number;
+}
+
+export interface ParsedCliArgs {
+  readonly command: string | undefined;
+  readonly subargs: readonly string[];
+  readonly positionals: readonly string[];
+  readonly flags: CliFlags;
+}
+
+type StringFlagKey =
+  | 'cwd'
+  | 'globalDir'
+  | 'resume'
+  | 'dir'
+  | 'prompt'
+  | 'event'
+  | 'config'
+  | 'model'
+  | 'thinking'
+  | 'tools'
+  | 'format'
+  | 'template'
+  | 'scope'
+  | 'key'
+  | 'provider';
+
+type BooleanFlagKey = 'json' | 'help' | 'ephemeral' | 'trace';
+
+const STRING_FLAG_MAP: Readonly<Record<string, StringFlagKey>> = {
+  '--cwd': 'cwd',
+  '--global-dir': 'globalDir',
+  '--resume': 'resume',
+  '--dir': 'dir',
+  '--prompt': 'prompt',
+  '--event': 'event',
+  '--config': 'config',
+  '--model': 'model',
+  '--thinking': 'thinking',
+  '--tools': 'tools',
+  '--format': 'format',
+  '--template': 'template',
+  '--scope': 'scope',
+  '--key': 'key',
+  '--provider': 'provider',
+};
+
+const BOOLEAN_FLAG_MAP: Readonly<Record<string, BooleanFlagKey>> = {
+  '--json': 'json',
+  '--help': 'help',
+  '-h': 'help',
+  '--ephemeral': 'ephemeral',
+  '--trace': 'trace',
+};
+
+interface MutableFlags {
+  cwd?: string;
+  globalDir?: string;
+  json: boolean;
+  help: boolean;
+  sets: string[];
+  resume?: string;
+  dir?: string;
+  ephemeral: boolean;
+  trace: boolean;
+  prompt?: string;
+  event?: string;
+  config?: string;
+  model?: string;
+  thinking?: string;
+  tools?: string;
+  format?: string;
+  template?: string;
+  scope?: string;
+  key?: string;
+  provider?: string;
+  maxStates?: number;
+}
+
+interface TokenSlice {
+  readonly flag: string;
+  readonly inlineValue: string | undefined;
+}
+
+const splitFlagToken = (token: string): TokenSlice => {
+  const eq = token.indexOf('=');
+  if (eq <= 0) {
+    return { flag: token, inlineValue: undefined };
+  }
+  return { flag: token.slice(0, eq), inlineValue: token.slice(eq + 1) };
+};
+
+const parseMaxStates = (raw: string): number => {
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed <= 0) {
+    throw new Error(`Invalid value "${raw}" for --max-states: expected a positive integer`);
+  }
+  return parsed;
+};
+
+const readFlagValue = (
+  argv: readonly string[],
+  index: number,
+  slice: TokenSlice,
+): { readonly value: string; readonly nextIndex: number } => {
+  if (slice.inlineValue !== undefined) {
+    return { value: slice.inlineValue, nextIndex: index };
+  }
+  const next = argv[index + 1];
+  if (next === undefined) {
+    throw new Error(`Missing value for flag ${slice.flag}`);
+  }
+  return { value: next, nextIndex: index + 1 };
+};
+
+const isKnownValueFlag = (flag: string): boolean =>
+  flag === '--set' || flag === '--max-states' || STRING_FLAG_MAP[flag] !== undefined;
+
+const applyValueFlag = (
+  flags: MutableFlags,
+  argv: readonly string[],
+  index: number,
+  slice: TokenSlice,
+): number => {
+  if (!isKnownValueFlag(slice.flag)) {
+    throw new Error(`Unknown flag: ${slice.flag}`);
+  }
+  const { value, nextIndex } = readFlagValue(argv, index, slice);
+  if (slice.flag === '--set') {
+    flags.sets.push(value);
+  } else if (slice.flag === '--max-states') {
+    flags.maxStates = parseMaxStates(value);
+  } else {
+    const key = STRING_FLAG_MAP[slice.flag];
+    if (key !== undefined) {
+      flags[key] = value;
+    }
+  }
+  return nextIndex;
+};
+
+const applyFlagToken = (
+  flags: MutableFlags,
+  argv: readonly string[],
+  index: number,
+  token: string,
+): number => {
+  const slice = splitFlagToken(token);
+  const boolKey = BOOLEAN_FLAG_MAP[slice.flag];
+  if (boolKey !== undefined) {
+    if (slice.inlineValue !== undefined) {
+      throw new Error(`Flag ${slice.flag} does not accept a value`);
+    }
+    flags[boolKey] = true;
+    return index;
+  }
+  return applyValueFlag(flags, argv, index, slice);
+};
+
+const createInitialFlags = (): MutableFlags => ({
+  json: false,
+  help: false,
+  sets: [],
+  ephemeral: false,
+  trace: false,
+});
+
+export const parseCliArgs = (argv: readonly string[]): ParsedCliArgs => {
+  const flags = createInitialFlags();
+  const positionals: string[] = [];
+  let rawMode = false;
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index] ?? '';
+    if (!rawMode && token === '--') {
+      rawMode = true;
+    } else if (!rawMode && token.startsWith('-')) {
+      index = applyFlagToken(flags, argv, index, token);
+    } else {
+      positionals.push(token);
+    }
+  }
+  return { command: positionals[0], subargs: positionals.slice(1), positionals, flags };
+};
