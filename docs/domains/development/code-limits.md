@@ -7,7 +7,7 @@ description: Read before you write, split or review code, or when lint reports a
 Lint enforces structural limits on each TypeScript file.
 `scripts/lint/limits.ts` owns each threshold.
 Read that file for a number.
-Run `pnpm lint` for the limits alone, or `pnpm check` for the full gate described in the [program guide](workspace-loop.md).
+Run `pnpm lint` for the limits alone, or `pnpm check` for the full gate described in the [QA and testing guide](qa-and-testing.md).
 
 ## Profiles
 

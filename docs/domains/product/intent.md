@@ -1,110 +1,67 @@
 ---
-description: Read to understand the product needs and the execution boundary before you choose an implementation.
+description: Read to understand Zedflow v2 product requirements and execution boundaries before choosing an implementation.
 ---
 
 # Product intent
 
 ## Purpose
 
-Zedflow is a graph-native harness composition surface.
-The operator needs to construct, reuse, inspect, and refine behavior with explicit control over resources and model context.
-The requirements below guide product work.
+Zedflow is an agentic kit and management harness built around XState v6.
+The operator composes, runs, inspects, and evolves durable state machines with explicit control over models, tools, and context.
+These requirements describe product intent, not evidence of implemented capabilities.
 
-## Composition
+## Core boundaries
 
-The operator needs to express meaningful decisions, transitions, model calls, tool use, and human interaction in a graph.
-A flow expresses a specialized behavior through that graph.
-A harness combines flows with their resources and policies.
-A definition describes reusable behavior; an instance identifies one use of that definition.
+XState v6 is the runtime and canonical definition format for every machine.
+`@zf/kit` is the Zedflow agentic methodology and actor kit; it does not replace XState.
 
-| Composition form | Property |
+| Layer | Owner | Responsibility |
+|---|---|---|
+| Runtime | XState v6 (`xstate`, `xstate/durable`) | Transitions, actor hierarchy, in-memory checkpoints, timers, and inspection events. |
+| Structural graph | `@statelyai/graph` | Local graph extraction, paths, and structural analysis without network calls. |
+| Models and auth | `@zf/ai` over `@earendil-works/pi-ai` | Provider catalog, streaming calls, credential files, and `CredentialBarrier`. |
+| Tools | `@zf/tools` over Pi tools and Code Mode | Coding tools, read-only tools, Code Mode host, and Zod tool contracts. |
+| Agentic kit | `@zf/kit` | Machine package contract, AI actors, programmable request assembly, and test fakes. |
+| Persistence | `@zf/storage` | Durable-by-default checkpoint backends, local JSONL trace sink, and run index. |
+| Harness CLI | `@zf/cli` (`zf`) | Discovery, configuration resolution, execution, validation, graphing, and pnpm packaging. |
+
+Zedflow defines no `session` concept in core storage or runtime.
+Conversation state, turns, budgets, and compaction belong inside machine definitions such as `agent`.
+
+## Composition and machines
+
+The operator writes native XState v6 machines as TypeScript packages with a `package.json`.
+A machine can spawn child machines, invoke AI and tool actors, and export machine-scoped tools.
+The built-in `agent` machine provides the reference agentic loop; coding capabilities come from selected tools, not the machine name.
+
+| Term | Definition |
 |---|---|
-| Independent machines and actors | Each participant keeps its identity and communicates through explicit connections. |
-| Structural extension | The operator explicitly extends a definition to produce a derived definition. |
+| Machine package | A versioned npm/pnpm directory carrying a `package.json`, `machine.zf.json`, machine source, and optional tools. |
+| Run | One durable execution of a machine identified by a run ID and stored checkpoints. |
+| Checkpoint | A serializable `xstate/durable` snapshot persisted atomically after deterministic transitions. |
+| Request | The assembled system prompt, messages, tools, and options sent to one model call. |
 
-The operator needs both forms, including cycles, conditions, parallel work, and nested behavior.
-The operator needs to see the complete composition and its conflicts before execution.
-Visual arrangement represents presentation; explicit connections determine behavior.
-The operator needs compact views with progressive detail, keyboard access, and labels that complement color.
+## Programmable model context
 
-## Resources and model context
+The operator writes TypeScript code that selects, transforms, and orders inputs for each model request.
+Request assembly stays free and programmable rather than locked to a rigid prompt template.
+Machine authors can build requests inline or delegate request construction to dedicated context-factory machines.
+The operator inspects every prepared request and traces each part to its source.
 
-The operator needs to declare resource ownership, access, sharing, and lifetime within explicit scopes.
-The operator needs to choose independent instances or shared resources deliberately.
+## Local-first durability and privacy
 
-| Concept | Purpose |
-|---|---|
-| Run state | Controls progress and continuation. |
-| Store | Holds work data with an explicit lifetime and access contract. |
-| Service | Supplies a capability to a flow. |
-| Machine context | Holds the XState `context` of one machine: control data, work data and checkpoint content. |
-| Request | Contains the system, tools, messages and options of one model call. |
-| Request element | Produces one identified part of a request through its own class. |
-
-A machine context can hold request elements, and a request can render machine context data.
-The operator needs request code that selects, transforms, and orders available sources.
-This code lives beside a machine or in a dedicated machine.
-The operator needs to inspect the exact prepared context and trace its parts to their sources.
-The operator needs model context that preserves message roles, tool associations, and compatible media.
-Resource access and model exposure require separate choices.
-The operator needs to distinguish missing, empty, stale, and failed data.
-The agent requests tools within the capabilities that the operator permits.
-
-## Runs and human interaction
-
-A run identifies one execution; an occurrence identifies one visit to a graph element.
-The operator needs to connect each occurrence to its definition revision, inputs, outputs, context, and resource provenance.
-The operator needs to distinguish current state, historical observations, and current external data.
-
-The operator needs to inspect active work, human waits, control pauses, failures, and completion as distinct situations.
-Human responses need a precise target and a declared shape, such as text, confirmation, selection, or structured data.
-The operator needs explicit control over work budgets and return to human interaction.
-
-The operator needs continuity independent of an interface or connection.
-The operator needs to resume saved work and inspect parent and child runs from another interface.
-The operator needs explicit handling of stale responses, revision changes, and uncertain external effects.
-
-## Reuse and evolution
-
-The operator needs reusable, versioned behavior with explicit dependencies and resource requirements.
-The operator needs to compare revisions through their runs, outcomes, costs, and failure observations.
-The agent can propose improvements through ordinary flows, including improvements to those flows themselves.
-The operator needs to distinguish an experiment from active behavior and choose adoption explicitly.
-
-## Execution and reuse boundary
-
-XState owns state-machine execution.
-Stately Graph offers structural graph operations; XState supplies execution semantics.
-The operator can assess Pi AI and Pi Code Mode for reuse.
-Stately Agent remains optional.
-The operator must verify technology capabilities against these needs before adoption.
+Zedflow runs durable by default on `xstate/durable` with atomic filesystem checkpoints and optional ephemeral memory mode.
+Zedflow sends no run data, checkpoint, or machine definition to Stately cloud services.
+`@statelyai/sdk` stays banned across the entire repository.
+Code uses local `@statelyai/graph` and in-process XState `inspect()` callbacks only.
 
 ## Responsibility test
 
 Before code adds a capability to Zedflow, the agent asks four questions in order.
 
-1. Does XState, Pi AI or Pi Durable provide it? Use it unchanged.
+1. Does XState v6, `@statelyai/graph`, or Pi AI provide it? Use it unchanged.
 2. Can a machine carry it? Ship it as a machine.
 3. Can TypeScript code beside a machine carry it? Leave it to the machine author.
-4. Can another program carry it, such as pnpm or a terminal multiplexer? Leave it outside Zedflow.
+4. Can pnpm or another host tool carry it? Leave it outside Zedflow.
 
-Zedflow owns a capability only when each answer is no and several machines need it.
-Zedflow provides mechanisms. A machine chooses each policy, such as turns, sessions, pinning or compaction.
-
-## Boundary decisions
-
-The operator applied the responsibility test to each capability below.
-
-| Capability | Owner | Zedflow keeps |
-|---|---|---|
-| Installation | pnpm | The commands that call pnpm, and the discovery of the machines of an installed package. |
-| Settings | The machine | The primitive that declares a settings contract, and the check of each value against it. |
-| Tools and skills | The machine | The adapter of a Pi tool and the Code Mode host. |
-| Models and sign-in | Pi AI | The credential file and the sign-in commands. |
-| Terminal interface | A separate program | The run socket that the program attaches to. |
-| Budgets and history | The machine | The traces of each run, and their reading from a machine. |
-
-A package carries machines. Zedflow has no extension and no hook.
-The operator signs in with `zf`. Zedflow does not require an installed Pi.
-The operator launches a machine from the command line with a direct input.
-A machine reads the traces of its own run and of its child runs: calls, usage and messages.
+Zedflow owns a capability only when each answer is no and multiple machines need it.
