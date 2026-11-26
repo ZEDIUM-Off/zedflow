@@ -1,1 +1,31 @@
-export type { CheckpointBackend } from './types.ts';
+export { isStoredCheckpoint } from './backends/contract.ts';
+export type { CheckpointBackend, StoredCheckpoint } from './backends/contract.ts';
+export { FsCheckpointBackend } from './backends/fs-backend.ts';
+export type { FsCheckpointBackendOptions } from './backends/fs-backend.ts';
+export { RunLayout, assertValidRunId, isValidRunId } from './backends/layout.ts';
+export { MemoryCheckpointBackend } from './backends/memory-backend.ts';
+export { HostDurableAdapter } from './durable/adapter.ts';
+export type { HostDurableAdapterOptions } from './durable/adapter.ts';
+export { EventQueue } from './durable/event-queue.ts';
+export { DurableRunContext } from './durable/run-context.ts';
+export type { DurableRunContextOptions, RunStepState } from './durable/run-context.ts';
+export { DurableRunStore, readSnapshotStatus, toRunIdentity } from './durable/run-store.ts';
+export type { DurableRunStoreOptions, RunIdentity } from './durable/run-store.ts';
+export { DurableRunner } from './durable/runner.ts';
+export type {
+  DurableRunResult,
+  DurableRunnerOptions,
+  RunExecutionOptions,
+  StartRunOptions,
+} from './durable/runner.ts';
+export { DurableTimerScheduler, timerLogicalId, toTimerEvent } from './durable/timers.ts';
+export type { DurableTimerSchedulerOptions, TimerRecord } from './durable/timers.ts';
+export { JsonlTraceSink, sanitizeInspectionEvent } from './trace/jsonl-sink.ts';
+export type { JsonlTraceSinkOptions, TraceRecord } from './trace/jsonl-sink.ts';
+export { RunIndex } from './trace/run-index.ts';
+export type {
+  RunIndexEntry,
+  RunIndexFilter,
+  RunIndexOptions,
+  RunStatus,
+} from './trace/run-index.ts';
