@@ -1,0 +1,19 @@
+schema: 1
+scope: "@zf/config"
+runtime: v24.16.0/linux/arm64
+inputsSha256: 10f2f965953f39abeafcc311b3855cc19541d77d72ee69a8882cfc3a6906b208
+files[14]{path,sha256,result,passed}:
+  "packages/config/src/load/env-overrides.unit.test.ts",2c71cf0a3e0fc663e41b1f55440d412036701a067937d273f51a0fa9644681da,passed,3
+  "packages/config/src/load/loader.unit.test.ts",f1b17b9dbc52f2054b5771c2afaa271a05cce383ae4d73bc280fead7710aa4f9,passed,3
+  "packages/config/src/load/paths.unit.test.ts",25fb238116057fc0e391d9acc40c3474fa4d6949a6cb18b372c37dee0575020e,passed,1
+  "packages/config/src/load/writer.unit.test.ts",ef4e1e3763dff6aaed6df1de4f8defff2cc681e712c2382e15749212053c9645,passed,2
+  "packages/config/src/resolve/merge.unit.test.ts",2df4d149c0d1e5f6f2b00adf61efd424e76a1abeeb1ccac16b6467869dfe9993,passed,3
+  "packages/config/src/resolve/provenance.unit.test.ts",6c28ceb85b4512a7695000cb910f4d5221cce93fb3a54e3d0d01b51e61772ca0,passed,1
+  "packages/config/src/resolve/redact.unit.test.ts",74810f646f28281c389de14b7412068d87e3ef6a261a24c2c699aa52800da346,passed,2
+  "packages/config/src/resolve/resolver.unit.test.ts",d42768a5c10c1982f153144b97b359d101c7f21759d8397fa57baa4e8001576c,passed,2
+  "packages/config/src/schema/define-config.unit.test.ts",a1d546f1ab304166a0a703bcd9d1b4c295528608175d91ef3464c85780e01963,passed,2
+  "packages/config/src/schema/errors.unit.test.ts",4d9feda654f1d6a605630144486aa855a5728bc89718c907959839962a41fb2c,passed,4
+  "packages/config/src/schema/machine-schema.unit.test.ts",90e2b2ab8a231c46d0436a8bc0aac0cb1861c840b6a960aef00da8b775d4828b,passed,2
+  "packages/config/src/schema/settings-schema.unit.test.ts",1ea899823089dc50594aa679d330110a6b36f409eccbbbcd678493372242c9a1,passed,3
+  "packages/config/src/schema/tool-schema.unit.test.ts",a7c5f03c2dd22cbc11932179f8c1f14a5dbaad6a3a385448df98d0874eb72efb,passed,2
+  "packages/config/tests/resolution/cascade.test.ts",03c86b3541729418369b83c0311c9ad7b84c06c63c0bcad6e7ab81c079a3df31,passed,2

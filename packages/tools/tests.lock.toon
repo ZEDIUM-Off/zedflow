@@ -1,0 +1,13 @@
+schema: 1
+scope: "@zf/tools"
+runtime: v24.16.0/linux/arm64
+inputsSha256: 3e4fdac3553943e8254976b97dc80e8bbc5be684d04ebaa21fee10126764e3a1
+files[8]{path,sha256,result,passed}:
+  "packages/tools/src/custom/define-tool.unit.test.ts",d87810128c1d660ab93d319fb2207bd95daa6b37ff5575eabd8d870626430d72,passed,5
+  "packages/tools/src/custom/policy.unit.test.ts",c11ffa42c2e3e5340d90959f6e157e04af2ee5ffd7cb8efabc27fe55ec1bce84,passed,5
+  "packages/tools/src/custom/registry.unit.test.ts",8aa45eeeeb4ff517fb92eca7a60c5f0d9f07fb22bb63593d2d113c1d1f802c5b,passed,4
+  "packages/tools/src/pi/builtin.unit.test.ts",40d6571f00f37751e0a97ef03a3f5c4f614c86c8786a66d2ee3f225860b499bd,passed,5
+  "packages/tools/src/pi/codemode.unit.test.ts",2d686a40ad49cc7926ce8073e7f2f8f981bd6819c016f542f64f2cfc7c4beee5,passed,4
+  "packages/tools/src/trace/trace-reader.unit.test.ts",51f758aeb1fa6a41aed3a1d8b16685b20ab0380617d3977d43dcd2c02e0fffe6,passed,4
+  "packages/tools/src/trace/trace-tools.unit.test.ts",64220a01b9238b9bd939320027871ebc6685df8ab2c2375d330fed08e9bb65aa,passed,2
+  "packages/tools/tests/tooling/tools-surface.test.ts",8c5ab9ab403874e89c786ee9b176c9eb322077af2d7a2d27e46279b142c87f8c,passed,4

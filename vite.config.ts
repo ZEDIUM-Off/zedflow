@@ -26,7 +26,7 @@ export default defineConfig({
         {
           patterns: [
             {
-              group: ['@statelyai/**', '!@statelyai/graph'],
+              group: ['@statelyai/**', '!@statelyai/graph', '!@statelyai/graph/**'],
               message:
                 'Only @statelyai/graph is allowed; other Stately modules can send data to Stately services. See docs/domains/development/references.md.',
             },
