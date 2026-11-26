@@ -1,7 +1,7 @@
 schema: 1
 scope: "tests"
 runtime: v24.16.0/linux/arm64
-inputsSha256: 1ca703889ab4f4ffb56c656d67dd89286818433bb3e7c28caa79ca0471742603
+inputsSha256: 20068ca4488c1ca4d65c5566c5693771517613b06b2db850329e88d95fafa1de
 files[6]{path,sha256,result,passed}:
   "tests/quality/workflows/dependency-direction.test.ts",5017f2becbab2f9abfa9ec22da17e7167746e5fe715e684bc1d5ec73eb632b33,passed,1
   "tests/quality/workflows/function-value-limits.test.ts",94418d8ed97b26cd95707fa0b5302c412937e7f208754b0e1c8e7d203d95ba53,passed,47

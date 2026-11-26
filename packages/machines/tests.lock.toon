@@ -1,0 +1,7 @@
+schema: 1
+scope: "@zf/machines"
+runtime: v24.16.0/linux/arm64
+inputsSha256: e6e1da423096ef4d9060f2fa5d74094e845ace7dbd4d3e6e1fd1cefa158ffa06
+files[2]{path,sha256,result,passed}:
+  "packages/machines/src/builtins.unit.test.ts",47a44f1f95b9e3b9d551cc8cf20f0dfe4484a2e76a07bfaef047b34b4da119b4,passed,5
+  "packages/machines/tests/builtins/catalog.test.ts",dfed03b8da4c7cc53448e871855a32d2c5b6defe855da5d7bcb4b7fd584fc5d5,passed,3

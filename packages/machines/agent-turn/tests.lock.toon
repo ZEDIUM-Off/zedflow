@@ -1,0 +1,9 @@
+schema: 1
+scope: "@zf/machine-agent-turn"
+runtime: v24.16.0/linux/arm64
+inputsSha256: b600a95c7468d2e2f4a44d37030da80e9764f5a6937d1554e68e90c195632e59
+files[4]{path,sha256,result,passed}:
+  "packages/machines/agent-turn/src/config.unit.test.ts",4d82b738bfb3e0bd51108bf8b76ec3dd112303a3d84862714b46134a2f538bf1,passed,4
+  "packages/machines/agent-turn/src/helpers.unit.test.ts",36b6355a0894a045ac37b81c9cb23116d91fb94c6496182ba2b6ad7c53b54605,passed,6
+  "packages/machines/agent-turn/src/machine.unit.test.ts",1204cb66ccd11fb6303bf7ccd35f2fec6b97a482b12db8ac44947dbf14c1ebe6,passed,4
+  "packages/machines/agent-turn/tests/turn/agent-turn.test.ts",4e64bb9054ae79e9f2cade27487d4d57954902e4bf273fb380667c572ea47f84,passed,5
