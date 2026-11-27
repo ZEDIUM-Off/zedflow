@@ -1,9 +1,27 @@
+export { createAgentTurnLogic } from './actors/agent-turn.ts';
+export type {
+  AgentTurnCancelledOutput,
+  AgentTurnContext,
+  AgentTurnDoneOutput,
+  AgentTurnEvent,
+  AgentTurnFailedOutput,
+  AgentTurnInput,
+  AgentTurnLogic,
+  AgentTurnOutput,
+} from './actors/agent-turn.ts';
 export { createClassifyCallActor, ModelClassifyCaller } from './actors/classify-call.ts';
 export type {
   ClassifyActorOptions,
   ClassifyCaller,
   ClassifyCallOptions,
 } from './actors/classify-call.ts';
+export { createKitEffectPolicyResolver } from './actors/effect-policy.ts';
+export type {
+  KitEffectInterruptionContext,
+  KitEffectInterruptionReason,
+  KitEffectPolicyResolution,
+  KitEffectPolicyResolver,
+} from './actors/effect-policy.ts';
 export { createImageCallActor, PiImageCaller } from './actors/image-call.ts';
 export type { ImageCaller, ImageCallOptions, PiImageCallerOptions } from './actors/image-call.ts';
 export { createModelCallActor, PiModelCaller } from './actors/model-call.ts';
@@ -17,6 +35,7 @@ export type {
 export { createToolCallActor, RegistryToolExecutor } from './actors/tool-call.ts';
 export type {
   RegistryToolExecutorOptions,
+  ToolCallActorEvent,
   ToolExecuteOptions,
   ToolExecutor,
 } from './actors/tool-call.ts';
@@ -34,6 +53,7 @@ export type {
   ModelToolCall,
   ModelUsage,
   ToolCallInput,
+  ToolCallOutcome,
   ToolCallResult,
 } from './actors/types.ts';
 export { ActivityCorrelator } from './inspect/activity.ts';

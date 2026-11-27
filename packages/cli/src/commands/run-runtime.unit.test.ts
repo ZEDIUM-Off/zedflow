@@ -64,6 +64,8 @@ describe('RunRuntimeBuilder', () => {
     );
 
     expect(env.ephemeral).toBe(true);
+    expect(env.toolRegistry.getReplayPolicy('read')).toBe('safe');
+    expect(env.toolRegistry.getReplayPolicy('bash')).toBe('unsafe');
     expect(env.config).toMatchObject({
       model: { provider: 'openai', id: 'gpt-4o' },
       thinking: 'medium',
@@ -71,5 +73,29 @@ describe('RunRuntimeBuilder', () => {
     });
     const input = buildMachineInput('agent', env, parsed.flags, true);
     expect(input['modelRef']).toBe('openai/gpt-4o');
+  });
+
+  test('enforces model input only for agent machine', async () => {
+    const paths = await makePaths();
+    const entry = await new MachineCatalog(paths).get('agent');
+    expect(entry).toBeDefined();
+    if (entry === undefined) {
+      return;
+    }
+    const fake = createFakeKitActors({ modelResponses: [{ text: 'hi' }] });
+    const parsed = parseCliArgs(['run', 'agent', '--ephemeral']);
+    const env = await new RunRuntimeBuilder().prepare(
+      { paths, presenter: new CliPresenter(), env: {}, kitActors: fake.actors },
+      entry,
+      parsed.flags,
+      new TsModuleLoader(),
+    );
+
+    expect(() => buildMachineInput('agent', env, parsed.flags, false)).toThrow(/requires a model/);
+    expect(buildMachineInput('agent', env, parsed.flags, true)['model']).toEqual({
+      provider: 'fake',
+      id: 'scripted',
+    });
+    expect(buildMachineInput('custom-flow', env, parsed.flags, false)['model']).toBeUndefined();
   });
 });

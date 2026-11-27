@@ -45,10 +45,38 @@ describe('parseCliArgs', () => {
     expect(escaped.subargs).toEqual(['set', '--literal']);
   });
 
-  test('rejects unknown flags, missing flag values, and invalid --max-states', () => {
+  test('parses --request-id and --restart-limit flags in both spaced and inline forms', () => {
+    const spaced = parseCliArgs([
+      'run',
+      'agent',
+      '--request-id',
+      'req-123',
+      '--restart-limit',
+      '3',
+    ]);
+    expect(spaced.flags).toMatchObject({ requestId: 'req-123', restartLimit: 3 });
+
+    const inline = parseCliArgs(['run', 'agent', '--request-id=req-456', '--restart-limit=7']);
+    expect(inline.flags).toMatchObject({ requestId: 'req-456', restartLimit: 7 });
+  });
+
+  test('rejects unknown flags, missing flag values, and invalid integer flags', () => {
     expect(() => parseCliArgs(['--unknown'])).toThrow(/Unknown flag/);
     expect(() => parseCliArgs(['run', '--model'])).toThrow(/Missing value/);
+    expect(() => parseCliArgs(['run', '--request-id'])).toThrow(/Missing value/);
     expect(() => parseCliArgs(['machines', 'graph', 'agent', '--max-states', '0'])).toThrow(
+      /positive integer/,
+    );
+    expect(() => parseCliArgs(['run', 'agent', '--restart-limit', '0'])).toThrow(
+      /positive integer/,
+    );
+    expect(() => parseCliArgs(['run', 'agent', '--restart-limit', '-2'])).toThrow(
+      /positive integer/,
+    );
+    expect(() => parseCliArgs(['run', 'agent', '--restart-limit', '1.5'])).toThrow(
+      /positive integer/,
+    );
+    expect(() => parseCliArgs(['run', 'agent', '--restart-limit', 'abc'])).toThrow(
       /positive integer/,
     );
     expect(() => parseCliArgs(['--json=true'])).toThrow(/does not accept a value/);

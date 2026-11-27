@@ -20,6 +20,8 @@ export interface CliFlags {
   readonly key?: string;
   readonly provider?: string;
   readonly maxStates?: number;
+  readonly requestId?: string;
+  readonly restartLimit?: number;
 }
 
 export interface ParsedCliArgs {
@@ -44,9 +46,12 @@ type StringFlagKey =
   | 'template'
   | 'scope'
   | 'key'
-  | 'provider';
+  | 'provider'
+  | 'requestId';
 
 type BooleanFlagKey = 'json' | 'help' | 'ephemeral' | 'trace';
+
+type IntFlagKey = 'maxStates' | 'restartLimit';
 
 const STRING_FLAG_MAP: Readonly<Record<string, StringFlagKey>> = {
   '--cwd': 'cwd',
@@ -64,6 +69,7 @@ const STRING_FLAG_MAP: Readonly<Record<string, StringFlagKey>> = {
   '--scope': 'scope',
   '--key': 'key',
   '--provider': 'provider',
+  '--request-id': 'requestId',
 };
 
 const BOOLEAN_FLAG_MAP: Readonly<Record<string, BooleanFlagKey>> = {
@@ -74,29 +80,14 @@ const BOOLEAN_FLAG_MAP: Readonly<Record<string, BooleanFlagKey>> = {
   '--trace': 'trace',
 };
 
-interface MutableFlags {
-  cwd?: string;
-  globalDir?: string;
-  json: boolean;
-  help: boolean;
-  sets: string[];
-  resume?: string;
-  dir?: string;
-  ephemeral: boolean;
-  trace: boolean;
-  prompt?: string;
-  event?: string;
-  config?: string;
-  model?: string;
-  thinking?: string;
-  tools?: string;
-  format?: string;
-  template?: string;
-  scope?: string;
-  key?: string;
-  provider?: string;
-  maxStates?: number;
-}
+const INT_FLAG_MAP: Readonly<Record<string, IntFlagKey>> = {
+  '--max-states': 'maxStates',
+  '--restart-limit': 'restartLimit',
+};
+
+type MutableFlags = {
+  -readonly [K in keyof CliFlags]: K extends 'sets' ? string[] : CliFlags[K];
+};
 
 interface TokenSlice {
   readonly flag: string;
@@ -111,10 +102,10 @@ const splitFlagToken = (token: string): TokenSlice => {
   return { flag: token.slice(0, eq), inlineValue: token.slice(eq + 1) };
 };
 
-const parseMaxStates = (raw: string): number => {
+const parsePositiveInt = (raw: string, flag: string): number => {
   const parsed = Number(raw);
   if (!Number.isInteger(parsed) || parsed <= 0) {
-    throw new Error(`Invalid value "${raw}" for --max-states: expected a positive integer`);
+    throw new Error(`Invalid value "${raw}" for ${flag}: expected a positive integer`);
   }
   return parsed;
 };
@@ -135,7 +126,7 @@ const readFlagValue = (
 };
 
 const isKnownValueFlag = (flag: string): boolean =>
-  flag === '--set' || flag === '--max-states' || STRING_FLAG_MAP[flag] !== undefined;
+  flag === '--set' || INT_FLAG_MAP[flag] !== undefined || STRING_FLAG_MAP[flag] !== undefined;
 
 const applyValueFlag = (
   flags: MutableFlags,
@@ -147,15 +138,14 @@ const applyValueFlag = (
     throw new Error(`Unknown flag: ${slice.flag}`);
   }
   const { value, nextIndex } = readFlagValue(argv, index, slice);
+  const intKey = INT_FLAG_MAP[slice.flag];
+  const strKey = STRING_FLAG_MAP[slice.flag];
   if (slice.flag === '--set') {
     flags.sets.push(value);
-  } else if (slice.flag === '--max-states') {
-    flags.maxStates = parseMaxStates(value);
-  } else {
-    const key = STRING_FLAG_MAP[slice.flag];
-    if (key !== undefined) {
-      flags[key] = value;
-    }
+  } else if (intKey !== undefined) {
+    flags[intKey] = parsePositiveInt(value, slice.flag);
+  } else if (strKey !== undefined) {
+    flags[strKey] = value;
   }
   return nextIndex;
 };

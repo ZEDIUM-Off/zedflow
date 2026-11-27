@@ -1,9 +1,0 @@
-schema: 1
-scope: "@zf/machine-agent"
-runtime: v24.16.0/linux/arm64
-inputsSha256: 884e749b0830066b61371d9c88655b47d92350f5bb5140888ea77bdfe3a4c3d0
-files[4]{path,sha256,result,passed}:
-  "packages/machines/agent/src/config.unit.test.ts",5bc166d50671de1964afa513925343e96b2bd5478cbda40c8f13bffeff3937d5,passed,4
-  "packages/machines/agent/src/helpers.unit.test.ts",8af1178df0336a5563cf368a88d4ba9a352674f8774c11ed1e1898402f8ad0eb,passed,6
-  "packages/machines/agent/src/machine.unit.test.ts",65700c4e313cf8287cac6265a4cc5db7513bee5fa652b1ca3d0438f983db8b16,passed,4
-  "packages/machines/agent/tests/agent/agent-loop.test.ts",9e7708b682f84d1d54372d7cf5f6c24e370b167d429e399f6b09c02ff80a82bf,passed,5

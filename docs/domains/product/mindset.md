@@ -11,7 +11,7 @@ Zedflow replaces implicit prompt loops and hidden harness state with explicit XS
 | Dimension | Classic agent harness | Zedflow mindset |
 |---|---|---|
 | Control flow | Implicit `while` loop with ad-hoc flags and callbacks. | Explicit XState v6 states, guards, events, and hierarchical transitions. |
-| Persistence | Custom session JSON or opaque thread database. | Durable-by-default `xstate/durable` checkpoints persisted atomically by `@zf/storage`. |
+| Persistence | Custom session JSON or opaque thread database. | Durable-by-default `xstate/durable` checkpoints and effect journals managed by `@zf/durable`. |
 | Runtime ownership | Proprietary agent loop framework. | XState v6 executes the machine; `@zf/kit` supplies AI actors and conventions. |
 | Context assembly | Fixed chat transcript array with hidden truncation rules. | Free TypeScript request builders and composable context-factory machines. |
 | Capabilities | Hardcoded coding agent with plugin hooks. | Standard machine packages (`package.json`) composing explicit tools from `@zf/tools`. |

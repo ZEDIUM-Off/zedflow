@@ -255,4 +255,44 @@ describe('zf CLI end-to-end workflows', () => {
     });
     await expect(access(ephemeralDir)).rejects.toThrow();
   });
+
+  test('graphs built-in agent with callingModel and executingTools and lists single builtin', async () => {
+    const { invoke } = await createIsolatedEnv();
+    const listed = await invoke(['machines', 'list', '--json']);
+    expect(listed.code).toBe(0);
+    const listPayload = JSON.parse(listed.stdout) as { machines: { id: string; scope: string }[] };
+    expect(listPayload.machines.filter((m) => m.scope === 'builtin').map((m) => m.id)).toEqual([
+      'agent',
+    ]);
+
+    const graph = await invoke(['machines', 'graph', 'agent', '--format', 'mermaid']);
+    expect(graph.code).toBe(0);
+    expect(graph.stdout).toContain('callingModel');
+    expect(graph.stdout).toContain('executingTools');
+  });
+
+  test('deduplicates zf run agent retries when --request-id is repeated', async () => {
+    const fake = createFakeKitActors({
+      modelResponses: [{ text: 'First idempotent reply' }, { text: 'Should not be consumed' }],
+    });
+    const { invoke } = await createIsolatedEnv({ kitActors: fake.actors });
+    const args = ['run', 'agent', '--prompt', 'Hello once', '--request-id', 'cli-req-1', '--json'];
+
+    const first = await invoke(args);
+    expect(first.code).toBe(0);
+    const firstData = JSON.parse(first.stdout) as {
+      runId: string;
+      lastReply: string;
+      turnCount: number;
+    };
+
+    const duplicate = await invoke(args);
+    expect(duplicate.code).toBe(0);
+    expect(JSON.parse(duplicate.stdout)).toMatchObject({
+      runId: firstData.runId,
+      lastReply: 'First idempotent reply',
+      turnCount: 1,
+    });
+    expect(fake.modelCaller.calls).toHaveLength(1);
+  });
 });

@@ -1,14 +1,15 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { z } from 'zod';
 import { createAllTools } from '../pi/builtin.ts';
-import { defineTool } from './define-tool.ts';
-import { ToolRegistry } from './registry.ts';
+import { defineTool, type ToolReplayPolicy } from './define-tool.ts';
+import { getToolReplayPolicy, ToolRegistry } from './registry.ts';
 
-const makeTool = (name: string, tag: string) =>
+const makeTool = (name: string, tag: string, replay?: ToolReplayPolicy) =>
   defineTool({
     name,
     description: `${name} from ${tag}`,
     schema: z.object({}),
+    ...(replay !== undefined ? { replay } : {}),
     tags: [tag],
     run: () => tag,
   });
@@ -57,5 +58,40 @@ describe('ToolRegistry', () => {
 
     const selected = registry.select(['coding', '-bash', '+myTool']);
     expect(selected.map((tool) => tool.name)).toEqual(['read', 'edit', 'write', 'myTool']);
+  });
+
+  test('resolves replay policies for builtin, custom, overridden, and unknown tools', () => {
+    const registry = new ToolRegistry();
+    const builtins = createAllTools(process.cwd());
+    registry.registerMany(builtins, 'builtin');
+    const safeCustom = makeTool('query_metrics', 'project', 'safe');
+    const unsafeCustom = makeTool('send_webhook', 'project');
+    registry.register(safeCustom, 'project');
+    registry.register(unsafeCustom, 'project');
+
+    const readBuiltin = builtins.find((tool) => tool.name === 'read');
+    const bashBuiltin = builtins.find((tool) => tool.name === 'bash');
+    expect(readBuiltin).toBeDefined();
+    expect(bashBuiltin).toBeDefined();
+    if (readBuiltin !== undefined && bashBuiltin !== undefined) {
+      expect(getToolReplayPolicy(readBuiltin)).toBe('safe');
+      expect(getToolReplayPolicy(bashBuiltin)).toBe('unsafe');
+    }
+    expect(getToolReplayPolicy(safeCustom)).toBe('safe');
+    expect(getToolReplayPolicy(unsafeCustom)).toBe('unsafe');
+
+    expect(registry.getReplayPolicy('read')).toBe('safe');
+    expect(registry.getReplayPolicy('grep')).toBe('safe');
+    expect(registry.getReplayPolicy('find')).toBe('safe');
+    expect(registry.getReplayPolicy('ls')).toBe('safe');
+    expect(registry.getReplayPolicy('bash')).toBe('unsafe');
+    expect(registry.getReplayPolicy('edit')).toBe('unsafe');
+    expect(registry.getReplayPolicy('write')).toBe('unsafe');
+    expect(registry.getReplayPolicy('query_metrics')).toBe('safe');
+    expect(registry.getReplayPolicy('send_webhook')).toBe('unsafe');
+    expect(registry.getReplayPolicy('not_registered')).toBe('unsafe');
+
+    registry.register(makeTool('read', 'project', 'unsafe'), 'project');
+    expect(registry.getReplayPolicy('read')).toBe('unsafe');
   });
 });

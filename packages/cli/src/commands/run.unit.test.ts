@@ -38,7 +38,7 @@ const createHarness = async (replies: readonly string[]) => {
     );
     return { code, stdout: out.join(''), stderr: err.join('') };
   };
-  return { paths, runCmd };
+  return { paths, fake, runCmd };
 };
 
 afterEach(async () => {
@@ -99,5 +99,57 @@ describe('RunCommand', () => {
     expect(data.lastReply).toBe('Ephemeral answer');
     expect(data.traceFile).toBeUndefined();
     await expect(access(paths.runsDir('project'))).rejects.toThrow();
+  });
+
+  test('deduplicates start and resume retries with --request-id and accepts --restart-limit', async () => {
+    const { fake, runCmd } = await createHarness(['Turn 1', 'Turn 2', 'Unexpected turn 3']);
+    const startArgs = [
+      'run',
+      'agent',
+      '--prompt',
+      'Hello',
+      '--request-id',
+      'req-start-1',
+      '--restart-limit',
+      '2',
+      '--json',
+    ];
+    const first = JSON.parse((await runCmd(startArgs)).stdout) as {
+      runId: string;
+      turnCount: number;
+      lastReply: string;
+    };
+    const retryStart = JSON.parse((await runCmd(startArgs)).stdout) as {
+      runId: string;
+      turnCount: number;
+      lastReply: string;
+    };
+    expect(retryStart.runId).toBe(first.runId);
+    expect(retryStart.turnCount).toBe(1);
+    expect(retryStart.lastReply).toBe('Turn 1');
+    expect(fake.modelCaller.calls).toHaveLength(1);
+
+    const resumeArgs = [
+      'run',
+      'agent',
+      '--resume',
+      first.runId,
+      '--prompt',
+      'Next',
+      '--request-id',
+      'req-turn-2',
+      '--json',
+    ];
+    const resumed = JSON.parse((await runCmd(resumeArgs)).stdout) as {
+      turnCount: number;
+      lastReply: string;
+    };
+    const retryResume = JSON.parse((await runCmd(resumeArgs)).stdout) as {
+      turnCount: number;
+      lastReply: string;
+    };
+    expect(resumed).toMatchObject({ turnCount: 2, lastReply: 'Turn 2' });
+    expect(retryResume).toMatchObject({ turnCount: 2, lastReply: 'Turn 2' });
+    expect(fake.modelCaller.calls).toHaveLength(2);
   });
 });

@@ -188,15 +188,15 @@ importers:
       '@zf/config':
         specifier: workspace:*
         version: link:packages/config
+      '@zf/durable':
+        specifier: workspace:*
+        version: link:packages/durable
       '@zf/kit':
         specifier: workspace:*
         version: link:packages/kit
       '@zf/machines':
         specifier: workspace:*
         version: link:packages/machines
-      '@zf/storage':
-        specifier: workspace:*
-        version: link:packages/storage
       '@zf/tools':
         specifier: workspace:*
         version: link:packages/tools
@@ -239,15 +239,15 @@ importers:
       '@zf/config':
         specifier: workspace:*
         version: link:../config
+      '@zf/durable':
+        specifier: workspace:*
+        version: link:../durable
       '@zf/kit':
         specifier: workspace:*
         version: link:../kit
       '@zf/machines':
         specifier: workspace:*
         version: link:../machines
-      '@zf/storage':
-        specifier: workspace:*
-        version: link:../storage
       '@zf/tools':
         specifier: workspace:*
         version: link:../tools
@@ -263,6 +263,18 @@ importers:
       zod:
         specifier: 4.6.7
         version: 4.6.7
+
+  packages/durable:
+    dependencies:
+      '@zf/config':
+        specifier: workspace:*
+        version: link:../config
+      proper-lockfile:
+        specifier: 4.1.2
+        version: 4.1.2
+      xstate:
+        specifier: 6.0.0-beta.5
+        version: 6.0.0-beta.5
 
   packages/kit:
     dependencies:
@@ -287,63 +299,30 @@ importers:
 
   packages/machines:
     dependencies:
-      '@zf/machine-agent':
+      '@zf/zf-agent':
         specifier: workspace:*
-        version: link:agent
-      '@zf/machine-agent-turn':
-        specifier: workspace:*
-        version: link:agent-turn
+        version: link:zf-agent
 
-  packages/machines/agent:
+  packages/machines/zf-agent:
     dependencies:
       '@zf/ai':
         specifier: workspace:*
         version: link:../../ai
-      '@zf/kit':
-        specifier: workspace:*
-        version: link:../../kit
-      '@zf/machine-agent-turn':
-        specifier: workspace:*
-        version: link:../agent-turn
-      '@zf/tools':
-        specifier: workspace:*
-        version: link:../../tools
-      xstate:
-        specifier: 6.0.0-beta.5
-        version: 6.0.0-beta.5
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
-
-  packages/machines/agent-turn:
-    dependencies:
-      '@zf/ai':
-        specifier: workspace:*
-        version: link:../../ai
-      '@zf/kit':
-        specifier: workspace:*
-        version: link:../../kit
-      '@zf/tools':
-        specifier: workspace:*
-        version: link:../../tools
-      xstate:
-        specifier: 6.0.0-beta.5
-        version: 6.0.0-beta.5
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
-
-  packages/storage:
-    dependencies:
       '@zf/config':
         specifier: workspace:*
-        version: link:../config
-      proper-lockfile:
-        specifier: 4.1.2
-        version: 4.1.2
+        version: link:../../config
+      '@zf/kit':
+        specifier: workspace:*
+        version: link:../../kit
+      '@zf/tools':
+        specifier: workspace:*
+        version: link:../../tools
       xstate:
         specifier: 6.0.0-beta.5
         version: 6.0.0-beta.5
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   packages/tools:
     dependencies:

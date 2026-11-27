@@ -16,23 +16,22 @@ const expectedPackageDependencies: Record<string, readonly string[]> = {
   ],
   // Layer 2 (XState v6)
   kit: ['@earendil-works/pi-agent-core', '@zf/ai', '@zf/config', '@zf/tools', 'xstate', 'zod'],
-  storage: ['@zf/config', 'proper-lockfile', 'xstate'],
+  durable: ['@zf/config', 'proper-lockfile', 'xstate'],
   // Layer 3 (CLI centralizer)
   cli: [
     '@statelyai/graph',
     '@zf/ai',
     '@zf/config',
+    '@zf/durable',
     '@zf/kit',
     '@zf/machines',
-    '@zf/storage',
     '@zf/tools',
     'xstate',
     'zod',
   ],
   // Layer 4 (built-in machines)
-  machines: ['@zf/machine-agent', '@zf/machine-agent-turn'],
-  'machines/agent-turn': ['@zf/ai', '@zf/kit', '@zf/tools', 'xstate', 'zod'],
-  'machines/agent': ['@zf/ai', '@zf/kit', '@zf/machine-agent-turn', '@zf/tools', 'xstate', 'zod'],
+  machines: ['@zf/zf-agent'],
+  'machines/zf-agent': ['@zf/ai', '@zf/config', '@zf/kit', '@zf/tools', 'xstate', 'zod'],
 };
 
 const listPackagePaths = async (): Promise<string[]> => {
@@ -81,9 +80,9 @@ test('the Stately SDK stays banned and package dependencies preserve the v2 4-la
       zod: '4.6.7',
       '@zf/ai': 'workspace:*',
       '@zf/config': 'workspace:*',
+      '@zf/durable': 'workspace:*',
       '@zf/kit': 'workspace:*',
       '@zf/machines': 'workspace:*',
-      '@zf/storage': 'workspace:*',
       '@zf/tools': 'workspace:*',
     },
   });

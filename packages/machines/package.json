@@ -4,17 +4,17 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./zf-agent": "./src/zf-agent.ts"
   },
   "scripts": {
-    "test": "vp test run packages/machines/ --exclude 'packages/machines/agent/**' --exclude 'packages/machines/agent-turn/**'",
+    "test": "vp test run packages/machines/ --exclude 'packages/machines/zf-agent/**'",
     "test:unit": "vp test run packages/machines/src/",
     "test:business": "vp test run packages/machines/tests/",
     "test:attest": "python3 ../../scripts/testing/attest.py machines",
     "test:attested": "python3 ../../scripts/testing/attest.py machines --check"
   },
   "dependencies": {
-    "@zf/machine-agent": "workspace:*",
-    "@zf/machine-agent-turn": "workspace:*"
+    "@zf/zf-agent": "workspace:*"
   }
 }

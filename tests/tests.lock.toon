@@ -1,12 +1,12 @@
 schema: 1
 scope: "tests"
 runtime: v24.16.0/linux/arm64
-inputsSha256: 96810e7a913dd78b12005c8976eab1d7b855b23bee666ec82d02d969b06814a8
+inputsSha256: 8462adeb48c989d40efae1f2a5dd387356090d61c28c9839926bf5b3962b6289
 files[7]{path,sha256,result,passed}:
-  "tests/quality/workflows/dependency-direction.test.ts",5017f2becbab2f9abfa9ec22da17e7167746e5fe715e684bc1d5ec73eb632b33,passed,1
+  "tests/quality/workflows/dependency-direction.test.ts",51a3d77c9bbb08ecf4c1f3d65a570c890a4c93a428359ad685df7bd62c4356c4,passed,1
   "tests/quality/workflows/function-value-limits.test.ts",94418d8ed97b26cd95707fa0b5302c412937e7f208754b0e1c8e7d203d95ba53,passed,47
   "tests/quality/workflows/machine-factory-limits.test.ts",257bcf9b9abc8f9ba30e686359071d15be08d86226d1cb6ac9d3596f86330045,passed,158
   "tests/quality/workflows/max-functions-per-file.test.ts",484a366981c46c715fa3d371176ec8d9b892bcbd19cdc189557227862cfd2ff6,passed,36
   "tests/quality/workflows/quality-limits.test.ts",3922ded8b5c3c69383c0f6f94b69e39f3d9cfd3f0e4406f0b9b354b866e149b9,passed,25
   "tests/quality/workflows/quality.test.ts",46730cfb398b88506bc0a1c7a0fe6297eec42b0dffdcacd17ef27651005e0489,passed,34
-  "tests/workflows/v2-stack.test.ts",18ead362e30101c460e86b5e65dfde521371aa5574433ab0182fde56f4822ade,passed,4
+  "tests/workflows/v2-stack.test.ts",c12349d83c23e02987c3650a5ac5156c5b08af2a5c8e35bee0c28eb714c0ec2d,passed,7

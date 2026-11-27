@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test } from 'vite-plus/test';
 import {
   createAllTools,
   createBuiltinToolSet,
+  getBuiltinToolReplayPolicy,
   getPresetToolNames,
   isBuiltinToolName,
   listBuiltinToolNames,
@@ -29,6 +30,17 @@ describe('pi builtin tools facade', () => {
     expect(isBuiltinToolName('read')).toBe(true);
     expect(isBuiltinToolName('ls')).toBe(true);
     expect(isBuiltinToolName('custom_tool')).toBe(false);
+  });
+
+  test('classifies readonly builtin tools as safe for replay and mutating or unknown tools as unsafe', () => {
+    expect(getBuiltinToolReplayPolicy('read')).toBe('safe');
+    expect(getBuiltinToolReplayPolicy('grep')).toBe('safe');
+    expect(getBuiltinToolReplayPolicy('find')).toBe('safe');
+    expect(getBuiltinToolReplayPolicy('ls')).toBe('safe');
+    expect(getBuiltinToolReplayPolicy('bash')).toBe('unsafe');
+    expect(getBuiltinToolReplayPolicy('edit')).toBe('unsafe');
+    expect(getBuiltinToolReplayPolicy('write')).toBe('unsafe');
+    expect(getBuiltinToolReplayPolicy('unknown_tool')).toBe('unsafe');
   });
 
   test('expands builtin preset names for coding, readonly, and all', () => {

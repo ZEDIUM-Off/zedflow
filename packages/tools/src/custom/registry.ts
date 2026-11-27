@@ -1,5 +1,5 @@
-import type { BuiltinTool } from '../pi/builtin.ts';
-import type { ZedflowTool } from './define-tool.ts';
+import { type BuiltinTool, getBuiltinToolReplayPolicy } from '../pi/builtin.ts';
+import type { ToolReplayPolicy, ZedflowTool } from './define-tool.ts';
 import { selectToolsByPolicy } from './policy.ts';
 
 export type ToolScope = 'builtin' | 'global' | 'project' | 'machine';
@@ -16,6 +16,13 @@ const SCOPE_PRECEDENCE: Readonly<Record<ToolScope, number>> = {
   global: 1,
   project: 2,
   machine: 3,
+};
+
+export const getToolReplayPolicy = (tool: RegistryTool): ToolReplayPolicy => {
+  if ('replay' in tool && (tool.replay === 'safe' || tool.replay === 'unsafe')) {
+    return tool.replay;
+  }
+  return getBuiltinToolReplayPolicy(tool.name);
 };
 
 export class ToolRegistry {
@@ -47,6 +54,11 @@ export class ToolRegistry {
 
   public getScope(name: string): ToolScope | undefined {
     return this.#entries.get(name)?.scope;
+  }
+
+  public getReplayPolicy(name: string): ToolReplayPolicy {
+    const tool = this.get(name);
+    return tool !== undefined ? getToolReplayPolicy(tool) : 'unsafe';
   }
 
   public has(name: string): boolean {

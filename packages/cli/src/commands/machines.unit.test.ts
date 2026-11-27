@@ -74,4 +74,19 @@ describe('MachinesCommand', () => {
     expect(sim.code).toBe(0);
     expect(JSON.parse(sim.stdout)).toMatchObject({ id: 'demo-flow', initial: 'generating' });
   });
+
+  test('graphs built-in agent machine showing callingModel and executingTools states', async () => {
+    const { runCmd } = await createHarness();
+    const listed = await runCmd(['machines', 'list', '--json']);
+    const listData = JSON.parse(listed.stdout) as { machines: { id: string; scope: string }[] };
+    expect(listData.machines.filter((m) => m.scope === 'builtin').map((m) => m.id)).toEqual([
+      'agent',
+    ]);
+
+    const graph = await runCmd(['machines', 'graph', 'agent', '--format', 'mermaid']);
+    expect(graph.code).toBe(0);
+    expect(graph.stdout).toContain('stateDiagram-v2');
+    expect(graph.stdout).toContain('callingModel');
+    expect(graph.stdout).toContain('executingTools');
+  });
 });

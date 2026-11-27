@@ -2,9 +2,9 @@ import { describe, expect, test } from 'vite-plus/test';
 import { getBuiltinMachine, listBuiltinMachines } from './builtins.ts';
 
 describe('built-in machine catalog', () => {
-  test('lists built-in machines in canonical order ["agent", "agent-turn"]', () => {
+  test('lists single built-in machine ["agent"]', () => {
     const entries = listBuiltinMachines();
-    expect(entries.map((entry) => entry.id)).toEqual(['agent', 'agent-turn']);
+    expect(entries.map((entry) => entry.id)).toEqual(['agent']);
   });
 
   test('returns defensive copies from listBuiltinMachines', () => {
@@ -14,23 +14,16 @@ describe('built-in machine catalog', () => {
     expect(first).toEqual(second);
   });
 
-  test('resolves agent descriptor by id with package metadata', () => {
+  test('resolves agent descriptor by id with @zf/machines/zf-agent packageName', () => {
     const agent = getBuiltinMachine('agent');
     expect(agent).toBeDefined();
-    expect(agent?.packageName).toBe('@zf/machine-agent');
+    expect(agent?.packageName).toBe('@zf/machines/zf-agent');
     expect(agent?.version).toBe('0.1.0');
     expect(agent?.machinePackage.id).toBe('agent');
   });
 
-  test('resolves agent-turn descriptor by id with package metadata', () => {
-    const turn = getBuiltinMachine('agent-turn');
-    expect(turn).toBeDefined();
-    expect(turn?.packageName).toBe('@zf/machine-agent-turn');
-    expect(turn?.version).toBe('0.1.0');
-    expect(turn?.machinePackage.id).toBe('agent-turn');
-  });
-
-  test('returns undefined for unknown built-in machine ids', () => {
+  test('returns undefined for removed or unknown built-in machine ids', () => {
+    expect(getBuiltinMachine('agent-turn')).toBeUndefined();
     expect(getBuiltinMachine('coding-agent')).toBeUndefined();
     expect(getBuiltinMachine('')).toBeUndefined();
   });

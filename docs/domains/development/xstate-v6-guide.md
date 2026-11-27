@@ -19,13 +19,15 @@ Read [references.md](references.md) for commands that inspect submodule pins and
 ## Exact `xstate/durable` boundary
 
 XState v6 durable execution runs strictly in memory.
-`@zf/storage` owns all disk I/O, locking, and trace persistence around it.
+`@zf/durable` owns disk I/O, locking, effect journaling, replay safety, and trace persistence around it.
 
-| Concern | `xstate/durable` (`6.0.0-beta.5`) | `@zf/storage` |
+| Concern | `xstate/durable` (`6.0.0-beta.5`) | `@zf/durable` |
 |---|---|---|
-| Deterministic transitions | Computes next snapshot and step queue (`enq.step()`). | Never alters transition semantics. |
-| Checkpoints | Produces serializable `{ snapshot, nextTransitionIndex, inbox }` via `durable.checkpoint(state)`. | Persists checkpoints atomically via `CheckpointBackend` (`fs-backend` or `memory-backend`). |
-| Restoration | Restores an actor from a checkpoint via `restoreActor()`. | Loads the latest valid checkpoint and hands it to XState. |
+| Deterministic transitions | Computes pure `[nextSnapshot, effects]` and `enq.step()` calls. | Never alters transition semantics; saves checkpoints before executing effects (effect sandwich). |
+| Checkpoints | Produces serializable `{ snapshot, nextTransitionIndex, inbox }` via `durable.checkpoint(state)`. | Persists checkpoints atomically via `CheckpointBackend` (`openFsBackend` or `openMemoryBackend`). |
+| Effect replay & memo | Routes `createAsyncLogic` bodies through `adapter.runLogic` and `enq.step` through `adapter.runStep`. | Journals `in_flight`/`committed` entries (`effects.json`), enforces `safe`/`unsafe` double-guard recovery, `restartLimit`, partial output capture, and first-write-wins step memoization. |
+| Admission | Delivers events to transitions. | Deduplicates `start` and `send` calls by `requestId` (`requests.json`). |
+| Restoration | Restores snapshots and regenerates active child/timer effects via `durable.restore()`. | Loads checkpoint and effect journal, then resumes cleanly without silently repeating `unsafe` effects. |
 | Timers | Tracks logical timer `occurrence` and `scheduledAt` timestamps. | Schedules host wakeups and delivers timer events on resume. |
 | Inspection | Emits native in-process `inspect()` events. | Appends enriched frames to local JSONL trace files (`jsonl-sink`). |
 

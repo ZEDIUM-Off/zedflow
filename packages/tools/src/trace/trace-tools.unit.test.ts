@@ -30,8 +30,10 @@ describe('createTraceTools', () => {
     const [summaryTool, readTool] = createTraceTools(filePath);
     expect(summaryTool.name).toBe('trace_summary');
     expect(summaryTool.readOnly).toBe(true);
+    expect(summaryTool.replay).toBe('safe');
     expect(readTool.name).toBe('trace_read');
     expect(readTool.readOnly).toBe(true);
+    expect(readTool.replay).toBe('safe');
 
     const summary = await summaryTool.execute('call-sum-1', {});
     expect(summary.details).toEqual({

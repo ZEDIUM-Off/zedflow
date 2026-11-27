@@ -10,7 +10,11 @@ import {
   type ModelCallActorEvent,
   type ModelCaller,
 } from '../actors/model-call.ts';
-import { createToolCallActor, type ToolExecutor } from '../actors/tool-call.ts';
+import {
+  createToolCallActor,
+  type ToolCallActorEvent,
+  type ToolExecutor,
+} from '../actors/tool-call.ts';
 import type {
   ClassifyCallInput,
   ClassifyCallResult,
@@ -28,7 +32,7 @@ interface KitActorEntries {
   readonly modelCall: AsyncActorLogic<ModelCallResult, ModelCallInput, ModelCallActorEvent>;
   readonly classifyCall: AsyncActorLogic<ClassifyCallResult, ClassifyCallInput>;
   readonly imageCall: AsyncActorLogic<ImageCallResult, ImageCallInput>;
-  readonly toolCall: AsyncActorLogic<ToolCallResult, ToolCallInput>;
+  readonly toolCall: AsyncActorLogic<ToolCallResult, ToolCallInput, ToolCallActorEvent>;
 }
 
 export type KitActors = {

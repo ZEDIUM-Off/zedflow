@@ -1,12 +1,15 @@
 schema: 1
 scope: "@zf/kit"
 runtime: v24.16.0/linux/arm64
-inputsSha256: 862354acd95223f1dc4ae685012639cfbda028f35ee74cfe7677b2a05b34f705
-files[28]{path,sha256,result,passed}:
+inputsSha256: 45459ab09b93994eb915f478d3985bcc8aeadf76635731274715f6a6d2264c7c
+files[32]{path,sha256,result,passed}:
+  "packages/kit/src/actors/agent-turn-helpers.unit.test.ts",81df72cc05c2ca6d5e5b59acb52eda408ed77674524634b0e29d49193c131681,passed,3
+  "packages/kit/src/actors/agent-turn.unit.test.ts",c4de67a15ed15872ecd95e263e2939af297bc20def44513b42e0ce737e58c985,passed,5
   "packages/kit/src/actors/classify-call.unit.test.ts",e83a23d19dc0bcf015a176ecb75f2a63ce8586cb6e7f3ddf15254a1a74c71f5c,passed,3
+  "packages/kit/src/actors/effect-policy.unit.test.ts",59875534c9d6b99b1e40968c95d4ed9d5b3d44c3fd9f972e0ade861e6bfe7b52,passed,5
   "packages/kit/src/actors/image-call.unit.test.ts",fc3716e9ffe584e1b43279398267178fc079237e8d85cd397ba8afc75d894ee5,passed,2
   "packages/kit/src/actors/model-call.unit.test.ts",72d9eda9955f78feeebf8575c233a8f70ab92ae3e3676202a41cc6b090d83e6b,passed,2
-  "packages/kit/src/actors/tool-call.unit.test.ts",e1e7aae2aef51ca59b247d6a34e5b2abfc080843b2136ff6bd6ad287ecf1318a,passed,2
+  "packages/kit/src/actors/tool-call.unit.test.ts",68bddf32b4073552a809bac428c451fb0bd24eec42e00d4f2d22a8bff8949084,passed,3
   "packages/kit/src/actors/types.unit.test.ts",4685540ce56a87b65855e690610345fe27e11850ef8632faba9aabd7511396e5,passed,3
   "packages/kit/src/inspect/activity.unit.test.ts",da79500900cedddc121874c1f5d1557244fa395dc9a80f1d9ab85e2484367277,passed,1
   "packages/kit/src/paradigm/kit-services.unit.test.ts",ad3dfd6ad6aad5df9747251fa2686e1b09cf21fc567f9a3a8d9f024df5c496ab,passed,2
@@ -29,5 +32,6 @@ files[28]{path,sha256,result,passed}:
   "packages/kit/src/testing/scripted-classify-caller.unit.test.ts",e876074fb3d231291df834b3b14818241b416b06f34cd1a5d5ffc7b7147a08c8,passed,1
   "packages/kit/src/testing/scripted-image-caller.unit.test.ts",3fa13c78a01410f95e7a8a1dc1de369483c958eb4f949a937bd834af5ee7291f,passed,1
   "packages/kit/src/testing/scripted-model-caller.unit.test.ts",d4b18cd20def3410cdf86e09e7e190338a1f04870a205482ca97e1ad4aebd787,passed,1
-  "packages/kit/src/testing/scripted-tool-executor.unit.test.ts",2c4c574bca733c2a4d8aaaf7282a2820980ffcbf0379df2593bf7f0e270a45b5,passed,1
+  "packages/kit/src/testing/scripted-tool-executor.unit.test.ts",a0bab2e2521ee4666e15c1942d089022c9ba7e9563a0a3cd83a2b999928f8b1b,passed,2
+  "packages/kit/tests/workflows/agent-turn-workflow.test.ts",ea7593a62f3f7f35be154e25a2882adc27158b2eb4e9331a7f8031ceaf4424b0,passed,2
   "packages/kit/tests/workflows/kit-workflows.test.ts",d9b8cc0a197cd415ee6190a7908e035fffe46803fb08f3d6016b24673fa4c911,passed,3

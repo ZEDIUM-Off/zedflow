@@ -1,8 +1,9 @@
 import type { ToolExecuteOptions, ToolExecutor } from '../actors/tool-call.ts';
-import type { ToolCallInput, ToolCallResult } from '../actors/types.ts';
+import type { ToolCallInput, ToolCallOutcome, ToolCallResult } from '../actors/types.ts';
 
 export interface ScriptedToolOutcome {
   readonly ok?: boolean;
+  readonly outcome?: ToolCallOutcome;
   readonly text?: string;
   readonly details?: unknown;
   readonly error?: string;
@@ -14,12 +15,24 @@ export type ScriptedToolHandler = (
   options?: ToolExecuteOptions,
 ) => ScriptedToolOutcome | Promise<ScriptedToolOutcome>;
 
+const resolveOk = (outcome: ScriptedToolOutcome): boolean => {
+  if (outcome.ok !== undefined) {
+    return outcome.ok;
+  }
+  if (outcome.error !== undefined) {
+    return false;
+  }
+  return outcome.outcome === undefined || outcome.outcome === 'completed';
+};
+
 const toResult = (input: ToolCallInput, outcome: ScriptedToolOutcome): ToolCallResult => {
-  const ok = outcome.ok ?? outcome.error === undefined;
+  const ok = resolveOk(outcome);
+  const resolvedOutcome: ToolCallOutcome = outcome.outcome ?? (ok ? 'completed' : 'failed');
   return {
     toolCallId: input.toolCallId,
     name: input.name,
     ok,
+    outcome: resolvedOutcome,
     text: outcome.text ?? '',
     ...(outcome.details !== undefined ? { details: outcome.details } : {}),
     ...(outcome.error !== undefined ? { error: outcome.error } : {}),

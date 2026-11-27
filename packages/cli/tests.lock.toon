@@ -1,21 +1,21 @@
 schema: 1
 scope: "@zf/cli"
 runtime: v24.16.0/linux/arm64
-inputsSha256: 160c2a3aa71b863ad303792b6dd6a4bfd9166fd1c49b0c8feda196aba47a0e00
+inputsSha256: 6ba4e097fd58e895c407a3ec768fceb28a40d98ce5abdd20c1fecd7efb781f50
 files[22]{path,sha256,result,passed}:
-  "packages/cli/src/args/parser.unit.test.ts",5a8511f03cc3502d4e1c3bc18d3ddc2793f13b7d9e17bcef29883b98c5103ea9,passed,3
+  "packages/cli/src/args/parser.unit.test.ts",902ec8319573132b79bd514adabcf3c7250b7440814e429032cb42da7a7a2009,passed,4
   "packages/cli/src/command.unit.test.ts",cc706053580a6e6ac9242348d331274de1494e2248e6bfae331941b5db7a6372,passed,2
   "packages/cli/src/commands/auth.unit.test.ts",0b2782048d2c5d6e6d096fefe0acbfa50fba938f419a38b78258a8a897bea4aa,passed,1
   "packages/cli/src/commands/config.unit.test.ts",b8a042cd1271614fae7017f642209f0b60ddf27272b5198c01e71f909bd8e9d1,passed,1
   "packages/cli/src/commands/context.unit.test.ts",6ceb3d02ea106eaa51477dd25a50399febdd5bd8dfe6c526dca9b710e6e52df8,passed,2
-  "packages/cli/src/commands/machines.unit.test.ts",a74d61587e250beef60b1e17c4f2de49c0d98f57c866135cd2cf2964f8b87e80,passed,1
+  "packages/cli/src/commands/machines.unit.test.ts",78ed2393da5cee1738aa13568f9eb09ef12c805ee164d74e6821e5ee722d1e2c,passed,2
   "packages/cli/src/commands/models.unit.test.ts",91c2e749d910d4e48bf4a4e83da999663e841f58ed08f97d75148fcc93dc08a8,passed,1
   "packages/cli/src/commands/packages.unit.test.ts",d391117af78ee7f3d2ac34f1fc5a0c69ddea669f7ed3bf41e18136d24c34a17b,passed,1
   "packages/cli/src/commands/registry.unit.test.ts",6f8ae76091d2a7c8c4d71ddc91f216449f66de4bab6707a33ebef1b74b9fe5e0,passed,1
-  "packages/cli/src/commands/run-runtime.unit.test.ts",ef2c45f5eab911ec8121af7c8399dfcf0fc95a6c807c09d6019549964a416214,passed,2
-  "packages/cli/src/commands/run.unit.test.ts",2017aa2ed8376262732fd14271e210f3334dae3a6a5cc651544fee1ed96835e5,passed,2
+  "packages/cli/src/commands/run-runtime.unit.test.ts",da181e5a6d14a6f5e00fcf67945215e9eae5698f89cf66c00b0b1611f688edf1,passed,3
+  "packages/cli/src/commands/run.unit.test.ts",a20bcf26ef7dc61932dbf2e9b36260f60ff0fe05ce958963683817e36ebbe963,passed,3
   "packages/cli/src/commands/tools.unit.test.ts",362a536e478d93276eb3638994df1dc93dca8696ded7f75fc3fc2cfdc6cdd1dd,passed,1
-  "packages/cli/src/discovery/catalog.unit.test.ts",14a5217cb3a95ab5a1c1371ccbd0a3aa6336b1bde1224328c59da517c8d43f53,passed,1
+  "packages/cli/src/discovery/catalog.unit.test.ts",3833405d329055cd8ddbb339edfba7033869647c706a963842e7f2bc0038d01e,passed,1
   "packages/cli/src/discovery/fingerprint.unit.test.ts",acba4521294262c917e51ef0e503718e4542e916384b4064540ae2d1f586aefc,passed,1
   "packages/cli/src/discovery/tools-scan.unit.test.ts",fb8626286b2aae4653e0832ad71f55e173e0a1a444f3be229ec35446c2c4b855,passed,1
   "packages/cli/src/graph/extract.unit.test.ts",a6ce497136ddc621ed850eb1004b06c54bde60ba0d7cf141986a9536c368ad8f,passed,2
@@ -24,4 +24,4 @@ files[22]{path,sha256,result,passed}:
   "packages/cli/src/loader/ts-loader.unit.test.ts",539bb585b0e8bb14307ab37c7b722778f55ab3d851cd0461ecba4df13d915d58,passed,2
   "packages/cli/src/output/presenter.unit.test.ts",70138b8092d1067bf78faedff0cfebb51fd6b5c4444debceebcb3edf6927ff5f,passed,2
   "packages/cli/src/scaffold/init.unit.test.ts",79eb9c64481892b191adabcf27fd26fe4c58f6e3a648f69d2e03ab493f21c1fc,passed,2
-  "packages/cli/tests/commands/cli-workflows.test.ts",b31b7fc28501079c3bf7ea8de39092c122bd155484af6c2f8c38c35ffba6aaad,passed,7
+  "packages/cli/tests/commands/cli-workflows.test.ts",40ddc81a9fae39038df7b6f1a117fa99f41c06b820fb4d17d50f90ecaac34699,passed,9

@@ -36,16 +36,20 @@ export type {
 export { defineTool } from './custom/define-tool.ts';
 export type {
   DefineToolInput,
+  ToolExecutionHooks,
+  ToolMemoFn,
+  ToolReplayPolicy,
   ToolRunContext,
   ZedflowTool,
   ZedflowToolResult,
 } from './custom/define-tool.ts';
 export { selectToolsByPolicy } from './custom/policy.ts';
-export { ToolRegistry } from './custom/registry.ts';
+export { getToolReplayPolicy, ToolRegistry } from './custom/registry.ts';
 export type { RegisteredToolRecord, RegistryTool, ToolScope } from './custom/registry.ts';
 export {
   createAllTools,
   createBuiltinToolSet,
+  getBuiltinToolReplayPolicy,
   getPresetToolNames,
   isBuiltinToolName,
   listBuiltinToolNames,

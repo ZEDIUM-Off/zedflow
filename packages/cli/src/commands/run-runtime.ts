@@ -30,6 +30,7 @@ const looseRecordSchema = z.record(z.string(), z.unknown());
 export interface ResolvedRunEnvironment {
   readonly config: Readonly<Record<string, unknown>>;
   readonly logic: AnyActorLogic;
+  readonly toolRegistry: ToolRegistry;
   readonly ephemeral: boolean;
   readonly runsDir: string;
 }
@@ -55,7 +56,7 @@ export const buildMachineInput = (
     ...env.config,
     ...(flags.prompt !== undefined ? { prompt: flags.prompt } : {}),
   };
-  if (input['model'] === undefined && (machineId === 'agent' || machineId === 'agent-turn')) {
+  if (input['model'] === undefined && machineId === 'agent') {
     if (!hasInjectedActors) {
       throw new Error(
         `Machine "${machineId}" requires a model. Pass --model <provider/id> or set model in settings.zf.json.`,
@@ -146,22 +147,22 @@ export class RunRuntimeBuilder {
       entry.builtin !== undefined
         ? entry.builtin.machinePackage.createLogic(undefined)
         : (await moduleLoader.loadMachine(entry.entryPath ?? '', config)).logic;
+    const toolRegistry = new ToolRegistry();
+    toolRegistry.registerMany(createAllTools(ctx.paths.cwd), 'builtin');
     const actors: KitActors =
       ctx.kitActors !== undefined
         ? { ...createKitActorPlaceholders(), ...ctx.kitActors }
-        : await this.#buildLiveActors(ctx);
+        : await this.#buildLiveActors(ctx, toolRegistry);
     const storage = this.#resolveStorage(ctx, config, flags);
-    return { config, logic: this.#provideActors(rawLogic, actors), ...storage };
+    return { config, logic: this.#provideActors(rawLogic, actors), toolRegistry, ...storage };
   }
 
-  async #buildLiveActors(ctx: CliContext): Promise<KitActors> {
+  async #buildLiveActors(ctx: CliContext, tools: ToolRegistry): Promise<KitActors> {
     const store = new LayeredCredentialStore({ paths: ctx.paths, env: ctx.env });
     const barrier = new CredentialBarrier();
     await sealCredentials(store, barrier);
     const registry = new ModelRegistry({ credentials: store.toPiCredentialStore() });
     await registry.loadFromPaths(ctx.paths);
-    const tools = new ToolRegistry();
-    tools.registerMany(createAllTools(ctx.paths.cwd), 'builtin');
     return createKitActors({
       modelCaller: new PiModelCaller({ registry, credentials: barrier }),
       toolExecutor: new RegistryToolExecutor({ registry: tools, credentials: barrier }),

@@ -1,7 +1,6 @@
-import { agentPackage } from '@zf/machine-agent';
-import { agentTurnPackage } from '@zf/machine-agent-turn';
+import { agentPackage } from '@zf/zf-agent';
 
-export type BuiltinMachinePackage = typeof agentPackage | typeof agentTurnPackage;
+export type BuiltinMachinePackage = typeof agentPackage;
 
 export interface BuiltinMachineDescriptor {
   readonly id: string;
@@ -16,15 +15,8 @@ const BUILTIN_MACHINES: readonly BuiltinMachineDescriptor[] = Object.freeze([
     id: agentPackage.id,
     version: agentPackage.version,
     description: agentPackage.description,
-    packageName: '@zf/machine-agent',
+    packageName: '@zf/machines/zf-agent',
     machinePackage: agentPackage,
-  }),
-  Object.freeze({
-    id: agentTurnPackage.id,
-    version: agentTurnPackage.version,
-    description: agentTurnPackage.description,
-    packageName: '@zf/machine-agent-turn',
-    machinePackage: agentTurnPackage,
   }),
 ]);
 

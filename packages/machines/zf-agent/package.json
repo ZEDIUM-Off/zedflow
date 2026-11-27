@@ -1,0 +1,24 @@
+{
+  "name": "@zf/zf-agent",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vp test run packages/machines/zf-agent/",
+    "test:unit": "vp test run packages/machines/zf-agent/src/",
+    "test:business": "vp test run packages/machines/zf-agent/tests/",
+    "test:attest": "python3 ../../../scripts/testing/attest.py machines/zf-agent",
+    "test:attested": "python3 ../../../scripts/testing/attest.py machines/zf-agent --check"
+  },
+  "dependencies": {
+    "@zf/ai": "workspace:*",
+    "@zf/config": "workspace:*",
+    "@zf/kit": "workspace:*",
+    "@zf/tools": "workspace:*",
+    "xstate": "6.0.0-beta.5",
+    "zod": "4.6.7"
+  }
+}

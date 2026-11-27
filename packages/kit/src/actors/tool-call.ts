@@ -1,11 +1,27 @@
 import type { CredentialBarrier, TextContent } from '@zf/ai';
 import { redactSensitive } from '@zf/config';
-import type { RegistryTool, ToolRegistry } from '@zf/tools';
+import type {
+  RegistryTool,
+  ToolExecutionHooks,
+  ToolMemoFn,
+  ToolRegistry,
+  ZedflowTool,
+} from '@zf/tools';
 import { type AsyncActorLogic, createAsyncLogic } from 'xstate';
 import { assertJsonSerializable, type ToolCallInput, type ToolCallResult } from './types.ts';
 
+export interface ToolCallActorEvent {
+  readonly type: 'tool.output';
+  readonly toolCallId: string;
+  readonly name: string;
+  readonly chunk: string;
+}
+
 export interface ToolExecuteOptions {
   readonly signal?: AbortSignal;
+  readonly idempotencyKey?: string;
+  readonly memo?: ToolMemoFn;
+  readonly onOutput?: (chunk: string) => void;
 }
 
 export interface ToolExecutor {
@@ -72,32 +88,13 @@ const buildFailure = (input: ToolCallInput, error: string, startedAt: number): T
   toolCallId: input.toolCallId,
   name: input.name,
   ok: false,
+  outcome: 'failed',
   text: '',
   error,
   durationMs: Math.max(0, Date.now() - startedAt),
 });
 
-const runRegistryTool = async (
-  tool: RegistryTool,
-  input: ToolCallInput,
-  signal: AbortSignal | undefined,
-  credentials: CredentialBarrier | undefined,
-): Promise<ToolCallResult> => {
-  const startedAt = Date.now();
-  const raw = await tool.execute(input.toolCallId, input.arguments as never, signal);
-  const text = extractContentText(raw.content, credentials);
-  const details = toSafeDetails(raw.details, credentials);
-  const isError = 'isError' in raw && raw.isError === true;
-  return {
-    toolCallId: input.toolCallId,
-    name: input.name,
-    ok: !isError,
-    text,
-    ...(details !== undefined ? { details } : {}),
-    ...(isError ? { error: text.length > 0 ? text : `Tool "${input.name}" failed` } : {}),
-    durationMs: Math.max(0, Date.now() - startedAt),
-  };
-};
+const isZedflowTool = (tool: RegistryTool): tool is ZedflowTool => 'replay' in tool;
 
 export class RegistryToolExecutor implements ToolExecutor {
   readonly #registry: ToolRegistry;
@@ -124,23 +121,83 @@ export class RegistryToolExecutor implements ToolExecutor {
       return buildFailure(input, `Unknown tool "${input.name}"`, startedAt);
     }
     try {
-      const result = await runRegistryTool(tool, input, options?.signal, this.#credentials);
+      const result = await this.#runTool(tool, input, options);
       assertJsonSerializable(result, 'toolCall.result');
       return result;
     } catch (error: unknown) {
       return buildFailure(input, formatError(error, this.#credentials), startedAt);
     }
   }
+
+  #toHooks(options: ToolExecuteOptions | undefined): ToolExecutionHooks {
+    return {
+      ...(options?.idempotencyKey !== undefined ? { idempotencyKey: options.idempotencyKey } : {}),
+      ...(options?.memo !== undefined ? { memo: options.memo } : {}),
+      ...(options?.onOutput !== undefined ? { onOutput: options.onOutput } : {}),
+    };
+  }
+
+  async #runTool(
+    tool: RegistryTool,
+    input: ToolCallInput,
+    options?: ToolExecuteOptions,
+  ): Promise<ToolCallResult> {
+    const startedAt = Date.now();
+    const raw = isZedflowTool(tool)
+      ? await tool.execute(
+          input.toolCallId,
+          input.arguments,
+          options?.signal,
+          this.#toHooks(options),
+        )
+      : await tool.execute(input.toolCallId, input.arguments as never, options?.signal);
+    const text = extractContentText(raw.content, this.#credentials);
+    const details = toSafeDetails(raw.details, this.#credentials);
+    const isError = 'isError' in raw && raw.isError === true;
+    return this.#formatResult(input, { text, details, isError, startedAt });
+  }
+
+  #formatResult(
+    input: ToolCallInput,
+    data: {
+      readonly text: string;
+      readonly details: unknown;
+      readonly isError: boolean;
+      readonly startedAt: number;
+    },
+  ): ToolCallResult {
+    const errorMessage = data.text.length > 0 ? data.text : `Tool "${input.name}" failed`;
+    return {
+      toolCallId: input.toolCallId,
+      name: input.name,
+      ok: !data.isError,
+      outcome: data.isError ? 'failed' : 'completed',
+      text: data.text,
+      ...(data.details !== undefined ? { details: data.details } : {}),
+      ...(data.isError ? { error: errorMessage } : {}),
+      durationMs: Math.max(0, Date.now() - data.startedAt),
+    };
+  }
 }
 
 export const createToolCallActor = (
   executor: ToolExecutor,
-): AsyncActorLogic<ToolCallResult, ToolCallInput> =>
-  createAsyncLogic<ToolCallResult, ToolCallInput>({
+): AsyncActorLogic<ToolCallResult, ToolCallInput, ToolCallActorEvent> =>
+  createAsyncLogic<ToolCallResult, ToolCallInput, ToolCallActorEvent>({
     id: 'toolCall',
-    run: async ({ input, signal }) => {
+    run: async ({ input, self, signal }, enq) => {
       assertJsonSerializable(input, 'toolCall.input');
-      const result = await executor.execute(input, { signal });
+      const result = await executor.execute(input, {
+        signal,
+        idempotencyKey: `${self.address}:${input.toolCallId}`,
+        memo: async <T>(key: string, valueOrFn: T | (() => Promise<T> | T)): Promise<T> =>
+          enq.step(key, () =>
+            typeof valueOrFn === 'function' ? (valueOrFn as () => Promise<T> | T)() : valueOrFn,
+          ),
+        onOutput: (chunk) => {
+          enq.emit({ type: 'tool.output', toolCallId: input.toolCallId, name: input.name, chunk });
+        },
+      });
       assertJsonSerializable(result, 'toolCall.result');
       return result;
     },

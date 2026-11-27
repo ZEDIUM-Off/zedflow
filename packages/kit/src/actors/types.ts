@@ -83,10 +83,13 @@ export interface ToolCallInput {
   readonly allowlist?: readonly string[];
 }
 
+export type ToolCallOutcome = 'completed' | 'failed' | 'interrupted' | 'restart_limit';
+
 export interface ToolCallResult {
   readonly toolCallId: string;
   readonly name: string;
   readonly ok: boolean;
+  readonly outcome: ToolCallOutcome;
   readonly text: string;
   readonly details?: unknown;
   readonly error?: string;

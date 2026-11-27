@@ -1,13 +1,12 @@
 import {
   type DurableRunResult,
   DurableRunner,
-  FsCheckpointBackend,
   JsonlTraceSink,
-  MemoryCheckpointBackend,
+  openFsBackend,
+  openMemoryBackend,
   type RunExecutionOptions,
-  RunIndex,
-  RunLayout,
-} from '@zf/storage';
+} from '@zf/durable';
+import { createKitEffectPolicyResolver } from '@zf/kit';
 import type { AnyActorLogic, EventObject } from 'xstate';
 import type { CliFlags, ParsedCliArgs } from '../args/parser.ts';
 import { MachineCatalog } from '../discovery/catalog.ts';
@@ -94,19 +93,31 @@ const formatRunHuman = (summary: RunSummaryPayload): string => {
   return lines.join('\n');
 };
 
-const createRunner = (
+const createRunner = async (
   env: ResolvedRunEnvironment,
-): { readonly runner: DurableRunner; readonly layout: RunLayout | undefined } => {
-  if (env.ephemeral) {
-    return {
-      runner: new DurableRunner({ backend: new MemoryCheckpointBackend() }),
-      layout: undefined,
-    };
+  flags: CliFlags,
+): Promise<{
+  readonly runner: DurableRunner;
+  readonly traceFile: (runId: string) => string | undefined;
+}> => {
+  const fsBackend = env.ephemeral ? undefined : openFsBackend(env.runsDir);
+  const backend = fsBackend ?? openMemoryBackend();
+  const runner = await DurableRunner.open(backend, {
+    resolveEffectPolicy: createKitEffectPolicyResolver(env.toolRegistry),
+    ...(flags.restartLimit !== undefined ? { restartLimit: flags.restartLimit } : {}),
+  });
+  return { runner, traceFile: (runId) => fsBackend?.layout.traceFile(runId) };
+};
+
+const followupRequestId = (
+  base: string | undefined,
+  index: number,
+  total: number,
+): string | undefined => {
+  if (base === undefined) {
+    return undefined;
   }
-  const layout = new RunLayout(env.runsDir);
-  const backend = new FsCheckpointBackend({ layout });
-  const index = new RunIndex({ filePath: layout.indexFile() });
-  return { runner: new DurableRunner({ backend, layout, index }), layout };
+  return total === 1 ? base : `${base}:${String(index)}`;
 };
 
 export class RunCommand {
@@ -120,14 +131,9 @@ export class RunCommand {
       return 1;
     }
     const env = await this.#prepareEnv(ctx, machineId, parsed);
-    const { runner, layout } = createRunner(env);
+    const { runner, traceFile } = await createRunner(env, parsed.flags);
     const result = await this.#runSession(ctx, runner, env, parsed);
-    const summary = extractRunSummary(
-      machineId,
-      !env.ephemeral,
-      result,
-      layout?.traceFile(result.runId),
-    );
+    const summary = extractRunSummary(machineId, !env.ephemeral, result, traceFile(result.runId));
     ctx.presenter.data(summary, formatRunHuman(summary));
     return 0;
   }
@@ -170,6 +176,7 @@ export class RunCommand {
       logic: env.logic,
       input: buildMachineInput(machineId, env, flags, ctx.kitActors !== undefined),
       ...execOptions,
+      ...(flags.requestId !== undefined ? { requestId: flags.requestId } : {}),
     });
   }
 
@@ -179,17 +186,20 @@ export class RunCommand {
     initial: DurableRunResult<AnyActorLogic>,
     flags: CliFlags,
   ): Promise<DurableRunResult<AnyActorLogic>> {
-    const execOptions = this.#execOptions(flags, runner.backend.kind === 'memory');
+    const baseOptions = this.#execOptions(flags, runner.backend.kind === 'memory');
     const followups: readonly RunEvent[] = [
       ...(flags.prompt !== undefined ? [{ type: 'PROMPT', text: flags.prompt }] : []),
       ...parseEventsFlag(flags.event),
     ];
     let current = initial;
-    for (const event of followups) {
-      if (current.status !== 'waiting') {
+    for (let index = 0; index < followups.length; index += 1) {
+      const event = followups[index];
+      if (current.status !== 'waiting' || event === undefined) {
         break;
       }
-      current = await runner.send(current.runId, logic, event, execOptions);
+      const requestId = followupRequestId(flags.requestId, index, followups.length);
+      const options = requestId !== undefined ? { ...baseOptions, requestId } : baseOptions;
+      current = await runner.send(current.runId, logic, event, options);
     }
     return current;
   }

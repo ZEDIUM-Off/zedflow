@@ -21,8 +21,8 @@ XState v6 is the runtime and canonical definition format for every machine.
 | Structural graph | `@statelyai/graph` | Local graph extraction, paths, and structural analysis without network calls. |
 | Models and auth | `@zf/ai` over `@earendil-works/pi-ai` | Provider catalog, streaming calls, credential files, and `CredentialBarrier`. |
 | Tools | `@zf/tools` over Pi tools and Code Mode | Coding tools, read-only tools, Code Mode host, and Zod tool contracts. |
-| Agentic kit | `@zf/kit` | Machine package contract, AI actors, programmable request assembly, and test fakes. |
-| Persistence | `@zf/storage` | Durable-by-default checkpoint backends, local JSONL trace sink, and run index. |
+| Agentic kit | `@zf/kit` | Machine package contract, atomic AI/tool actors, composable turn actor, programmable request assembly, and test fakes. |
+| Durability | `@zf/durable` | Durable-by-default execution over `xstate/durable`, effect sandwich, replay journal (`safe`/`unsafe`), `requestId` deduplication, backends, JSONL traces, and run index. |
 | Harness CLI | `@zf/cli` (`zf`) | Discovery, configuration resolution, execution, validation, graphing, and pnpm packaging. |
 
 Zedflow defines no `session` concept in core storage or runtime.

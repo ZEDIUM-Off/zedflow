@@ -64,7 +64,9 @@ describe('MachineCatalog', () => {
 
     const catalog = new MachineCatalog(paths);
     const list = await catalog.list();
-    expect(list.some((item) => item.id === 'agent' && item.scope === 'builtin')).toBe(true);
+    expect(list.filter((item) => item.scope === 'builtin').map((item) => item.id)).toEqual([
+      'agent',
+    ]);
     expect(await catalog.get('global-flow')).toMatchObject({ scope: 'global', version: '0.2.0' });
     expect(await catalog.get('demo-flow')).toMatchObject({
       scope: 'project',
