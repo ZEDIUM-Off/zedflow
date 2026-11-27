@@ -23,6 +23,10 @@ describe('renderMachineTemplate', () => {
       const manifest = parseMachineManifest(JSON.parse(manifestRaw ?? '{}'));
       expect(manifest.id).toBe(`demo-${kind}`);
       expect(manifest.entry).toBe('./src/index.ts');
+      const pkgRaw = rendered.files['package.json'];
+      expect(pkgRaw).toBeDefined();
+      const pkg = JSON.parse(pkgRaw ?? '{}') as { zedflow?: { machines?: string[] } };
+      expect(pkg.zedflow).toEqual({ machines: ['.'] });
     }
   });
 

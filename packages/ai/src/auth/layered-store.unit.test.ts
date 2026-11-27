@@ -40,18 +40,146 @@ describe('LayeredCredentialStore', () => {
       credential: { type: 'api_key', key: 'sk-env' },
       scope: 'env',
       source: 'OPENAI_API_KEY',
+      key: 'openai',
     });
     await expect(store.resolveWithProvenance('anthropic')).resolves.toEqual({
       credential: { type: 'api_key', key: 'sk-ant-project' },
       scope: 'project',
       source: paths.authFile('project'),
+      key: 'anthropic',
     });
     await expect(store.resolveWithProvenance('google')).resolves.toEqual({
       credential: { type: 'api_key', key: 'sk-google-global' },
       scope: 'global',
       source: paths.authFile('global'),
+      key: 'google',
     });
     await expect(store.resolveWithProvenance('missing')).resolves.toBeUndefined();
+  });
+
+  test('prefers profile > machine > env > project > global and supports explicit composite keys', async () => {
+    const paths = await makePaths();
+    const globalStorage = new AuthFileStorage(paths.authFile('global'));
+    const projectStorage = new AuthFileStorage(paths.authFile('project'));
+
+    await globalStorage.set('openai', { type: 'api_key', key: 'sk-base-global' });
+    await globalStorage.set('openai@work', { type: 'api_key', key: 'sk-work-global' });
+    await projectStorage.set('openai@work', { type: 'api_key', key: 'sk-work-project' });
+    await projectStorage.set('openai#review', { type: 'api_key', key: 'sk-review-project' });
+    await globalStorage.set('anthropic#review', { type: 'api_key', key: 'sk-ant-review-global' });
+    await globalStorage.set('google', { type: 'api_key', key: 'sk-google-global' });
+
+    const store = new LayeredCredentialStore({
+      paths,
+      env: { OPENAI_API_KEY: 'sk-env-openai', ANTHROPIC_API_KEY: 'sk-env-ant' },
+      machineId: 'review',
+      defaultProfile: 'default',
+      providerProfiles: { openai: 'work' },
+    });
+
+    await expect(store.resolveWithProvenance('openai')).resolves.toEqual({
+      credential: { type: 'api_key', key: 'sk-work-project' },
+      scope: 'project',
+      source: paths.authFile('project'),
+      key: 'openai@work',
+      profile: 'work',
+    });
+    await expect(store.resolveWithProvenance('anthropic')).resolves.toEqual({
+      credential: { type: 'api_key', key: 'sk-ant-review-global' },
+      scope: 'global',
+      source: paths.authFile('global'),
+      key: 'anthropic#review',
+      machineId: 'review',
+    });
+    await expect(store.resolveWithProvenance('google')).resolves.toEqual({
+      credential: { type: 'api_key', key: 'sk-google-global' },
+      scope: 'global',
+      source: paths.authFile('global'),
+      key: 'google',
+    });
+    await expect(store.resolveWithProvenance('openai#review')).resolves.toEqual({
+      credential: { type: 'api_key', key: 'sk-review-project' },
+      scope: 'project',
+      source: paths.authFile('project'),
+      key: 'openai#review',
+      machineId: 'review',
+    });
+    await expect(store.resolveWithProvenance('openai@missing')).resolves.toBeUndefined();
+  });
+
+  test('list() discovers machine and profile providers matching context and excludes unrelated ones', async () => {
+    const paths = await makePaths();
+    const globalStorage = new AuthFileStorage(paths.authFile('global'));
+    const projectStorage = new AuthFileStorage(paths.authFile('project'));
+
+    await globalStorage.set('openai@work', {
+      type: 'oauth',
+      access: 'acc-work',
+      refresh: 'ref-work',
+      expires: 2_000_000_000,
+    });
+    await projectStorage.set('anthropic#review', { type: 'api_key', key: 'sk-review' });
+    await globalStorage.set('google@personal', { type: 'api_key', key: 'sk-personal' });
+    await globalStorage.set('xai#other', { type: 'api_key', key: 'sk-other' });
+
+    const store = new LayeredCredentialStore({
+      paths,
+      env: { OPENAI_API_KEY: 'sk-env' },
+      machineId: 'review',
+      defaultProfile: 'work',
+    });
+
+    await expect(store.list()).resolves.toEqual([
+      { providerId: 'anthropic', type: 'api_key' },
+      { providerId: 'openai', type: 'oauth' },
+    ]);
+  });
+
+  test('listEntries() returns all stored and env keys with scope, source, and parsed metadata', async () => {
+    const paths = await makePaths();
+    const globalStorage = new AuthFileStorage(paths.authFile('global'));
+    const projectStorage = new AuthFileStorage(paths.authFile('project'));
+
+    await globalStorage.set('openai', { type: 'api_key', key: 'sk-global' });
+    await globalStorage.set('openai@work', { type: 'api_key', key: 'sk-work-global' });
+    await projectStorage.set('openai@work', {
+      type: 'oauth',
+      access: 'acc-1',
+      refresh: 'ref-1',
+      expires: 2_000_000_000,
+    });
+    await projectStorage.set('anthropic#review', { type: 'api_key', key: 'sk-ant-review' });
+
+    const store = new LayeredCredentialStore({
+      paths,
+      env: { OPENAI_API_KEY: 'sk-env' },
+    });
+
+    await expect(store.listEntries()).resolves.toEqual([
+      {
+        key: 'anthropic#review',
+        providerId: 'anthropic',
+        machineId: 'review',
+        type: 'api_key',
+        scope: 'project',
+        source: paths.authFile('project'),
+      },
+      {
+        key: 'openai',
+        providerId: 'openai',
+        type: 'api_key',
+        scope: 'env',
+        source: 'OPENAI_API_KEY',
+      },
+      {
+        key: 'openai@work',
+        providerId: 'openai',
+        profile: 'work',
+        type: 'oauth',
+        scope: 'project',
+        source: paths.authFile('project'),
+      },
+    ]);
   });
 
   test('resolves $ENV_VAR and opt-in !command entries without running commands during list()', async () => {

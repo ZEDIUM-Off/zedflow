@@ -65,4 +65,49 @@ describe('ConfigResolver', () => {
       });
     }
   });
+
+  test('resolves durable, authProfile, and auth across all 7 levels including machine overrides', () => {
+    const runtimeSchema = z
+      .object({
+        durable: z.object({
+          mode: z.enum(['durable', 'ephemeral']),
+          dir: z.string(),
+          restartLimit: z.number().int().positive(),
+        }),
+        authProfile: z.string(),
+        auth: z.record(z.string(), z.string()),
+      })
+      .strict();
+    const resolved = new ConfigResolver().resolve({
+      schema: runtimeSchema,
+      machineId: 'agent',
+      schemaDefaults: { durable: { mode: 'durable', dir: '.zedflow/runs', restartLimit: 3 } },
+      machineDefaults: { authProfile: 'default', auth: { openai: 'default' } },
+      globalSettings: {
+        durable: { mode: 'durable', dir: '/var/zf/runs' },
+        authProfile: 'personal',
+        auth: { anthropic: 'personal' },
+        packages: ['npm:@acme/global-pack'],
+        machines: { agent: { durable: { restartLimit: 6 } } },
+      },
+      projectSettings: {
+        auth: { openai: 'work' },
+        packages: [{ source: 'git:github.com/acme/project-pack', tools: ['search'] }],
+        machines: { agent: { authProfile: 'project-agent', durable: { mode: 'ephemeral' } } },
+      },
+      cliOverrides: { durable: { restartLimit: 10 } },
+    });
+    expect(resolved.value).toEqual({
+      durable: { mode: 'ephemeral', dir: '/var/zf/runs', restartLimit: 10 },
+      authProfile: 'project-agent',
+      auth: { openai: 'work', anthropic: 'personal' },
+    });
+    expect(resolved.provenance['durable.dir']?.level).toBe('global-settings');
+    expect(resolved.provenance['durable.mode']?.level).toBe('project-machine');
+    expect(resolved.provenance['durable.restartLimit']?.level).toBe('cli-override');
+    expect(resolved.provenance['authProfile']?.level).toBe('project-machine');
+    expect(resolved.provenance['auth.openai']?.level).toBe('project-settings');
+    expect(resolved.provenance['auth.anthropic']?.level).toBe('global-settings');
+    expect(resolved.provenance['packages']).toBeUndefined();
+  });
 });

@@ -1,4 +1,3 @@
-import { CredentialBarrier, LayeredCredentialStore, ModelRegistry } from '@zf/ai';
 import {
   ConfigResolver,
   type DiskScope,
@@ -10,20 +9,15 @@ import {
   parseSettingsFile,
   type SettingsFile,
 } from '@zf/config';
-import {
-  createKitActorPlaceholders,
-  createKitActors,
-  type KitActors,
-  PiModelCaller,
-  RegistryToolExecutor,
-} from '@zf/kit';
-import { createAllTools, ToolRegistry } from '@zf/tools';
+import { createKitActorPlaceholders, type KitActors } from '@zf/kit';
 import type { AnyActorLogic } from 'xstate';
 import { z } from 'zod';
 import type { CliFlags } from '../args/parser.ts';
 import type { DiscoveredMachine } from '../discovery/catalog.ts';
 import type { TsModuleLoader } from '../loader/ts-loader.ts';
 import type { CliContext } from './context.ts';
+import { LiveActorFactory } from './live-actors.ts';
+import { RuntimeToolLoader, type ToolRegistry } from './tool-loader.ts';
 
 const looseRecordSchema = z.record(z.string(), z.unknown());
 
@@ -33,6 +27,7 @@ export interface ResolvedRunEnvironment {
   readonly toolRegistry: ToolRegistry;
   readonly ephemeral: boolean;
   readonly runsDir: string;
+  readonly restartLimit?: number;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -118,23 +113,24 @@ const readOptionalSettings = async (
   return raw !== undefined ? parseSettingsFile(raw, { file, scope }) : undefined;
 };
 
-const sealCredentials = async (
-  store: LayeredCredentialStore,
-  barrier: CredentialBarrier,
-): Promise<void> => {
-  for (const info of await store.list()) {
-    const cred = (await store.resolveWithProvenance(info.providerId))?.credential;
-    if (cred?.type === 'api_key' && cred.key !== undefined) {
-      barrier.seal(info.providerId, { apiKey: cred.key });
-    } else if (cred?.type === 'oauth') {
-      barrier.seal(info.providerId, { access: cred.access, refresh: cred.refresh });
-    }
+const readDurableSection = (
+  raw: unknown,
+): { readonly mode?: string; readonly dir?: string; readonly restartLimit?: number } => {
+  if (!isRecord(raw)) {
+    return {};
   }
+  return {
+    ...(typeof raw['mode'] === 'string' ? { mode: raw['mode'] } : {}),
+    ...(typeof raw['dir'] === 'string' ? { dir: raw['dir'] } : {}),
+    ...(typeof raw['restartLimit'] === 'number' ? { restartLimit: raw['restartLimit'] } : {}),
+  };
 };
 
 export class RunRuntimeBuilder {
   readonly #loader = new JsonConfigLoader();
   readonly #resolver = new ConfigResolver();
+  readonly #toolLoader = new RuntimeToolLoader();
+  readonly #actorFactory = new LiveActorFactory();
 
   public async prepare(
     ctx: CliContext,
@@ -147,37 +143,27 @@ export class RunRuntimeBuilder {
       entry.builtin !== undefined
         ? entry.builtin.machinePackage.createLogic(undefined)
         : (await moduleLoader.loadMachine(entry.entryPath ?? '', config)).logic;
-    const toolRegistry = new ToolRegistry();
-    toolRegistry.registerMany(createAllTools(ctx.paths.cwd), 'builtin');
+    const toolRegistry = await this.#toolLoader.buildRegistry(ctx.paths, entry, moduleLoader);
     const actors: KitActors =
       ctx.kitActors !== undefined
         ? { ...createKitActorPlaceholders(), ...ctx.kitActors }
-        : await this.#buildLiveActors(ctx, toolRegistry);
-    const storage = this.#resolveStorage(ctx, config, flags);
-    return { config, logic: this.#provideActors(rawLogic, actors), toolRegistry, ...storage };
+        : await this.#actorFactory.build(ctx, entry.id, config, toolRegistry);
+    const durable = this.#resolveDurable(ctx, config, flags);
+    return { config, logic: this.#provideActors(rawLogic, actors), toolRegistry, ...durable };
   }
 
-  async #buildLiveActors(ctx: CliContext, tools: ToolRegistry): Promise<KitActors> {
-    const store = new LayeredCredentialStore({ paths: ctx.paths, env: ctx.env });
-    const barrier = new CredentialBarrier();
-    await sealCredentials(store, barrier);
-    const registry = new ModelRegistry({ credentials: store.toPiCredentialStore() });
-    await registry.loadFromPaths(ctx.paths);
-    return createKitActors({
-      modelCaller: new PiModelCaller({ registry, credentials: barrier }),
-      toolExecutor: new RegistryToolExecutor({ registry: tools, credentials: barrier }),
-    });
-  }
-
-  #resolveStorage(
+  #resolveDurable(
     ctx: CliContext,
     config: Readonly<Record<string, unknown>>,
     flags: CliFlags,
-  ): { readonly ephemeral: boolean; readonly runsDir: string } {
-    const storage = isRecord(config['storage']) ? config['storage'] : undefined;
-    const ephemeral = flags.ephemeral || storage?.['mode'] === 'ephemeral';
-    const configuredDir = typeof storage?.['dir'] === 'string' ? storage['dir'] : undefined;
-    return { ephemeral, runsDir: flags.dir ?? configuredDir ?? ctx.paths.runsDir('project') };
+  ): { readonly ephemeral: boolean; readonly runsDir: string; readonly restartLimit?: number } {
+    const section = readDurableSection(config['durable']);
+    const restartLimit = flags.restartLimit ?? section.restartLimit;
+    return {
+      ephemeral: flags.ephemeral || section.mode === 'ephemeral',
+      runsDir: flags.dir ?? section.dir ?? ctx.paths.runsDir('project'),
+      ...(restartLimit !== undefined ? { restartLimit } : {}),
+    };
   }
 
   #provideActors(logic: AnyActorLogic, actors: KitActors): AnyActorLogic {

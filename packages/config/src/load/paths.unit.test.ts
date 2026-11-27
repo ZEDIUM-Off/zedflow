@@ -15,5 +15,9 @@ describe('ScopePaths', () => {
     expect(paths.machinesDir('project')).toBe(join(paths.projectDir, 'machines'));
     expect(paths.toolsDir('global')).toBe(join(paths.globalDir, 'tools'));
     expect(paths.runsDir('project')).toBe(join(paths.projectDir, 'runs'));
+    expect(paths.npmPackagesDir('global')).toBe(join(paths.globalDir, 'npm'));
+    expect(paths.npmPackagesDir('project')).toBe(join(paths.projectDir, 'npm'));
+    expect(paths.gitPackagesDir('global')).toBe(join(paths.globalDir, 'git'));
+    expect(paths.gitPackagesDir('project')).toBe(join(paths.projectDir, 'git'));
   });
 });

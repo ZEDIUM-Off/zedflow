@@ -26,17 +26,28 @@ export {
 } from './schema/machine-schema.ts';
 export type { MachineManifest } from './schema/machine-schema.ts';
 export {
+  authProfileMapSchema,
+  durableSettingsSchema,
   modelRefSchema,
+  packageSourceObjectSchema,
+  packageSourceSchema,
   parseSettingsFile,
   settingsFileSchema,
-  storageSettingsSchema,
   thinkingLevelSchema,
 } from './schema/settings-schema.ts';
 export type {
+  AuthProfileMap,
+  DurableSettings,
   ModelRef,
+  PackageSource,
+  PackageSourceObject,
   SettingsFile,
-  StorageSettings,
   ThinkingLevel,
 } from './schema/settings-schema.ts';
-export { parseToolManifest, toolManifestSchema, toolNameSchema } from './schema/tool-schema.ts';
-export type { ToolManifest } from './schema/tool-schema.ts';
+export {
+  parseToolManifest,
+  toolManifestSchema,
+  toolNameSchema,
+  toolReplayPolicySchema,
+} from './schema/tool-schema.ts';
+export type { ToolManifest, ToolReplayPolicy } from './schema/tool-schema.ts';

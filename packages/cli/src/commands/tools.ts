@@ -9,7 +9,7 @@ const formatToolsList = (tools: readonly DiscoveredTool[]): string => {
   return tools
     .map((tool) => {
       const mode = tool.readOnly ? 'readonly' : 'readwrite';
-      return `${tool.name}  [${tool.scope}, ${mode}]  ${tool.description}`;
+      return `${tool.name}  [${tool.scope}, ${mode}, replay:${tool.replay}]  ${tool.description}`;
     })
     .join('\n');
 };

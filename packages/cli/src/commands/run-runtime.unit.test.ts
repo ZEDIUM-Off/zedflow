@@ -1,6 +1,7 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { AuthFileStorage } from '@zf/ai';
 import { ScopePaths } from '@zf/config';
 import { createFakeKitActors } from '@zf/kit';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
@@ -20,6 +21,28 @@ const makePaths = async () => {
   await mkdir(cwd, { recursive: true });
   await mkdir(globalDir, { recursive: true });
   return new ScopePaths({ cwd, globalDir });
+};
+
+const writePingTool = async (paths: ScopePaths): Promise<void> => {
+  const toolDir = join(paths.toolsDir('project'), 'ping');
+  await mkdir(toolDir, { recursive: true });
+  await writeFile(
+    join(toolDir, 'index.ts'),
+    `export const tool = {
+      name: 'ping_tool',
+      label: 'ping_tool',
+      description: 'Ping',
+      replay: 'safe',
+      parameters: { type: 'object', properties: {} },
+      execute: async () => ({ content: [{ type: 'text', text: 'pong' }] }),
+    };`,
+    'utf8',
+  );
+  await writeFile(
+    join(toolDir, 'tool.zf.json'),
+    JSON.stringify({ name: 'ping_tool', description: 'Ping', entry: './index.ts', replay: 'safe' }),
+    'utf8',
+  );
 };
 
 afterEach(async () => {
@@ -71,8 +94,7 @@ describe('RunRuntimeBuilder', () => {
       thinking: 'medium',
       tools: ['read', 'grep'],
     });
-    const input = buildMachineInput('agent', env, parsed.flags, true);
-    expect(input['modelRef']).toBe('openai/gpt-4o');
+    expect(buildMachineInput('agent', env, parsed.flags, true)['modelRef']).toBe('openai/gpt-4o');
   });
 
   test('enforces model input only for agent machine', async () => {
@@ -97,5 +119,48 @@ describe('RunRuntimeBuilder', () => {
       id: 'scripted',
     });
     expect(buildMachineInput('custom-flow', env, parsed.flags, false)['model']).toBeUndefined();
+  });
+
+  test('resolves durable settings, custom tools, and wires all four live kit actors', async () => {
+    const paths = await makePaths();
+    const customRunsDir = join(paths.cwd, 'custom-runs');
+    await mkdir(join(paths.cwd, '.zedflow'), { recursive: true });
+    await writeFile(
+      paths.settingsFile('project'),
+      JSON.stringify({
+        durable: { mode: 'ephemeral', dir: customRunsDir, restartLimit: 6 },
+        authProfile: 'work',
+        auth: { openai: 'corp' },
+      }),
+      'utf8',
+    );
+    await new AuthFileStorage(paths.authFile('global')).set('openai@corp', {
+      type: 'api_key',
+      key: 'sk-corp-key',
+    });
+    await writePingTool(paths);
+
+    const entry = await new MachineCatalog(paths).get('agent');
+    if (entry === undefined) {
+      throw new Error('Expected builtin agent machine');
+    }
+    const env = await new RunRuntimeBuilder().prepare(
+      { paths, presenter: new CliPresenter(), env: {} },
+      entry,
+      parseCliArgs(['run', 'agent']).flags,
+      new TsModuleLoader(true),
+    );
+    expect(env).toMatchObject({ ephemeral: true, runsDir: customRunsDir, restartLimit: 6 });
+    expect(env.toolRegistry.getReplayPolicy('ping_tool')).toBe('safe');
+
+    const logic = env.logic as unknown as {
+      readonly sources?: { readonly actors?: Record<string, unknown> };
+    };
+    expect(Object.keys(logic.sources?.actors ?? {}).sort()).toEqual([
+      'classifyCall',
+      'imageCall',
+      'modelCall',
+      'toolCall',
+    ]);
   });
 });

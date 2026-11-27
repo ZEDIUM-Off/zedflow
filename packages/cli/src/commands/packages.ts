@@ -1,81 +1,160 @@
+import type { DiskScope } from '@zf/config';
 import type { ParsedCliArgs } from '../args/parser.ts';
 import {
-  type CliContext,
-  createDefaultPnpmRunner,
-  parseScopeOption,
-  type PnpmRunner,
-} from './context.ts';
+  type InstalledPackageInfo,
+  PackageManager,
+  type PackageUpdateItem,
+} from '../packages/manager.ts';
+import { type CliContext, parseScopeOption } from './context.ts';
 
-const targetDirectory = (ctx: CliContext, scope: 'global' | 'project'): string =>
-  scope === 'global' ? ctx.paths.globalDir : ctx.paths.cwd;
+const USAGE =
+  'Usage: zf packages <install|add <source>|remove <source>|update [<source>]|list> [--scope project|global] [-l|--local]';
 
-const parseListOutput = (stdout: string): unknown => {
-  const trimmed = stdout.trim();
-  if (trimmed.length === 0) {
-    return [];
+const resolveActionScope = (parsed: ParsedCliArgs): DiskScope => {
+  if (parsed.flags.local) {
+    if (parsed.flags.scope === 'global') {
+      throw new Error('Cannot combine --local with --scope global');
+    }
+    return 'project';
   }
-  try {
-    return JSON.parse(trimmed);
-  } catch {
-    return trimmed.split('\n').filter(Boolean);
+  return parseScopeOption(parsed.flags.scope, 'project');
+};
+
+const resolveListScopes = (parsed: ParsedCliArgs): readonly DiskScope[] => {
+  if (!parsed.flags.local && parsed.flags.scope === undefined) {
+    return ['project', 'global'];
   }
+  return [resolveActionScope(parsed)];
+};
+
+const formatBadge = (pkg: InstalledPackageInfo): string => {
+  if (
+    pkg.type === 'git' &&
+    pkg.host !== undefined &&
+    pkg.maintainer !== undefined &&
+    pkg.repo !== undefined
+  ) {
+    return `git ${pkg.host}/${pkg.maintainer}/${pkg.repo}`;
+  }
+  return pkg.type;
+};
+
+const formatCounts = (pkg: InstalledPackageInfo): string => {
+  const mLabel = pkg.machinesCount === 1 ? 'machine' : 'machines';
+  const tLabel = pkg.toolsCount === 1 ? 'tool' : 'tools';
+  return `${pkg.machinesCount} ${mLabel}, ${pkg.toolsCount} ${tLabel}`;
+};
+
+const formatPackageLine = (pkg: InstalledPackageInfo): string => {
+  const pinValue = pkg.version ?? pkg.ref;
+  const pin = pkg.pinned && pinValue !== undefined ? `  pinned:${pinValue}` : '';
+  const state = pkg.installed ? '' : '  (not installed)';
+  return `  ${pkg.source}  [${formatBadge(pkg)}]${pin}  (${formatCounts(pkg)})${state}`;
+};
+
+const formatPackagesList = (packages: readonly InstalledPackageInfo[]): string => {
+  if (packages.length === 0) {
+    return 'No packages installed.';
+  }
+  const sections: string[] = [];
+  for (const scope of ['project', 'global'] as const) {
+    const group = packages.filter((pkg) => pkg.scope === scope);
+    if (group.length > 0) {
+      sections.push(`${scope}:\n${group.map(formatPackageLine).join('\n')}`);
+    }
+  }
+  return sections.join('\n\n');
+};
+
+const formatUpdateSummary = (items: readonly PackageUpdateItem[], scope: DiskScope): string => {
+  if (items.length === 0) {
+    return `No packages configured in ${scope} scope.`;
+  }
+  return items
+    .map((item) => `${item.status} ${item.source} [${item.type}, ${item.scope}]`)
+    .join('\n');
 };
 
 export class PackagesCommand {
   public async execute(ctx: CliContext, parsed: ParsedCliArgs): Promise<number> {
     const action = parsed.subargs[0];
-    const runner = ctx.pnpmRunner ?? createDefaultPnpmRunner();
-    if (action === 'add') {
-      return this.#mutate(ctx, parsed, runner, 'add');
+    if (action === 'install' || action === 'add') {
+      return this.#install(ctx, parsed);
     }
     if (action === 'remove') {
-      return this.#mutate(ctx, parsed, runner, 'remove');
+      return this.#remove(ctx, parsed);
+    }
+    if (action === 'update') {
+      return this.#update(ctx, parsed);
     }
     if (action === 'list') {
-      return this.#list(ctx, parsed, runner);
+      return this.#list(ctx, parsed);
     }
-    ctx.presenter.error(
-      'Usage: zf packages <add <spec>|remove <name>|list> [--scope project|global]',
-    );
+    ctx.presenter.error(USAGE);
     return 1;
   }
 
-  async #mutate(
-    ctx: CliContext,
-    parsed: ParsedCliArgs,
-    runner: PnpmRunner,
-    verb: 'add' | 'remove',
-  ): Promise<number> {
-    const spec = parsed.subargs[1];
-    if (spec === undefined || spec.length === 0) {
-      ctx.presenter.error(`Usage: zf packages ${verb} <spec> [--scope project|global]`);
+  #createManager(ctx: CliContext): PackageManager {
+    return new PackageManager({
+      paths: ctx.paths,
+      ...(ctx.pnpmRunner !== undefined ? { pnpmRunner: ctx.pnpmRunner } : {}),
+      ...(ctx.gitRunner !== undefined ? { gitRunner: ctx.gitRunner } : {}),
+    });
+  }
+
+  async #install(ctx: CliContext, parsed: ParsedCliArgs): Promise<number> {
+    const source = parsed.subargs[1];
+    if (source === undefined || source.length === 0) {
+      ctx.presenter.error(
+        'Usage: zf packages install <source> [--scope project|global] [-l|--local]',
+      );
       return 1;
     }
-    const scope = parseScopeOption(parsed.flags.scope, 'project');
-    const cwd = targetDirectory(ctx, scope);
-    const result = await runner.run([verb, spec], cwd);
-    if (result.exitCode !== 0) {
-      ctx.presenter.error(result.stderr.trim() || `pnpm ${verb} failed for "${spec}"`);
-      return result.exitCode;
-    }
+    const scope = resolveActionScope(parsed);
+    const installed = await this.#createManager(ctx).install(source, scope);
     ctx.presenter.data(
-      { ok: true, action: verb, spec, scope, cwd, stdout: result.stdout.trim() },
-      `Successfully ran pnpm ${verb} ${spec} in ${scope} (${cwd})`,
+      { ok: true, action: 'install', scope, package: installed },
+      `Installed ${installed.source} [${formatBadge(installed)}] in ${scope} (${formatCounts(installed)})`,
     );
     return 0;
   }
 
-  async #list(ctx: CliContext, parsed: ParsedCliArgs, runner: PnpmRunner): Promise<number> {
-    const scope = parseScopeOption(parsed.flags.scope, 'project');
-    const cwd = targetDirectory(ctx, scope);
-    const result = await runner.run(['list', '--depth=0', '--json'], cwd);
-    if (result.exitCode !== 0) {
-      ctx.presenter.error(result.stderr.trim() || 'pnpm list failed');
-      return result.exitCode;
+  async #remove(ctx: CliContext, parsed: ParsedCliArgs): Promise<number> {
+    const source = parsed.subargs[1];
+    if (source === undefined || source.length === 0) {
+      ctx.presenter.error(
+        'Usage: zf packages remove <source> [--scope project|global] [-l|--local]',
+      );
+      return 1;
     }
-    const packages = parseListOutput(result.stdout);
-    const human = result.stdout.trim() || 'No packages installed.';
-    ctx.presenter.data({ scope, cwd, packages }, human);
+    const scope = resolveActionScope(parsed);
+    const result = await this.#createManager(ctx).remove(source, scope);
+    if (!result.removed) {
+      ctx.presenter.error(`Package "${source}" is not installed in ${scope} scope`);
+      return 1;
+    }
+    ctx.presenter.data(
+      { ok: true, action: 'remove', ...result },
+      `Removed ${result.source} from ${scope} scope`,
+    );
+    return 0;
+  }
+
+  async #update(ctx: CliContext, parsed: ParsedCliArgs): Promise<number> {
+    const scope = resolveActionScope(parsed);
+    const filterSource = parsed.subargs[1];
+    const updated = await this.#createManager(ctx).update(scope, filterSource);
+    ctx.presenter.data(
+      { ok: true, action: 'update', scope, packages: updated },
+      formatUpdateSummary(updated, scope),
+    );
+    return 0;
+  }
+
+  async #list(ctx: CliContext, parsed: ParsedCliArgs): Promise<number> {
+    const scopes = resolveListScopes(parsed);
+    const packages = await this.#createManager(ctx).list(scopes);
+    ctx.presenter.data({ scopes, packages }, formatPackagesList(packages));
     return 0;
   }
 }

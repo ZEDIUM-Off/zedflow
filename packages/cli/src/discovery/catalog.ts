@@ -8,6 +8,8 @@ import {
   type ScopePaths,
 } from '@zf/config';
 import { type BuiltinMachineDescriptor, listBuiltinMachines } from '@zf/machines';
+import { PackageManager } from '../packages/manager.ts';
+import { discoverPackageManifests } from '../packages/manifest.ts';
 import { fingerprintFile } from './fingerprint.ts';
 
 export type MachineScope = 'builtin' | 'global' | 'project';
@@ -19,6 +21,7 @@ export interface DiscoveredMachine {
   readonly scope: MachineScope;
   readonly tags: readonly string[];
   readonly source: string;
+  readonly packageSource?: string;
   readonly entryPath?: string;
   readonly manifestPath?: string;
   readonly fingerprint?: string;
@@ -58,6 +61,7 @@ const toDiskMachine = async (
   manifest: MachineManifest,
   scope: DiskScope,
   manifestPath: string,
+  packageSource?: string,
 ): Promise<DiscoveredMachine> => {
   const dir = dirname(manifestPath);
   const entryPath = resolve(dir, manifest.entry);
@@ -69,6 +73,7 @@ const toDiskMachine = async (
     scope,
     tags: manifest.tags ?? [],
     source: dir,
+    ...(packageSource !== undefined ? { packageSource } : {}),
     entryPath,
     manifestPath,
     fingerprint,
@@ -79,9 +84,11 @@ const toDiskMachine = async (
 export class MachineCatalog {
   readonly #paths: ScopePaths;
   readonly #loader = new JsonConfigLoader();
+  readonly #packages: PackageManager;
 
   public constructor(paths: ScopePaths) {
     this.#paths = paths;
+    this.#packages = new PackageManager({ paths });
   }
 
   public async list(): Promise<readonly DiscoveredMachine[]> {
@@ -89,7 +96,9 @@ export class MachineCatalog {
     for (const builtin of listBuiltinMachines()) {
       byId.set(builtin.id, toBuiltinMachine(builtin));
     }
+    await this.#scanPackages('global', byId);
     await this.#scanScope('global', byId);
+    await this.#scanPackages('project', byId);
     await this.#scanScope('project', byId);
     return [...byId.values()].sort((left, right) => left.id.localeCompare(right.id));
   }
@@ -102,13 +111,31 @@ export class MachineCatalog {
   async #scanScope(scope: DiskScope, target: Map<string, DiscoveredMachine>): Promise<void> {
     const dirs = await listSubdirectories(this.#paths.machinesDir(scope));
     for (const dir of dirs) {
-      const manifestPath = join(dir, 'machine.zf.json');
-      const raw = await this.#loader.readOptionalJson(manifestPath, scope);
-      if (raw === undefined) {
-        continue;
-      }
-      const manifest = parseMachineManifest(raw, { file: manifestPath, scope });
-      target.set(manifest.id, await toDiskMachine(manifest, scope, manifestPath));
+      await this.#loadManifest(join(dir, 'machine.zf.json'), scope, target);
     }
+  }
+
+  async #scanPackages(scope: DiskScope, target: Map<string, DiscoveredMachine>): Promise<void> {
+    const roots = await this.#packages.resolvePackageRoots(scope);
+    for (const root of roots) {
+      const discovery = await discoverPackageManifests(root.rootDir, root.filter);
+      for (const manifestPath of discovery.machineManifests) {
+        await this.#loadManifest(manifestPath, scope, target, root.source);
+      }
+    }
+  }
+
+  async #loadManifest(
+    manifestPath: string,
+    scope: DiskScope,
+    target: Map<string, DiscoveredMachine>,
+    packageSource?: string,
+  ): Promise<void> {
+    const raw = await this.#loader.readOptionalJson(manifestPath, scope);
+    if (raw === undefined) {
+      return;
+    }
+    const manifest = parseMachineManifest(raw, { file: manifestPath, scope });
+    target.set(manifest.id, await toDiskMachine(manifest, scope, manifestPath, packageSource));
   }
 }

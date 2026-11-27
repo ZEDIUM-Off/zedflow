@@ -7,9 +7,11 @@ import {
   AuthValueResolver,
   classifyProviderError,
   CredentialBarrier,
+  formatAuthKey,
   inferModelCapabilities,
   LayeredCredentialStore,
   ModelRegistry,
+  parseAuthKey,
   parseModelsConfig,
   supportsCapability,
 } from '@zf/ai';
@@ -173,5 +175,105 @@ describe('AI auth and model registry surface', () => {
     expect(message.stopReason).toBe('stop');
     expect(message.content).toEqual([{ type: 'text', text: 'hello from faux model' }]);
     expect(faux.state.callCount).toBe(1);
+  });
+
+  test('resolves profile bindings over machine keys and env/project/global fallback', async () => {
+    const paths = await makeWorkspace();
+    const globalAuth = new AuthFileStorage(paths.authFile('global'));
+    const projectAuth = new AuthFileStorage(paths.authFile('project'));
+
+    const workKey = formatAuthKey('openai', { profile: 'work' });
+    expect(parseAuthKey(workKey)).toEqual({
+      rawKey: 'openai@work',
+      providerId: 'openai',
+      profile: 'work',
+    });
+
+    await globalAuth.set('openai', { type: 'api_key', key: 'sk-global-base' });
+    await globalAuth.set(workKey, { type: 'api_key', key: 'sk-work-global' });
+    await projectAuth.set(formatAuthKey('openai', { machineId: 'review' }), {
+      type: 'api_key',
+      key: 'sk-review-openai',
+    });
+    await projectAuth.set(formatAuthKey('anthropic', { machineId: 'review' }), {
+      type: 'api_key',
+      key: 'sk-review-anthropic',
+    });
+    await projectAuth.set('google', { type: 'api_key', key: 'sk-project-google' });
+    await globalAuth.set('deepseek', { type: 'api_key', key: 'sk-global-deepseek' });
+
+    const store = new LayeredCredentialStore({
+      paths,
+      env: { OPENAI_API_KEY: 'sk-env', ANTHROPIC_API_KEY: 'sk-env-ant', GROQ_API_KEY: 'sk-env-g' },
+      machineId: 'review',
+      providerProfiles: { openai: 'work' },
+    });
+
+    await expect(store.resolveWithProvenance('openai')).resolves.toMatchObject({
+      key: 'openai@work',
+      profile: 'work',
+      scope: 'global',
+      credential: { type: 'api_key', key: 'sk-work-global' },
+    });
+    await expect(store.resolveWithProvenance('anthropic')).resolves.toMatchObject({
+      key: 'anthropic#review',
+      machineId: 'review',
+      scope: 'project',
+      credential: { type: 'api_key', key: 'sk-review-anthropic' },
+    });
+    await expect(store.resolveWithProvenance('groq')).resolves.toMatchObject({ scope: 'env' });
+    await expect(store.resolveWithProvenance('google')).resolves.toMatchObject({
+      scope: 'project',
+    });
+    await expect(store.resolveWithProvenance('deepseek')).resolves.toMatchObject({
+      scope: 'global',
+    });
+  });
+
+  test('discovers profile/machine-only providers in list() and returns full metadata in listEntries()', async () => {
+    const paths = await makeWorkspace();
+    const globalAuth = new AuthFileStorage(paths.authFile('global'));
+    const projectAuth = new AuthFileStorage(paths.authFile('project'));
+
+    await globalAuth.set(formatAuthKey('openai', { profile: 'work' }), {
+      type: 'api_key',
+      key: 'sk-openai-work',
+    });
+    await projectAuth.set(formatAuthKey('anthropic', { machineId: 'review' }), {
+      type: 'api_key',
+      key: 'sk-anthropic-review',
+    });
+    await globalAuth.set(formatAuthKey('google', { machineId: 'other' }), {
+      type: 'api_key',
+      key: 'sk-google-other',
+    });
+
+    const store = new LayeredCredentialStore({
+      paths,
+      env: { XAI_API_KEY: 'sk-xai-env' },
+      machineId: 'review',
+      defaultProfile: 'work',
+    });
+
+    await expect(store.list()).resolves.toEqual([
+      { providerId: 'anthropic', type: 'api_key' },
+      { providerId: 'openai', type: 'api_key' },
+      { providerId: 'xai', type: 'api_key' },
+    ]);
+
+    const entries = await store.listEntries();
+    expect(
+      entries.map((entry) => [entry.key, entry.scope, entry.profile, entry.machineId]),
+    ).toEqual([
+      ['anthropic#review', 'project', undefined, 'review'],
+      ['google#other', 'global', undefined, 'other'],
+      ['openai@work', 'global', 'work', undefined],
+      ['xai', 'env', undefined, undefined],
+    ]);
+    expect(entries[0]).toMatchObject({
+      providerId: 'anthropic',
+      source: paths.authFile('project'),
+    });
+    expect(entries[3]).toMatchObject({ providerId: 'xai', source: 'XAI_API_KEY' });
   });
 });

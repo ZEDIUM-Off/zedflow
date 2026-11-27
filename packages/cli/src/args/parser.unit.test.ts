@@ -60,6 +60,34 @@ describe('parseCliArgs', () => {
     expect(inline.flags).toMatchObject({ requestId: 'req-456', restartLimit: 7 });
   });
 
+  test('parses --machine, --profile, --status, --oauth, --local/-l, and --limit flags', () => {
+    const parsed = parseCliArgs([
+      'auth',
+      'login',
+      'openai',
+      '--machine',
+      'reviewer',
+      '--profile=work',
+      '--status',
+      'waiting',
+      '--oauth',
+      '--local',
+      '--limit',
+      '25',
+    ]);
+    expect(parsed.flags).toMatchObject({
+      machine: 'reviewer',
+      profile: 'work',
+      status: 'waiting',
+      oauth: true,
+      local: true,
+      limit: 25,
+    });
+
+    const shortLocal = parseCliArgs(['packages', 'install', 'pkg', '-l', '--limit=5']);
+    expect(shortLocal.flags).toMatchObject({ local: true, limit: 5, oauth: false });
+  });
+
   test('rejects unknown flags, missing flag values, and invalid integer flags', () => {
     expect(() => parseCliArgs(['--unknown'])).toThrow(/Unknown flag/);
     expect(() => parseCliArgs(['run', '--model'])).toThrow(/Missing value/);
@@ -78,6 +106,10 @@ describe('parseCliArgs', () => {
     );
     expect(() => parseCliArgs(['run', 'agent', '--restart-limit', 'abc'])).toThrow(
       /positive integer/,
+    );
+    expect(() => parseCliArgs(['runs', 'list', '--limit', '0'])).toThrow(/positive integer/);
+    expect(() => parseCliArgs(['auth', 'login', 'openai', '--oauth=true'])).toThrow(
+      /does not accept a value/,
     );
     expect(() => parseCliArgs(['--json=true'])).toThrow(/does not accept a value/);
   });

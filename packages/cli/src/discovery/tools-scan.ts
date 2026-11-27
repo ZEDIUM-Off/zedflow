@@ -6,8 +6,11 @@ import {
   parseToolManifest,
   type ScopePaths,
   type ToolManifest,
+  type ToolReplayPolicy,
 } from '@zf/config';
-import { listBuiltinToolNames } from '@zf/tools';
+import { getBuiltinToolReplayPolicy, listBuiltinToolNames } from '@zf/tools';
+import { PackageManager } from '../packages/manager.ts';
+import { discoverPackageManifests } from '../packages/manifest.ts';
 import { fingerprintFile } from './fingerprint.ts';
 
 export type DiscoveredToolScope = 'builtin' | 'global' | 'project';
@@ -17,7 +20,9 @@ export interface DiscoveredTool {
   readonly scope: DiscoveredToolScope;
   readonly description: string;
   readonly readOnly: boolean;
+  readonly replay: ToolReplayPolicy;
   readonly tags: readonly string[];
+  readonly packageSource?: string;
   readonly manifestPath?: string;
   readonly entryPath?: string;
   readonly fingerprint?: string;
@@ -52,6 +57,7 @@ const toBuiltinRecord = (name: string): DiscoveredTool => ({
   scope: 'builtin',
   description: `Built-in Pi tool (${name})`,
   readOnly: READONLY_BUILTINS.has(name),
+  replay: getBuiltinToolReplayPolicy(name),
   tags: ['builtin'],
 });
 
@@ -59,6 +65,7 @@ const toDiskRecord = async (
   manifest: ToolManifest,
   scope: DiskScope,
   manifestPath: string,
+  packageSource?: string,
 ): Promise<DiscoveredTool> => {
   const entryPath =
     manifest.entry !== undefined ? resolve(dirname(manifestPath), manifest.entry) : undefined;
@@ -68,7 +75,9 @@ const toDiskRecord = async (
     scope,
     description: manifest.description,
     readOnly: manifest.readOnly,
+    replay: manifest.replay,
     tags: manifest.tags,
+    ...(packageSource !== undefined ? { packageSource } : {}),
     manifestPath,
     fingerprint,
     ...(entryPath !== undefined ? { entryPath } : {}),
@@ -91,9 +100,11 @@ const candidateManifestPaths = async (dir: string): Promise<readonly string[]> =
 export class ToolScanner {
   readonly #paths: ScopePaths;
   readonly #loader = new JsonConfigLoader();
+  readonly #packages: PackageManager;
 
   public constructor(paths: ScopePaths) {
     this.#paths = paths;
+    this.#packages = new PackageManager({ paths });
   }
 
   public async list(): Promise<readonly DiscoveredTool[]> {
@@ -101,7 +112,9 @@ export class ToolScanner {
     for (const name of listBuiltinToolNames()) {
       byName.set(name, toBuiltinRecord(name));
     }
+    await this.#scanPackages('global', byName);
     await this.#scanScope('global', byName);
+    await this.#scanPackages('project', byName);
     await this.#scanScope('project', byName);
     return [...byName.values()].sort((left, right) => left.name.localeCompare(right.name));
   }
@@ -112,15 +125,33 @@ export class ToolScanner {
   }
 
   async #scanScope(scope: DiskScope, target: Map<string, DiscoveredTool>): Promise<void> {
-    const dir = this.#paths.toolsDir(scope);
-    const candidates = await candidateManifestPaths(dir);
+    const candidates = await candidateManifestPaths(this.#paths.toolsDir(scope));
     for (const manifestPath of candidates) {
-      const raw = await this.#loader.readOptionalJson(manifestPath, scope);
-      if (raw === undefined) {
-        continue;
-      }
-      const manifest = parseToolManifest(raw, { file: manifestPath, scope });
-      target.set(manifest.name, await toDiskRecord(manifest, scope, manifestPath));
+      await this.#loadManifest(manifestPath, scope, target);
     }
+  }
+
+  async #scanPackages(scope: DiskScope, target: Map<string, DiscoveredTool>): Promise<void> {
+    const roots = await this.#packages.resolvePackageRoots(scope);
+    for (const root of roots) {
+      const discovery = await discoverPackageManifests(root.rootDir, root.filter);
+      for (const manifestPath of discovery.toolManifests) {
+        await this.#loadManifest(manifestPath, scope, target, root.source);
+      }
+    }
+  }
+
+  async #loadManifest(
+    manifestPath: string,
+    scope: DiskScope,
+    target: Map<string, DiscoveredTool>,
+    packageSource?: string,
+  ): Promise<void> {
+    const raw = await this.#loader.readOptionalJson(manifestPath, scope);
+    if (raw === undefined) {
+      return;
+    }
+    const manifest = parseToolManifest(raw, { file: manifestPath, scope });
+    target.set(manifest.name, await toDiskRecord(manifest, scope, manifestPath, packageSource));
   }
 }

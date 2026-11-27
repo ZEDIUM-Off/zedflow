@@ -26,12 +26,12 @@ describe('env-overrides', () => {
     const parsed = parseEnvOverrides({
       ZF_CONFIG_MODEL__PROVIDER: 'openai',
       ZF_CONFIG_MODEL__ID: 'gpt-5',
-      ZF_CONFIG_STORAGE__MODE: 'ephemeral',
+      ZF_CONFIG_DURABLE__MODE: 'ephemeral',
       UNRELATED: 'ignored',
     });
     expect(parsed).toEqual({
       model: { provider: 'openai', id: 'gpt-5' },
-      storage: { mode: 'ephemeral' },
+      durable: { mode: 'ephemeral' },
     });
   });
 });

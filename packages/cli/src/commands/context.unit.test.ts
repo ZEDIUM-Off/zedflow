@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { createDefaultPnpmRunner, parseScopeOption } from './context.ts';
+import { createDefaultGitRunner, createDefaultPnpmRunner, parseScopeOption } from './context.ts';
 
 describe('CLI command context helpers', () => {
   test('parses valid scopes and rejects invalid scopes', () => {
@@ -10,8 +10,10 @@ describe('CLI command context helpers', () => {
     expect(() => parseScopeOption('workspace', 'project')).toThrow(/Invalid scope/);
   });
 
-  test('creates a default pnpm runner with run method', () => {
-    const runner = createDefaultPnpmRunner();
-    expect(typeof runner.run).toBe('function');
+  test('creates default pnpm and git runners with run methods', () => {
+    const pnpmRunner = createDefaultPnpmRunner();
+    const gitRunner = createDefaultGitRunner();
+    expect(typeof pnpmRunner.run).toBe('function');
+    expect(typeof gitRunner.run).toBe('function');
   });
 });

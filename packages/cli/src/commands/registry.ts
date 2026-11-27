@@ -6,6 +6,7 @@ import { MachinesCommand } from './machines.ts';
 import { ModelsCommand } from './models.ts';
 import { PackagesCommand } from './packages.ts';
 import { RunCommand } from './run.ts';
+import { RunsCommand } from './runs.ts';
 import { ToolsCommand } from './tools.ts';
 
 export interface CommandHandler {
@@ -14,6 +15,7 @@ export interface CommandHandler {
 
 export const createCommandHandlers = (): Readonly<Record<string, CommandHandler>> => ({
   run: new RunCommand(),
+  runs: new RunsCommand(),
   config: new ConfigCommand(),
   auth: new AuthCommand(),
   models: new ModelsCommand(),

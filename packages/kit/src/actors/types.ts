@@ -53,6 +53,7 @@ export interface ClassifyCallInput {
 export interface ClassifyCallResult<TLabel extends string = string> {
   readonly label: TLabel;
   readonly confidence?: number;
+  readonly probabilities?: Readonly<Record<string, number>>;
   readonly reasoning?: string;
   readonly raw: string;
   readonly modelRef: string;

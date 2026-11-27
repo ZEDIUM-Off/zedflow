@@ -35,7 +35,7 @@ const stripMachineMap = (settings?: SettingsFile): Record<string, unknown> | und
   if (!settings) {
     return undefined;
   }
-  const { machines: _ignored, defaults, ...rest } = settings;
+  const { machines: _ignored, packages: _packages, defaults, ...rest } = settings;
   return defaults ? mergeRecords(defaults, rest) : rest;
 };
 

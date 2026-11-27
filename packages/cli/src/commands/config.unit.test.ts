@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ScopePaths } from '@zf/config';
@@ -34,7 +34,23 @@ const createHarness = async () => {
     );
     return { code, stdout: out.join(''), stderr: err.join('') };
   };
-  return { runCmd };
+  return { paths, runCmd };
+};
+
+const writeReviewerMachine = async (paths: ScopePaths): Promise<void> => {
+  const machineDir = join(paths.machinesDir('project'), 'reviewer');
+  await mkdir(machineDir, { recursive: true });
+  await writeFile(join(machineDir, 'index.ts'), 'export default {};\n', 'utf8');
+  await writeFile(
+    join(machineDir, 'machine.zf.json'),
+    JSON.stringify({
+      id: 'reviewer',
+      version: '1.0.0',
+      entry: './index.ts',
+      defaults: { maxSteps: 5, thinking: 'low' },
+    }),
+    'utf8',
+  );
 };
 
 afterEach(async () => {
@@ -78,5 +94,65 @@ describe('ConfigCommand', () => {
     expect(data.config.thinking).toBe('medium');
     expect(data.config.apiKey).toBe('[REDACTED]');
     expect(data.provenance['thinking']?.level).toBe('cli-override');
+  });
+
+  test('writes durable, authProfile, and auth keys at settings top level', async () => {
+    const { paths, runCmd } = await createHarness();
+    await runCmd(['config', 'set', 'durable.mode=ephemeral', '--scope', 'project', '--json']);
+    await runCmd(['config', 'set', 'durable.restartLimit=4', '--scope', 'project', '--json']);
+    await runCmd(['config', 'set', 'authProfile=work', '--scope', 'project', '--json']);
+    await runCmd(['config', 'set', 'auth.openai=corp', '--scope', 'project', '--json']);
+
+    const raw = JSON.parse(await readFile(paths.settingsFile('project'), 'utf8')) as Record<
+      string,
+      unknown
+    >;
+    expect(raw['durable']).toEqual({ mode: 'ephemeral', restartLimit: 4 });
+    expect(raw['authProfile']).toBe('work');
+    expect(raw['auth']).toEqual({ openai: 'corp' });
+    expect(raw['defaults']).toBeUndefined();
+  });
+
+  test('supports --machine across set, get, and inspect with machine defaults cascade', async () => {
+    const { paths, runCmd } = await createHarness();
+    await writeReviewerMachine(paths);
+
+    await runCmd([
+      'config',
+      'set',
+      'model=openai/gpt-4o',
+      '--machine',
+      'reviewer',
+      '--scope',
+      'project',
+    ]);
+    await runCmd(['config', 'set', 'thinking=high', '--machine', 'reviewer', '--scope', 'global']);
+
+    const projectRaw = JSON.parse(await readFile(paths.settingsFile('project'), 'utf8')) as {
+      machines?: Record<string, Record<string, unknown>>;
+    };
+    expect(projectRaw.machines?.['reviewer']).toEqual({
+      model: { provider: 'openai', id: 'gpt-4o' },
+    });
+
+    const gotSteps = await runCmd(['config', 'get', 'maxSteps', '--machine', 'reviewer', '--json']);
+    expect(JSON.parse(gotSteps.stdout)).toMatchObject({
+      machine: 'reviewer',
+      key: 'maxSteps',
+      value: 5,
+      provenance: { level: 'machine-default' },
+    });
+
+    const inspected = await runCmd(['config', 'inspect', '--machine', 'reviewer', '--json']);
+    const payload = JSON.parse(inspected.stdout) as {
+      machine: string;
+      config: Record<string, unknown>;
+      provenance: Record<string, { level: string }>;
+    };
+    expect(payload.machine).toBe('reviewer');
+    expect(payload.config['model']).toEqual({ provider: 'openai', id: 'gpt-4o' });
+    expect(payload.config['thinking']).toBe('high');
+    expect(payload.provenance['model.provider']?.level).toBe('project-machine');
+    expect(payload.provenance['thinking']?.level).toBe('global-machine');
   });
 });

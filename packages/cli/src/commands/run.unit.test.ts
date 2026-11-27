@@ -1,4 +1,4 @@
-import { access, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ScopePaths } from '@zf/config';
@@ -151,5 +151,23 @@ describe('RunCommand', () => {
     expect(resumed).toMatchObject({ turnCount: 2, lastReply: 'Turn 2' });
     expect(retryResume).toMatchObject({ turnCount: 2, lastReply: 'Turn 2' });
     expect(fake.modelCaller.calls).toHaveLength(2);
+  });
+
+  test('applies durable.dir and durable.restartLimit from settings.zf.json', async () => {
+    const { paths, runCmd } = await createHarness(['Configured reply']);
+    const customDir = join(paths.cwd, 'alt-runs');
+    await mkdir(join(paths.cwd, '.zedflow'), { recursive: true });
+    await writeFile(
+      paths.settingsFile('project'),
+      JSON.stringify({ durable: { mode: 'durable', dir: customDir, restartLimit: 3 } }),
+      'utf8',
+    );
+
+    const res = await runCmd(['run', 'agent', '--prompt', 'Hello', '--json']);
+    expect(res.code).toBe(0);
+    const data = JSON.parse(res.stdout) as { durable: boolean; traceFile: string };
+    expect(data.durable).toBe(true);
+    expect(data.traceFile.startsWith(customDir)).toBe(true);
+    await expect(access(data.traceFile)).resolves.toBeUndefined();
   });
 });

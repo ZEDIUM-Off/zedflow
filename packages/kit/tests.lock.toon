@@ -1,14 +1,15 @@
 schema: 1
 scope: "@zf/kit"
 runtime: v24.16.0/linux/arm64
-inputsSha256: 45459ab09b93994eb915f478d3985bcc8aeadf76635731274715f6a6d2264c7c
-files[32]{path,sha256,result,passed}:
+inputsSha256: c604d85f81bf72088ccec9209bb0d556c0e9546489316daf1ef288b83946cd2b
+files[33]{path,sha256,result,passed}:
   "packages/kit/src/actors/agent-turn-helpers.unit.test.ts",81df72cc05c2ca6d5e5b59acb52eda408ed77674524634b0e29d49193c131681,passed,3
   "packages/kit/src/actors/agent-turn.unit.test.ts",c4de67a15ed15872ecd95e263e2939af297bc20def44513b42e0ce737e58c985,passed,5
   "packages/kit/src/actors/classify-call.unit.test.ts",e83a23d19dc0bcf015a176ecb75f2a63ce8586cb6e7f3ddf15254a1a74c71f5c,passed,3
   "packages/kit/src/actors/effect-policy.unit.test.ts",59875534c9d6b99b1e40968c95d4ed9d5b3d44c3fd9f972e0ade861e6bfe7b52,passed,5
   "packages/kit/src/actors/image-call.unit.test.ts",fc3716e9ffe584e1b43279398267178fc079237e8d85cd397ba8afc75d894ee5,passed,2
   "packages/kit/src/actors/model-call.unit.test.ts",72d9eda9955f78feeebf8575c233a8f70ab92ae3e3676202a41cc6b090d83e6b,passed,2
+  "packages/kit/src/actors/pi-classify-call.unit.test.ts",2943b69e102c7bae7106656fa4b3aaca54cd44d464a7127d13801f5bc3bc42c3,passed,7
   "packages/kit/src/actors/tool-call.unit.test.ts",68bddf32b4073552a809bac428c451fb0bd24eec42e00d4f2d22a8bff8949084,passed,3
   "packages/kit/src/actors/types.unit.test.ts",4685540ce56a87b65855e690610345fe27e11850ef8632faba9aabd7511396e5,passed,3
   "packages/kit/src/inspect/activity.unit.test.ts",da79500900cedddc121874c1f5d1557244fa395dc9a80f1d9ab85e2484367277,passed,1
@@ -26,7 +27,7 @@ files[32]{path,sha256,result,passed}:
   "packages/kit/src/templates/agent-machine.unit.test.ts",383e5d6a4d0494084cd171608490d08c9dac91359a4df0f2b489d7df9026b479,passed,1
   "packages/kit/src/templates/basic-workflow.unit.test.ts",456136f086f7991fdb578ef7e6408b80bbcc9f21f3b8b0c7f7433520d564bf7c,passed,1
   "packages/kit/src/templates/classifier-router.unit.test.ts",e10b33a341ad3567ea054d6f12bed5b7ccddf9ca96038bc5fca8a2af296cda25,passed,1
-  "packages/kit/src/templates/scaffold.unit.test.ts",846d291eb09bb85adfc024ddc28e0744dfb81866696583e8c9ae53b28d638c9b,passed,2
+  "packages/kit/src/templates/scaffold.unit.test.ts",5daa3c3a3afa28675be7f2d5935d07e72d7d507368ca805d6a5b7db5dbc7d605,passed,2
   "packages/kit/src/testing/fakes.unit.test.ts",87612546a88331b9d5e05442f4b31dd10e419e559b9c6bcd57f4510040c9d379,passed,1
   "packages/kit/src/testing/harness.unit.test.ts",2c6c15e19d30308bbc3c2d70b4b4802737cbda77d49f6041945f9d5389d3b453,passed,1
   "packages/kit/src/testing/scripted-classify-caller.unit.test.ts",e876074fb3d231291df834b3b14818241b416b06f34cd1a5d5ffc7b7147a08c8,passed,1

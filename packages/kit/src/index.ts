@@ -32,6 +32,8 @@ export type {
   ModelCallOptions,
   PiModelCallerOptions,
 } from './actors/model-call.ts';
+export { PiClassifyCaller } from './actors/pi-classify-call.ts';
+export type { PiClassifyCallerOptions } from './actors/pi-classify-call.ts';
 export { createToolCallActor, RegistryToolExecutor } from './actors/tool-call.ts';
 export type {
   RegistryToolExecutorOptions,

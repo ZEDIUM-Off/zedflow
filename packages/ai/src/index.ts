@@ -1,9 +1,12 @@
 export * from '@earendil-works/pi-ai';
 export { AuthFileStorage } from './auth/auth-storage.ts';
 export type { AuthFileStorageOptions } from './auth/auth-storage.ts';
+export { formatAuthKey, parseAuthKey } from './auth/credential-key.ts';
+export type { AuthKeyTarget, ParsedAuthKey } from './auth/credential-key.ts';
 export { LayeredCredentialStore } from './auth/layered-store.ts';
 export type {
   AuthScope,
+  CredentialStatusEntry,
   LayeredCredentialStoreOptions,
   ResolvedCredential,
 } from './auth/layered-store.ts';

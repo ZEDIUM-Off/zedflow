@@ -9,28 +9,18 @@ export interface ScopePathsOptions {
 }
 
 export class ScopePaths {
-  readonly #cwd: string;
-  readonly #globalDir: string;
+  public readonly cwd: string;
+  public readonly globalDir: string;
+  public readonly projectDir: string;
 
   public constructor(options: ScopePathsOptions = {}) {
-    this.#cwd = resolve(options.cwd ?? process.cwd());
-    this.#globalDir = resolve(options.globalDir ?? join(homedir(), '.zedflow'));
-  }
-
-  public get cwd(): string {
-    return this.#cwd;
-  }
-
-  public get globalDir(): string {
-    return this.#globalDir;
-  }
-
-  public get projectDir(): string {
-    return join(this.#cwd, '.zedflow');
+    this.cwd = resolve(options.cwd ?? process.cwd());
+    this.globalDir = resolve(options.globalDir ?? join(homedir(), '.zedflow'));
+    this.projectDir = join(this.cwd, '.zedflow');
   }
 
   public rootDir(scope: DiskScope): string {
-    return scope === 'global' ? this.#globalDir : this.projectDir;
+    return scope === 'global' ? this.globalDir : this.projectDir;
   }
 
   public settingsFile(scope: DiskScope): string {
@@ -55,5 +45,13 @@ export class ScopePaths {
 
   public runsDir(scope: DiskScope): string {
     return join(this.rootDir(scope), 'runs');
+  }
+
+  public npmPackagesDir(scope: DiskScope): string {
+    return join(this.rootDir(scope), 'npm');
+  }
+
+  public gitPackagesDir(scope: DiskScope): string {
+    return join(this.rootDir(scope), 'git');
   }
 }

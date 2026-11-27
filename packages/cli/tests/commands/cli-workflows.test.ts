@@ -1,7 +1,7 @@
 import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Command, type CommandOptions, type PnpmRunner } from '@zf/cli';
+import { Command, type CommandOptions, type GitRunner, type PnpmRunner } from '@zf/cli';
 import { createFakeKitActors } from '@zf/kit';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
@@ -169,27 +169,90 @@ describe('zf CLI end-to-end workflows', () => {
     expect(toolsData.tools.map((tool) => tool.name)).toContain('read');
   });
 
-  test('delegates packages add, list, and remove to injectable pnpmRunner', async () => {
-    const invocations: { args: readonly string[]; cwd: string }[] = [];
+  const writeDemoMachinePackage = async (
+    dir: string,
+    id: string,
+    version: string,
+  ): Promise<void> => {
+    await mkdir(join(dir, 'src'), { recursive: true });
+    await writeFile(join(dir, 'package.json'), JSON.stringify({ name: id, version }), 'utf8');
+    await writeFile(
+      join(dir, 'machine.zf.json'),
+      JSON.stringify({ id, version, entry: './src/index.ts' }),
+      'utf8',
+    );
+    await writeFile(join(dir, 'src', 'index.ts'), 'export default {};\n', 'utf8');
+  };
+
+  const createPackageRunners = () => {
+    const pnpmCalls: { args: readonly string[]; cwd: string }[] = [];
+    const gitCalls: { args: readonly string[]; cwd: string }[] = [];
     const pnpmRunner: PnpmRunner = {
       run: async (args, dir) => {
-        invocations.push({ args, cwd: dir });
-        const stdout =
-          args[0] === 'list' ? JSON.stringify([{ name: 'proj', dependencies: {} }]) : 'ok';
-        return { exitCode: 0, stdout, stderr: '' };
+        pnpmCalls.push({ args, cwd: dir });
+        if (args[0] === 'add' && args[1] === '@acme/machine-demo') {
+          await writeDemoMachinePackage(
+            join(dir, 'node_modules', '@acme', 'machine-demo'),
+            'acme-demo',
+            '1.0.0',
+          );
+        }
+        return { exitCode: 0, stdout: 'ok', stderr: '' };
       },
     };
-    const { cwd, invoke } = await createIsolatedEnv({ pnpmRunner });
+    const gitRunner: GitRunner = {
+      run: async (args, dir) => {
+        gitCalls.push({ args, cwd: dir });
+        if (args[0] === 'clone' && args[2] !== undefined) {
+          await writeDemoMachinePackage(args[2], 'gh-flow', '0.2.0');
+        }
+        return { exitCode: 0, stdout: 'cloned', stderr: '' };
+      },
+    };
+    return { pnpmCalls, gitCalls, pnpmRunner, gitRunner };
+  };
 
-    expect((await invoke(['packages', 'add', '@acme/machine-demo', '--json'])).code).toBe(0);
-    expect((await invoke(['packages', 'list', '--json'])).code).toBe(0);
-    expect((await invoke(['packages', 'remove', '@acme/machine-demo', '--json'])).code).toBe(0);
+  test('installs npm and git packages in isolated .zedflow layout and discovers their machines', async () => {
+    const { pnpmCalls, gitCalls, pnpmRunner, gitRunner } = createPackageRunners();
+    const { cwd, invoke } = await createIsolatedEnv({ pnpmRunner, gitRunner });
 
-    expect(invocations).toEqual([
-      { args: ['add', '@acme/machine-demo'], cwd },
-      { args: ['list', '--depth=0', '--json'], cwd },
-      { args: ['remove', '@acme/machine-demo'], cwd },
-    ]);
+    expect(
+      (await invoke(['packages', 'install', 'npm:@acme/machine-demo', '--local', '--json'])).code,
+    ).toBe(0);
+    expect(
+      (await invoke(['packages', 'install', 'github.com/acme/gh-flow@v0.2.0', '--local', '--json']))
+        .code,
+    ).toBe(0);
+
+    const listed = await invoke(['packages', 'list', '--json']);
+    expect(listed.code).toBe(0);
+    expect(JSON.parse(listed.stdout)).toMatchObject({
+      packages: [
+        { type: 'npm', name: '@acme/machine-demo', scope: 'project', machinesCount: 1 },
+        {
+          type: 'git',
+          host: 'github.com',
+          maintainer: 'acme',
+          repo: 'gh-flow',
+          ref: 'v0.2.0',
+          scope: 'project',
+          machinesCount: 1,
+        },
+      ],
+    });
+
+    const machines = await invoke(['machines', 'list', '--json']);
+    expect(machines.code).toBe(0);
+    const ids = (JSON.parse(machines.stdout) as { machines: { id: string }[] }).machines.map(
+      (m) => m.id,
+    );
+    expect(ids).toEqual(expect.arrayContaining(['acme-demo', 'gh-flow']));
+
+    expect(
+      (await invoke(['packages', 'remove', 'npm:@acme/machine-demo', '--local', '--json'])).code,
+    ).toBe(0);
+    expect(pnpmCalls[0]?.cwd).toBe(join(cwd, '.zedflow', 'npm'));
+    expect(gitCalls[0]?.args[0]).toBe('clone');
   });
 
   test('runs built-in agent durably and resumes from checkpoint', async () => {
@@ -230,6 +293,65 @@ describe('zf CLI end-to-end workflows', () => {
       runId: data1.runId,
       lastReply: 'Resumed turn 2',
       turnCount: 2,
+    });
+  });
+
+  test('lists, inspects, and reads traces for durable runs via zf runs', async () => {
+    const fake = createFakeKitActors({ modelResponses: [{ text: 'Traceable reply' }] });
+    const { invoke } = await createIsolatedEnv({ kitActors: fake.actors });
+
+    const started = await invoke(['run', 'agent', '--prompt', 'Inspect me', '--json']);
+    expect(started.code).toBe(0);
+    const { runId } = JSON.parse(started.stdout) as { runId: string };
+
+    const runsList = await invoke(['runs', 'list', '--json']);
+    expect(runsList.code).toBe(0);
+    expect(JSON.parse(runsList.stdout)).toMatchObject({ runs: [{ runId, status: 'waiting' }] });
+
+    const runsInspect = await invoke(['runs', 'inspect', runId, '--json']);
+    expect(runsInspect.code).toBe(0);
+    expect(JSON.parse(runsInspect.stdout)).toMatchObject({ runId, status: 'waiting' });
+
+    const runsTrace = await invoke(['runs', 'trace', runId, '--limit', '5', '--json']);
+    expect(runsTrace.code).toBe(0);
+    const tracePayload = JSON.parse(runsTrace.stdout) as { runId: string; count: number };
+    expect(tracePayload.runId).toBe(runId);
+    expect(tracePayload.count).toBeGreaterThan(0);
+  });
+
+  test('supports per-machine config overrides and named profile / machine auth', async () => {
+    const { invoke } = await createIsolatedEnv();
+    expect(
+      (await invoke(['config', 'set', 'thinking=high', '--machine', 'agent', '--json'])).code,
+    ).toBe(0);
+    const got = await invoke(['config', 'get', 'thinking', '--machine', 'agent', '--json']);
+    expect(got.code).toBe(0);
+    expect(JSON.parse(got.stdout)).toMatchObject({ key: 'thinking', value: 'high' });
+
+    expect(
+      (
+        await invoke([
+          'auth',
+          'login',
+          'anthropic',
+          '--profile',
+          'work',
+          '--key',
+          'sk-work-profile-secret',
+          '--json',
+        ])
+      ).code,
+    ).toBe(0);
+    expect(
+      (await invoke(['config', 'set', 'authProfile=work', '--machine', 'agent', '--json'])).code,
+    ).toBe(0);
+
+    const status = await invoke(['auth', 'status', '--machine', 'agent', '--json']);
+    expect(status.code).toBe(0);
+    expect(status.stdout).not.toContain('sk-work-profile-secret');
+    expect(JSON.parse(status.stdout)).toMatchObject({
+      machineId: 'agent',
+      effective: [{ provider: 'anthropic', key: 'anthropic@work', profile: 'work' }],
     });
   });
 

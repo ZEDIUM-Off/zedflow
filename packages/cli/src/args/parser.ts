@@ -22,6 +22,12 @@ export interface CliFlags {
   readonly maxStates?: number;
   readonly requestId?: string;
   readonly restartLimit?: number;
+  readonly machine?: string;
+  readonly profile?: string;
+  readonly status?: string;
+  readonly oauth: boolean;
+  readonly local: boolean;
+  readonly limit?: number;
 }
 
 export interface ParsedCliArgs {
@@ -47,11 +53,14 @@ type StringFlagKey =
   | 'scope'
   | 'key'
   | 'provider'
-  | 'requestId';
+  | 'requestId'
+  | 'machine'
+  | 'profile'
+  | 'status';
 
-type BooleanFlagKey = 'json' | 'help' | 'ephemeral' | 'trace';
+type BooleanFlagKey = 'json' | 'help' | 'ephemeral' | 'trace' | 'oauth' | 'local';
 
-type IntFlagKey = 'maxStates' | 'restartLimit';
+type IntFlagKey = 'maxStates' | 'restartLimit' | 'limit';
 
 const STRING_FLAG_MAP: Readonly<Record<string, StringFlagKey>> = {
   '--cwd': 'cwd',
@@ -70,6 +79,9 @@ const STRING_FLAG_MAP: Readonly<Record<string, StringFlagKey>> = {
   '--key': 'key',
   '--provider': 'provider',
   '--request-id': 'requestId',
+  '--machine': 'machine',
+  '--profile': 'profile',
+  '--status': 'status',
 };
 
 const BOOLEAN_FLAG_MAP: Readonly<Record<string, BooleanFlagKey>> = {
@@ -78,11 +90,15 @@ const BOOLEAN_FLAG_MAP: Readonly<Record<string, BooleanFlagKey>> = {
   '-h': 'help',
   '--ephemeral': 'ephemeral',
   '--trace': 'trace',
+  '--oauth': 'oauth',
+  '--local': 'local',
+  '-l': 'local',
 };
 
 const INT_FLAG_MAP: Readonly<Record<string, IntFlagKey>> = {
   '--max-states': 'maxStates',
   '--restart-limit': 'restartLimit',
+  '--limit': 'limit',
 };
 
 type MutableFlags = {
@@ -174,6 +190,8 @@ const createInitialFlags = (): MutableFlags => ({
   sets: [],
   ephemeral: false,
   trace: false,
+  oauth: false,
+  local: false,
 });
 
 export const parseCliArgs = (argv: readonly string[]): ParsedCliArgs => {

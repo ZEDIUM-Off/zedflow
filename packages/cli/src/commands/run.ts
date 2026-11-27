@@ -102,9 +102,10 @@ const createRunner = async (
 }> => {
   const fsBackend = env.ephemeral ? undefined : openFsBackend(env.runsDir);
   const backend = fsBackend ?? openMemoryBackend();
+  const restartLimit = flags.restartLimit ?? env.restartLimit;
   const runner = await DurableRunner.open(backend, {
     resolveEffectPolicy: createKitEffectPolicyResolver(env.toolRegistry),
-    ...(flags.restartLimit !== undefined ? { restartLimit: flags.restartLimit } : {}),
+    ...(restartLimit !== undefined ? { restartLimit } : {}),
   });
   return { runner, traceFile: (runId) => fsBackend?.layout.traceFile(runId) };
 };

@@ -74,6 +74,7 @@ const parseClassificationJson = (
 const defaultResultSchema = z.object({
   label: z.string().min(1),
   confidence: z.number().min(0).max(1).optional(),
+  probabilities: z.record(z.string(), z.number()).optional(),
   reasoning: z.string().optional(),
   raw: z.string(),
   modelRef: z.string().min(1),
@@ -100,6 +101,7 @@ const validateClassificationResult = <TLabel extends string>(
   return {
     label: checked.label as TLabel,
     ...(checked.confidence !== undefined ? { confidence: checked.confidence } : {}),
+    ...(checked.probabilities !== undefined ? { probabilities: checked.probabilities } : {}),
     ...(checked.reasoning !== undefined ? { reasoning: checked.reasoning } : {}),
     raw: checked.raw,
     modelRef: checked.modelRef,

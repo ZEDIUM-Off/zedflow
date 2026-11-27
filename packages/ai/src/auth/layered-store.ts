@@ -5,16 +5,25 @@ import type {
   CredentialStore,
 } from '@earendil-works/pi-ai';
 import type { DiskScope, ScopePaths } from '@zf/config';
-import { AuthFileStorage } from './auth-storage.ts';
+import type { AuthFileStorage } from './auth-storage.ts';
+import { parseAuthKey } from './credential-key.ts';
+import type { ParsedAuthKey } from './credential-key.ts';
+import {
+  collectEnvStatusEntries,
+  contextCandidateKeys,
+  resolveEnvCredential,
+  selectContextCredentials,
+} from './credential-resolution.ts';
+import type {
+  AuthResolutionContext,
+  AuthScope,
+  CredentialStatusEntry,
+  ResolvedCredential,
+} from './credential-resolution.ts';
+import { ScopedAuthStorage } from './scoped-storage.ts';
 import { AuthValueResolver } from './value-resolver.ts';
 
-export type AuthScope = 'env' | 'project' | 'global';
-
-export interface ResolvedCredential {
-  readonly credential: Credential;
-  readonly scope: AuthScope;
-  readonly source: string;
-}
+export type { AuthScope, CredentialStatusEntry, ResolvedCredential };
 
 export interface LayeredCredentialStoreOptions {
   readonly globalStorage?: AuthFileStorage;
@@ -24,18 +33,10 @@ export interface LayeredCredentialStoreOptions {
   readonly envVarMap?: Readonly<Record<string, readonly string[]>>;
   readonly resolver?: AuthValueResolver;
   readonly defaultWriteScope?: DiskScope;
+  readonly machineId?: string;
+  readonly defaultProfile?: string;
+  readonly providerProfiles?: Readonly<Record<string, string>>;
 }
-
-const DEFAULT_ENV_VARS: Readonly<Record<string, readonly string[]>> = {
-  anthropic: ['ANTHROPIC_API_KEY'],
-  openai: ['OPENAI_API_KEY'],
-  google: ['GEMINI_API_KEY', 'GOOGLE_API_KEY'],
-  openrouter: ['OPENROUTER_API_KEY'],
-  groq: ['GROQ_API_KEY'],
-  xai: ['XAI_API_KEY'],
-  mistral: ['MISTRAL_API_KEY'],
-  deepseek: ['DEEPSEEK_API_KEY'],
-};
 
 const assertNotAborted = (signal: AbortSignal | undefined): void => {
   if (signal?.aborted) {
@@ -43,84 +44,58 @@ const assertNotAborted = (signal: AbortSignal | undefined): void => {
   }
 };
 
-const pickStorage = (
-  explicit: AuthFileStorage | undefined,
-  paths: ScopePaths | undefined,
-  scope: DiskScope,
-): AuthFileStorage | undefined =>
-  explicit ?? (paths !== undefined ? new AuthFileStorage(paths.authFile(scope)) : undefined);
-
-const candidateEnvVars = (
-  providerId: string,
-  envVarMap: Readonly<Record<string, readonly string[]>>,
-): readonly string[] => {
-  const mapped = envVarMap[providerId] ?? DEFAULT_ENV_VARS[providerId];
-  if (mapped !== undefined) {
-    return mapped;
-  }
-  return [`${providerId.toUpperCase().replace(/[^A-Z0-9]+/g, '_')}_API_KEY`];
-};
-
-const buildApiKeyCredential = (
-  key: string | undefined,
-  env: Record<string, string>,
-): Credential => ({
-  type: 'api_key',
-  ...(key !== undefined ? { key } : {}),
-  ...(Object.keys(env).length > 0 ? { env } : {}),
+const buildContext = (options: LayeredCredentialStoreOptions): AuthResolutionContext => ({
+  ...(options.machineId !== undefined ? { machineId: options.machineId } : {}),
+  ...(options.defaultProfile !== undefined ? { defaultProfile: options.defaultProfile } : {}),
+  providerProfiles: options.providerProfiles ?? {},
 });
 
-const resolveStoredEntry = async (
-  entry: Credential,
+const isCompositeKey = (parsed: ParsedAuthKey): boolean =>
+  parsed.profile !== undefined || parsed.machineId !== undefined;
+
+const buildDiskLayers = (
+  options: LayeredCredentialStoreOptions,
   resolver: AuthValueResolver,
-  signal: AbortSignal | undefined,
-): Promise<Credential | undefined> => {
-  if (entry.type === 'oauth') {
-    return entry;
-  }
-  const key = entry.key !== undefined ? await resolver.resolve(entry.key, signal) : undefined;
-  const env = entry.env !== undefined ? await resolver.resolveRecord(entry.env, signal) : {};
-  if (entry.key !== undefined && key === undefined && Object.keys(env).length === 0) {
-    return undefined;
-  }
-  return buildApiKeyCredential(key, env);
-};
+): ScopedAuthStorage =>
+  new ScopedAuthStorage({
+    ...(options.globalStorage !== undefined ? { globalStorage: options.globalStorage } : {}),
+    ...(options.projectStorage !== undefined ? { projectStorage: options.projectStorage } : {}),
+    ...(options.paths !== undefined ? { paths: options.paths } : {}),
+    ...(options.defaultWriteScope !== undefined
+      ? { defaultWriteScope: options.defaultWriteScope }
+      : {}),
+    resolver,
+  });
 
 export class LayeredCredentialStore implements CredentialStore {
-  readonly #globalStorage: AuthFileStorage | undefined;
-  readonly #projectStorage: AuthFileStorage | undefined;
+  readonly #diskLayers: ScopedAuthStorage;
   readonly #env: Readonly<Record<string, string | undefined>>;
   readonly #envVarMap: Readonly<Record<string, readonly string[]>>;
-  readonly #resolver: AuthValueResolver;
-  readonly #defaultWriteScope: DiskScope;
+  readonly #context: AuthResolutionContext;
 
   public constructor(options: LayeredCredentialStoreOptions = {}) {
-    this.#globalStorage = pickStorage(options.globalStorage, options.paths, 'global');
-    this.#projectStorage = pickStorage(options.projectStorage, options.paths, 'project');
     this.#env = options.env ?? {};
     this.#envVarMap = options.envVarMap ?? {};
-    this.#resolver = options.resolver ?? new AuthValueResolver({ env: this.#env });
-    this.#defaultWriteScope = options.defaultWriteScope ?? 'global';
+    const resolver = options.resolver ?? new AuthValueResolver({ env: this.#env });
+    this.#diskLayers = buildDiskLayers(options, resolver);
+    this.#context = buildContext(options);
   }
 
   public async resolveWithProvenance(
     providerId: string,
     options?: AuthOperationOptions,
   ): Promise<ResolvedCredential | undefined> {
-    assertNotAborted(options?.signal);
-    const fromEnv = this.#resolveFromEnv(providerId);
-    if (fromEnv !== undefined) {
-      return fromEnv;
+    const signal = options?.signal;
+    assertNotAborted(signal);
+    const parsed = parseAuthKey(providerId);
+    if (isCompositeKey(parsed)) {
+      return this.#diskLayers.resolveKey(parsed, signal);
     }
-    const fromProject = await this.#resolveFromStorage(
-      this.#projectStorage,
-      'project',
-      providerId,
-      options?.signal,
-    );
+    const scoped = await this.#resolveContextCandidates(parsed.providerId, signal);
     return (
-      fromProject ??
-      (await this.#resolveFromStorage(this.#globalStorage, 'global', providerId, options?.signal))
+      scoped ??
+      resolveEnvCredential(parsed.providerId, this.#env, this.#envVarMap) ??
+      (await this.#diskLayers.resolveKey(parsed, signal))
     );
   }
 
@@ -132,19 +107,24 @@ export class LayeredCredentialStore implements CredentialStore {
   }
 
   public async list(options?: AuthOperationOptions): Promise<readonly CredentialInfo[]> {
+    return selectContextCredentials(await this.listEntries(options), this.#context);
+  }
+
+  public async listEntries(
+    options?: AuthOperationOptions,
+  ): Promise<readonly CredentialStatusEntry[]> {
     assertNotAborted(options?.signal);
-    const merged = new Map<string, CredentialInfo>();
-    const stored = [
-      ...((await this.#globalStorage?.list()) ?? []),
-      ...((await this.#projectStorage?.list()) ?? []),
-    ];
-    for (const item of stored) {
-      merged.set(item.providerId, item);
+    const merged = new Map<string, CredentialStatusEntry>();
+    for (const entry of await this.#diskLayers.listEntries()) {
+      merged.set(entry.key, entry);
     }
-    for (const providerId of this.#envProviderIds()) {
-      merged.set(providerId, { providerId, type: 'api_key' });
+    const storedBaseIds = [...merged.values()]
+      .filter((entry) => entry.profile === undefined && entry.machineId === undefined)
+      .map((entry) => entry.providerId);
+    for (const entry of collectEnvStatusEntries(this.#env, this.#envVarMap, storedBaseIds)) {
+      merged.set(entry.key, entry);
     }
-    return [...merged.values()].sort((a, b) => a.providerId.localeCompare(b.providerId));
+    return [...merged.values()].sort((left, right) => left.key.localeCompare(right.key));
   }
 
   public async modify(
@@ -153,13 +133,12 @@ export class LayeredCredentialStore implements CredentialStore {
     options?: AuthOperationOptions,
   ): Promise<Credential | undefined> {
     assertNotAborted(options?.signal);
-    return (await this.#pickWriteStorage(providerId)).modify(providerId, fn);
+    return this.#diskLayers.modify(providerId, fn);
   }
 
   public async delete(providerId: string, options?: AuthOperationOptions): Promise<void> {
     assertNotAborted(options?.signal);
-    await this.#projectStorage?.remove(providerId);
-    await this.#globalStorage?.remove(providerId);
+    await this.#diskLayers.delete(providerId);
   }
 
   public toPiCredentialStore(): CredentialStore {
@@ -171,46 +150,16 @@ export class LayeredCredentialStore implements CredentialStore {
     };
   }
 
-  #envProviderIds(): readonly string[] {
-    const candidates = new Set([...Object.keys(DEFAULT_ENV_VARS), ...Object.keys(this.#envVarMap)]);
-    return [...candidates].filter((id) => this.#resolveFromEnv(id) !== undefined);
-  }
-
-  #resolveFromEnv(providerId: string): ResolvedCredential | undefined {
-    for (const varName of candidateEnvVars(providerId, this.#envVarMap)) {
-      const value = this.#env[varName];
-      if (value !== undefined && value.length > 0) {
-        return { credential: { type: 'api_key', key: value }, scope: 'env', source: varName };
-      }
-    }
-    return undefined;
-  }
-
-  async #resolveFromStorage(
-    storage: AuthFileStorage | undefined,
-    scope: 'project' | 'global',
+  async #resolveContextCandidates(
     providerId: string,
     signal: AbortSignal | undefined,
   ): Promise<ResolvedCredential | undefined> {
-    const raw = await storage?.get(providerId);
-    if (storage === undefined || raw === undefined) {
-      return undefined;
-    }
-    const credential = await resolveStoredEntry(raw, this.#resolver, signal);
-    return credential !== undefined ? { credential, scope, source: storage.filePath } : undefined;
-  }
-
-  async #pickWriteStorage(providerId: string): Promise<AuthFileStorage> {
-    if (this.#projectStorage !== undefined) {
-      const inProject = await this.#projectStorage.has(providerId);
-      if (inProject || this.#defaultWriteScope === 'project') {
-        return this.#projectStorage;
+    for (const candidate of contextCandidateKeys(providerId, this.#context)) {
+      const matched = await this.#diskLayers.resolveKey(candidate, signal);
+      if (matched !== undefined) {
+        return matched;
       }
     }
-    const fallback = this.#globalStorage ?? this.#projectStorage;
-    if (fallback === undefined) {
-      throw new Error('LayeredCredentialStore has no writable AuthFileStorage configured');
-    }
-    return fallback;
+    return undefined;
   }
 }

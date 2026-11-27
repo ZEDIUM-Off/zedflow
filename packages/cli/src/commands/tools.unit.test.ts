@@ -43,16 +43,30 @@ afterEach(async () => {
 });
 
 describe('ToolsCommand', () => {
-  test('lists builtin tools in JSON mode and rejects invalid subcommands', async () => {
-    const { out, ctx } = await makeContext(true);
+  test('lists builtin tools with replay policy in JSON and human output', async () => {
+    const jsonRun = await makeContext(true);
     const cmd = new ToolsCommand();
 
-    expect(await cmd.execute(ctx, parseCliArgs(['tools', 'list', '--json']))).toBe(0);
-    const payload = JSON.parse(out.join('')) as { tools: { name: string; scope: string }[] };
-    expect(payload.tools.some((tool) => tool.name === 'read' && tool.scope === 'builtin')).toBe(
-      true,
-    );
+    expect(await cmd.execute(jsonRun.ctx, parseCliArgs(['tools', 'list', '--json']))).toBe(0);
+    const payload = JSON.parse(jsonRun.out.join('')) as {
+      tools: { name: string; scope: string; replay: string }[];
+    };
+    expect(
+      payload.tools.some(
+        (tool) => tool.name === 'read' && tool.scope === 'builtin' && tool.replay === 'safe',
+      ),
+    ).toBe(true);
+    expect(
+      payload.tools.some(
+        (tool) => tool.name === 'bash' && tool.scope === 'builtin' && tool.replay === 'unsafe',
+      ),
+    ).toBe(true);
 
-    expect(await cmd.execute(ctx, parseCliArgs(['tools', 'unknown']))).toBe(1);
+    const humanRun = await makeContext(false);
+    expect(await cmd.execute(humanRun.ctx, parseCliArgs(['tools', 'list']))).toBe(0);
+    expect(humanRun.out.join('')).toContain('[builtin, readonly, replay:safe]');
+    expect(humanRun.out.join('')).toContain('[builtin, readwrite, replay:unsafe]');
+
+    expect(await cmd.execute(jsonRun.ctx, parseCliArgs(['tools', 'unknown']))).toBe(1);
   });
 });

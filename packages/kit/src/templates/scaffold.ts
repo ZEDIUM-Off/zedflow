@@ -39,6 +39,7 @@ const renderPackageJson = (ctx: TemplateRenderContext): string =>
       private: true,
       type: 'module',
       exports: { '.': './src/index.ts' },
+      zedflow: { machines: ['.'] },
       dependencies: {
         '@zf/kit': 'workspace:*',
         xstate: '6.0.0-beta.5',

@@ -5,13 +5,16 @@ import { afterEach, describe, expect, test } from 'vite-plus/test';
 import { z } from 'zod';
 import {
   AtomicConfigWriter,
+  authProfileMapSchema,
   ConfigResolver,
   ConfigValidationError,
   defineConfig,
+  durableSettingsSchema,
   JsonConfigLoader,
   parseEnvOverrides,
   parseMachineManifest,
   parseSetFlags,
+  parseToolManifest,
   redactSensitive,
   ScopePaths,
   settingsFileSchema,
@@ -30,13 +33,18 @@ afterEach(async () => {
 });
 
 const agentConfig = defineConfig({
-  schema: z.object({
-    model: z.object({ provider: z.string().min(1), id: z.string().min(1) }),
-    thinking: z.enum(['off', 'low', 'medium', 'high']),
-    tools: z.array(z.string()),
-    maxTurns: z.number().int().positive(),
-    token: z.string().optional(),
-  }),
+  schema: z
+    .object({
+      model: z.object({ provider: z.string().min(1), id: z.string().min(1) }),
+      thinking: z.enum(['off', 'low', 'medium', 'high']),
+      tools: z.array(z.string()),
+      maxTurns: z.number().int().positive(),
+      durable: durableSettingsSchema.optional(),
+      authProfile: z.string().min(1).optional(),
+      auth: authProfileMapSchema.optional(),
+      token: z.string().optional(),
+    })
+    .strict(),
   defaults: { thinking: 'off', tools: ['read', 'grep'], maxTurns: 6 },
 });
 
@@ -45,11 +53,17 @@ const seedScopeSettings = async (paths: ScopePaths) => {
   await writer.writeJson(paths.settingsFile('global'), {
     model: { provider: 'anthropic', id: 'claude-sonnet-4' },
     thinking: 'low',
+    durable: { mode: 'durable', restartLimit: 4 },
+    authProfile: 'default',
+    auth: { anthropic: 'work' },
+    packages: ['npm:@acme/global-tools@1.0.0'],
     machines: { agent: { maxTurns: 10 } },
   });
   await writer.writeJson(paths.settingsFile('project'), {
     tools: ['+edit', '-grep'],
-    machines: { agent: { thinking: 'medium' } },
+    auth: { openai: 'team' },
+    packages: [{ source: 'git:github.com/acme/project-kit', machines: ['agent'] }],
+    machines: { agent: { thinking: 'medium', durable: { mode: 'ephemeral' } } },
   });
 };
 
@@ -90,12 +104,30 @@ describe('Config end-to-end 7-level cascade', () => {
       thinking: 'medium',
       tools: ['read', 'bash', 'edit'],
       maxTurns: 20,
+      durable: { mode: 'ephemeral', restartLimit: 4 },
+      authProfile: 'default',
+      auth: { anthropic: 'work', openai: 'team' },
       token: 'sk-live-secret',
     });
     expect(resolved.provenance['model.id']?.scope).toBe('global');
     expect(resolved.provenance['thinking']?.level).toBe('project-machine');
+    expect(resolved.provenance['durable.mode']?.level).toBe('project-machine');
+    expect(resolved.provenance['durable.restartLimit']?.level).toBe('global-settings');
+    expect(resolved.provenance['auth.openai']?.level).toBe('project-settings');
     expect(resolved.provenance['maxTurns']?.level).toBe('cli-override');
     expect(redactSensitive(resolved.value)).toMatchObject({ token: '[REDACTED]' });
+  });
+
+  test('resolves package storage paths and validates tool manifest replay defaults', async () => {
+    const paths = await makeWorkspace();
+    expect(paths.npmPackagesDir('global')).toBe(join(paths.globalDir, 'npm'));
+    expect(paths.npmPackagesDir('project')).toBe(join(paths.projectDir, 'npm'));
+    expect(paths.gitPackagesDir('global')).toBe(join(paths.globalDir, 'git'));
+    expect(paths.gitPackagesDir('project')).toBe(join(paths.projectDir, 'git'));
+    expect(parseToolManifest({ name: 'read', description: 'Read file' }).replay).toBe('unsafe');
+    expect(
+      parseToolManifest({ name: 'read', description: 'Read file', replay: 'safe' }).replay,
+    ).toBe('safe');
   });
 
   test('fails with explicit error when no model is supplied across all 7 levels', () => {
