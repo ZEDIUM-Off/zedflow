@@ -55,52 +55,55 @@ afterEach(async () => {
 });
 
 describe('PackageDiskInstaller', () => {
-  test('isolates npm packages inside .zedflow/npm without touching host package.json', async () => {
+  test('isolates npm packages inside categorized .zedflow/<category>/npm with scope workspace', async () => {
     const { paths, pnpmCalls, installer } = await makeHarness();
     const parsed = parsePackageSource('npm:@acme/flow@1.2.0');
 
-    const installedPath = await installer.install(parsed, 'project');
+    const installedPath = await installer.install(parsed, 'project', 'tools');
     expect(installedPath).toBe(
-      join(paths.npmPackagesDir('project'), 'node_modules', '@acme', 'flow'),
+      join(paths.npmPackagesDir('project', 'tools'), 'node_modules', '@acme', 'flow'),
     );
     const bootstrap = JSON.parse(
-      await readFile(join(paths.npmPackagesDir('project'), 'package.json'), 'utf8'),
+      await readFile(join(paths.npmPackagesDir('project', 'tools'), 'package.json'), 'utf8'),
     ) as { name: string; private: boolean };
-    expect(bootstrap).toEqual({ name: 'zedflow-packages', private: true });
+    expect(bootstrap).toEqual({ name: 'zedflow-packages-tools', private: true });
+    await expect(access(join(paths.projectDir, 'pnpm-workspace.yaml'))).resolves.toBeUndefined();
     await expect(access(join(paths.cwd, 'package.json'))).rejects.toThrow();
 
-    await installer.update(parsed, 'project');
-    await installer.remove(parsed, 'project');
+    await installer.update(parsed, 'project', 'tools');
+    await installer.remove(parsed, 'project', 'tools');
 
     expect(pnpmCalls).toEqual([
-      { args: ['add', '@acme/flow@1.2.0'], cwd: paths.npmPackagesDir('project') },
-      { args: ['add', '@acme/flow@1.2.0'], cwd: paths.npmPackagesDir('project') },
-      { args: ['remove', '@acme/flow'], cwd: paths.npmPackagesDir('project') },
+      { args: ['add', '@acme/flow@1.2.0'], cwd: paths.npmPackagesDir('project', 'tools') },
+      { args: ['add', '@acme/flow@1.2.0'], cwd: paths.npmPackagesDir('project', 'tools') },
+      { args: ['remove', '@acme/flow'], cwd: paths.npmPackagesDir('project', 'tools') },
     ]);
   });
 
-  test('clones, checks out ref, runs pnpm install, updates, and removes git packages', async () => {
+  test('clones into categorized git dir, runs pnpm install at scope root, updates, and removes', async () => {
     const { paths, pnpmCalls, gitCalls, installer } = await makeHarness();
     const parsed = parsePackageSource('git:github.com/acme/flow@v1.0.0');
 
-    const targetDir = await installer.install(parsed, 'global');
-    expect(targetDir).toBe(join(paths.gitPackagesDir('global'), 'github.com', 'acme', 'flow'));
+    const targetDir = await installer.install(parsed, 'global', 'actors');
+    expect(targetDir).toBe(
+      join(paths.gitPackagesDir('global', 'actors'), 'github.com', 'acme', 'flow'),
+    );
     expect(gitCalls).toEqual([
       {
         args: ['clone', 'https://github.com/acme/flow', targetDir],
-        cwd: join(paths.gitPackagesDir('global'), 'github.com', 'acme'),
+        cwd: join(paths.gitPackagesDir('global', 'actors'), 'github.com', 'acme'),
       },
       { args: ['checkout', 'v1.0.0'], cwd: targetDir },
     ]);
-    expect(pnpmCalls).toEqual([{ args: ['install'], cwd: targetDir }]);
+    expect(pnpmCalls).toEqual([{ args: ['install'], cwd: paths.globalDir }]);
 
-    expect(await installer.update(parsed, 'global')).toBe('updated');
+    expect(await installer.update(parsed, 'global', 'actors')).toBe('updated');
     expect(gitCalls.slice(2)).toEqual([
       { args: ['fetch', '--tags', 'origin'], cwd: targetDir },
       { args: ['checkout', 'v1.0.0'], cwd: targetDir },
     ]);
 
-    await installer.remove(parsed, 'global');
+    await installer.remove(parsed, 'global', 'actors');
     await expect(access(targetDir)).rejects.toThrow();
   });
 

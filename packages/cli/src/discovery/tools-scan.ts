@@ -84,11 +84,13 @@ const toDiskRecord = async (
   };
 };
 
+const RESERVED_PACKAGE_DIRS = new Set(['npm', 'git']);
+
 const candidateManifestPaths = async (dir: string): Promise<readonly string[]> => {
   const entries = await readDirSafe(dir);
   const paths: string[] = [];
   for (const entry of entries) {
-    if (entry.isDirectory()) {
+    if (entry.isDirectory() && !RESERVED_PACKAGE_DIRS.has(entry.name)) {
       paths.push(join(dir, entry.name, 'tool.zf.json'));
     } else if (entry.isFile() && entry.name.endsWith('.zf.json')) {
       paths.push(join(dir, entry.name));

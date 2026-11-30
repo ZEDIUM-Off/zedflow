@@ -149,4 +149,36 @@ describe('DurableRunContext', () => {
     expect(checkpointVisibleDuringEffect).toBe(true);
     await context.dispose();
   });
+
+  test('supports attaching and detaching dynamic inspect observers via context.inspect()', async () => {
+    const machine = createMachine({
+      id: 'inspectable',
+      initial: 'a',
+      states: { a: { on: { NEXT: { target: 'b' } } }, b: { type: 'final' } },
+    });
+    const store = new DurableRunStore({
+      backend: new MemoryCheckpointBackend(),
+      index: new RunIndex(),
+    });
+    const adapter = new HostDurableAdapter<typeof machine>({ runId: 'insp-1', liveTimers: false });
+    const durable = createDurable(machine, adapter);
+    const context = new DurableRunContext({
+      identity: toRunIdentity('insp-1', durable),
+      durable,
+      adapter,
+      traceSink: new JsonlTraceSink({ runId: 'insp-1' }),
+      store,
+      waitForTimers: false,
+    });
+
+    const initial = await context.initialize(undefined);
+    const seen: string[] = [];
+    const sub = context.inspect((event) => {
+      seen.push(event.type);
+    });
+    await context.applyEvent(initial.snapshot, { type: 'NEXT' });
+    sub.unsubscribe();
+    expect(seen.length).toBeGreaterThan(0);
+    await context.dispose();
+  });
 });

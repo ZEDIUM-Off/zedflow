@@ -12,10 +12,12 @@ import type {
   DurableWaitMetadata,
 } from 'xstate/durable';
 import { assertValidRunId } from '../backends/layout.ts';
+import type { DeadLetterTraceInput } from '../trace/jsonl-sink.ts';
 import {
   type DurableEffectJournal,
   type EffectPolicyResolver,
   computeEffectKey,
+  resolvePolicyForActor,
 } from './effect-journal.ts';
 import { EventQueue } from './event-queue.ts';
 import { DurableTimerScheduler, toTimerEvent } from './timers.ts';
@@ -27,8 +29,10 @@ export interface HostDurableAdapterOptions {
   readonly transitionIndex?: number;
   readonly signal?: AbortSignal;
   readonly journal?: DurableEffectJournal;
-  readonly getTransitionIndex?: () => number;
   readonly resolveEffectPolicy?: EffectPolicyResolver;
+  readonly getRootAddress?: () => string | undefined;
+  readonly deliverChildTimer?: (sourceAddress: string, event: AnyEventObject) => void;
+  readonly onDeadLetter?: (record: DeadLetterTraceInput) => void;
 }
 
 const executeMemoizedAction = (
@@ -90,10 +94,11 @@ export class HostDurableAdapter<
   public readonly transitionIndex?: number;
   public readonly events: EventQueue;
   public readonly timers: DurableTimerScheduler;
+  public restoring = false;
   readonly #now: () => number;
   readonly #journal: DurableEffectJournal | undefined;
-  readonly #getTransitionIndex: () => number;
   readonly #resolveEffectPolicy: EffectPolicyResolver | undefined;
+  readonly #onDeadLetter: ((record: DeadLetterTraceInput) => void) | undefined;
   readonly #memoizedActions = new Map<string, Promise<void>>();
   readonly #activeEffectKeys = new Map<string, string>();
   readonly #inFlightLogic = new Set<Promise<unknown>>();
@@ -106,14 +111,24 @@ export class HostDurableAdapter<
     }
     this.#now = options.now ?? Date.now;
     this.#journal = options.journal;
-    this.#getTransitionIndex = options.getTransitionIndex ?? (() => this.transitionIndex ?? 0);
     this.#resolveEffectPolicy = options.resolveEffectPolicy;
+    this.#onDeadLetter = options.onDeadLetter;
     this.events = new EventQueue(options.signal);
     this.timers = new DurableTimerScheduler({
       now: this.#now,
       live: options.liveTimers ?? true,
       onFire: (record) => {
-        this.events.push(toTimerEvent(record.timer));
+        const event = toTimerEvent(record.timer);
+        const rootAddr = options.getRootAddress?.();
+        if (
+          options.deliverChildTimer !== undefined &&
+          rootAddr !== undefined &&
+          record.sourceAddress !== rootAddr
+        ) {
+          options.deliverChildTimer(record.sourceAddress, event);
+          return;
+        }
+        this.events.push(event);
       },
     });
     bindSignal(this.timers, options.signal);
@@ -140,10 +155,6 @@ export class HostDurableAdapter<
     this.timers.cancel(source.address, timer);
   }
 
-  public cancelAllTimers(source: AnyActor): void {
-    this.timers.cancelAll(source.address);
-  }
-
   public executeAction(
     action: CustomExecutableEffect,
     metadata: DurableEffectMetadata,
@@ -159,9 +170,9 @@ export class HostDurableAdapter<
     if (this.#journal === undefined) {
       return trackInFlight(this.#inFlightLogic, Promise.resolve(exec()));
     }
-    const effectKey = computeEffectKey(this.#getTransitionIndex(), actor);
+    const effectKey = this.#journal.resolveLogicKey(computeEffectKey(actor), this.restoring);
     this.#activeEffectKeys.set(actor.address, effectKey);
-    const resolution = this.#resolveEffectPolicy?.(actor);
+    const resolution = resolvePolicyForActor(actor, this.#resolveEffectPolicy);
     const promise = this.#journal.runLogic(effectKey, actor, exec, resolution);
     return trackInFlight(this.#inFlightLogic, promise, () => {
       if (this.#activeEffectKeys.get(actor.address) === effectKey) {
@@ -174,10 +185,22 @@ export class HostDurableAdapter<
     if (this.#journal === undefined) {
       return exec();
     }
-    const effectKey =
-      this.#activeEffectKeys.get(actor.address) ??
-      computeEffectKey(this.#getTransitionIndex(), actor);
+    const effectKey = this.#activeEffectKeys.get(actor.address) ?? computeEffectKey(actor);
     return this.#journal.runStep(`${effectKey}:step:${key}`, exec);
+  }
+
+  public deadLetter(
+    source: AnyActor | undefined,
+    target: AnyActor | undefined,
+    event: AnyEventObject,
+    reason: Parameters<ActorSystemRuntime['deadLetter']>[3],
+  ): void {
+    this.#onDeadLetter?.({
+      event,
+      reason,
+      ...(source !== undefined ? { sourceAddress: source.address } : {}),
+      ...(target !== undefined ? { targetAddress: target.address, targetId: target.id } : {}),
+    });
   }
 
   public abort(): void {

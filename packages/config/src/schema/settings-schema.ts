@@ -18,15 +18,31 @@ export const durableSettingsSchema = z
   })
   .strict();
 
+export const packageCategorySchema = z.enum(['machines', 'tools', 'actors']);
+
 export const packageSourceObjectSchema = z
   .object({
     source: z.string().min(1),
     machines: z.array(z.string().min(1)).optional(),
     tools: z.array(z.string().min(1)).optional(),
+    actors: z.array(z.string().min(1)).optional(),
   })
   .strict();
 
 export const packageSourceSchema = z.union([z.string().min(1), packageSourceObjectSchema]);
+
+export const categorizedPackagesSchema = z
+  .object({
+    machines: z.array(packageSourceSchema).optional(),
+    tools: z.array(packageSourceSchema).optional(),
+    actors: z.array(packageSourceSchema).optional(),
+  })
+  .strict();
+
+export const packagesConfigSchema = z.union([
+  categorizedPackagesSchema,
+  z.array(packageSourceSchema),
+]);
 
 export const authProfileMapSchema = z.record(z.string().min(1), z.string().min(1));
 
@@ -38,7 +54,7 @@ export const settingsFileSchema = z
     durable: durableSettingsSchema.optional(),
     authProfile: z.string().min(1).optional(),
     auth: authProfileMapSchema.optional(),
-    packages: z.array(packageSourceSchema).optional(),
+    packages: packagesConfigSchema.optional(),
     defaults: z.record(z.string(), z.unknown()).optional(),
     machines: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
   })
@@ -49,6 +65,8 @@ export type ModelRef = z.output<typeof modelRefSchema>;
 export type DurableSettings = z.output<typeof durableSettingsSchema>;
 export type PackageSourceObject = z.output<typeof packageSourceObjectSchema>;
 export type PackageSource = z.output<typeof packageSourceSchema>;
+export type CategorizedPackages = z.output<typeof categorizedPackagesSchema>;
+export type PackagesConfig = z.output<typeof packagesConfigSchema>;
 export type AuthProfileMap = z.output<typeof authProfileMapSchema>;
 export type SettingsFile = z.output<typeof settingsFileSchema>;
 

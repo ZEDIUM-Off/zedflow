@@ -3,6 +3,7 @@ import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
 export interface PackageManifestFilter {
   readonly machines?: readonly string[];
   readonly tools?: readonly string[];
+  readonly actors?: readonly string[];
 }
 
 export const assertContainedPath = (root: string, entry: string): string => {

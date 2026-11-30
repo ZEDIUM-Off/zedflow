@@ -1,22 +1,24 @@
 schema: 1
 scope: "@zf/durable"
 runtime: v24.16.0/linux/arm64
-inputsSha256: 1da1d36b612590c294b891f40010ff767ae578055fdddbfaae026c95cf84c3cf
-files[17]{path,sha256,result,passed}:
+inputsSha256: afb39c27463ddb93290a8e75e6e1b3a096d71c3cd82afe77940e7f0c36916b9a
+files[19]{path,sha256,result,passed}:
   "packages/durable/src/backends/contract.unit.test.ts",c0f74432f61808045233b5c9236873decf654ef049dc048f11af39e319d6d533,passed,2
   "packages/durable/src/backends/fs-backend.unit.test.ts",f70d38e47f0c00019c920096852ee537b73cf17f69c104805cdf0ba12e313041,passed,4
   "packages/durable/src/backends/layout.unit.test.ts",18b80f36382010277f77e9d6c17eb390068265831633e257e6caaf93241e4bd7,passed,3
   "packages/durable/src/backends/memory-backend.unit.test.ts",a3fe2ace121e9f1f694b68d2e53087b989f84abc9cb392f7bc0c52ae2e3b3c07,passed,4
-  "packages/durable/src/durable/adapter.unit.test.ts",30180018860880f67c654d1ca1526508979b0e2c5a9e02f62a8284d1ffe5cebc,passed,4
-  "packages/durable/src/durable/effect-journal.unit.test.ts",e800d4dc1b88aa7217258446c469c0dc7b4a84c0428ea19ff4a70c555179e9cd,passed,4
-  "packages/durable/src/durable/effect-policy.unit.test.ts",c065ae67f1ad3036570dd6b1a46cc88ed5637f4c7608d1f77295cb0ed5a2f738,passed,4
+  "packages/durable/src/durable/adapter.unit.test.ts",c0193a14e7695b1e8f93b15f242d2efebc31c81ff8022610a6ca24622c77ec33,passed,5
+  "packages/durable/src/durable/effect-journal-helpers.unit.test.ts",738c8cf90791bd66ecb4351bc928e034eaecec253b2b88a1c746c4c190a6f5a3,passed,2
+  "packages/durable/src/durable/effect-journal.unit.test.ts",37fabe34239e22a0a663c831b7f69e9b605062226e272f3de7c9f73f7719d001,passed,6
+  "packages/durable/src/durable/effect-policy.unit.test.ts",ccff0c114a317e01e87bae3d259d532a835cad8df82463c34fd99f6c85defb16,passed,5
   "packages/durable/src/durable/event-queue.unit.test.ts",7f8e2bdbb8c905a695068ad63de19b04cfe8e0e13c6be084284948082d6e8d37,passed,2
   "packages/durable/src/durable/open-context.unit.test.ts",58c0670cb468fcd9ff9da0aa52fe017105a85f83729806df245d80b9b92a38cd,passed,2
-  "packages/durable/src/durable/run-context.unit.test.ts",9a287f135b925048c7362eeb3dcc0ec344d0e0aaa723bccbb50e709707fc6a00,passed,3
+  "packages/durable/src/durable/run-context.unit.test.ts",e7057eec9795b4e3515eb4a22e0b1983ea82bbe53ba4ecd2dcdc80308b31997c,passed,4
   "packages/durable/src/durable/run-store.unit.test.ts",d24d3dc33d57a9efd5e90b32e4bde5f22400612df8ad37119c7d5ae0d6545ba3,passed,2
   "packages/durable/src/durable/runner.unit.test.ts",189a3159aa7135fb936e58e30e37966351928ab1a9f1caf8d502658392fb2965,passed,4
   "packages/durable/src/durable/timers.unit.test.ts",47f2f5238ac319450336070f641851395d3d1f7d2a9ed9e7d087f5bcce29abd9,passed,3
-  "packages/durable/src/trace/jsonl-sink.unit.test.ts",18d33db23f22b15120c21ffc4d3d3046b46a2a7847a733d312e8338c70825ce9,passed,3
+  "packages/durable/src/trace/jsonl-sink.unit.test.ts",bb5f25f62771002b0bcf6693c073ff0a52f91f86fb3b8d4eed15eb0282dceef6,passed,4
   "packages/durable/src/trace/run-index.unit.test.ts",df5eb528bc1cf3ce79771dc70a573f322f58598b935b9b9b0a7fa9dcfddd3ffe,passed,3
   "packages/durable/tests/durability/durable-lifecycle.test.ts",3d792f40fa1cd5acdd9cfde452d26bff294a0a98e58a22e17a77cf8d3c7bb649,passed,4
   "packages/durable/tests/durability/effect-durability.test.ts",6035161badd0ba0257c591a5836c518c962d22e0d9bf933491990e2b2c5c7fbb,passed,8
+  "packages/durable/tests/durability/parallel-and-child-timers.test.ts",f5068b72484e046b29e197fe36ae80189ab0c5fe803a8eb3491a80d893f54a67,passed,3

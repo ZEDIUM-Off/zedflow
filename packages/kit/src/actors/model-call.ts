@@ -10,6 +10,7 @@ import {
   type ToolCall,
   type Usage,
 } from '@zf/ai';
+import { tagActorReplayPolicy } from '@zf/config';
 import { type AsyncActorLogic, createAsyncLogic } from 'xstate';
 import { toPiContext } from '../request/pi-primitives.ts';
 import {
@@ -62,14 +63,12 @@ const sanitizeText = (text: string, credentials: CredentialBarrier | undefined):
 };
 
 const toDelta = (event: AssistantMessageEvent): ModelCallDelta | undefined => {
-  if (event.type === 'text_delta') {
-    return { type: 'text_delta', delta: event.delta };
-  }
-  if (event.type === 'thinking_delta') {
-    return { type: 'thinking_delta', delta: event.delta };
-  }
-  if (event.type === 'toolcall_delta') {
-    return { type: 'toolcall_delta', delta: event.delta };
+  if (
+    event.type === 'text_delta' ||
+    event.type === 'thinking_delta' ||
+    event.type === 'toolcall_delta'
+  ) {
+    return { type: event.type, delta: event.delta };
   }
   return undefined;
 };
@@ -196,18 +195,21 @@ export const createModelCallActor = (
   caller: ModelCaller,
   options: ModelCallActorOptions = {},
 ): AsyncActorLogic<ModelCallResult, ModelCallInput, ModelCallActorEvent> =>
-  createAsyncLogic<ModelCallResult, ModelCallInput, ModelCallActorEvent>({
-    id: 'modelCall',
-    run: async ({ input, signal }, enq) => {
-      assertJsonSerializable(input, 'modelCall.input');
-      const result = await caller.call(input, {
-        signal,
-        onDelta: (delta) => {
-          enq.emit({ type: 'model.delta', delta });
-          options.onDelta?.(delta);
-        },
-      });
-      assertJsonSerializable(result, 'modelCall.result');
-      return result;
-    },
-  });
+  tagActorReplayPolicy(
+    createAsyncLogic<ModelCallResult, ModelCallInput, ModelCallActorEvent>({
+      id: 'modelCall',
+      run: async ({ input, signal }, enq) => {
+        assertJsonSerializable(input, 'modelCall.input');
+        const result = await caller.call(input, {
+          signal,
+          onDelta: (delta) => {
+            enq.emit({ type: 'model.delta', delta });
+            options.onDelta?.(delta);
+          },
+        });
+        assertJsonSerializable(result, 'modelCall.result');
+        return result;
+      },
+    }),
+    'safe',
+  );

@@ -1,7 +1,11 @@
 import {
   AtomicConfigWriter,
+  type CategorizedPackages,
   type DiskScope,
   JsonConfigLoader,
+  PACKAGE_CATEGORIES,
+  type PackageCategory,
+  type PackagesConfig,
   type PackageSource,
   parseSettingsFile,
   type ScopePaths,
@@ -11,10 +15,13 @@ import type { PackageManifestFilter } from './manifest-filter.ts';
 import { canonicalPackageKey, parsePackageSource } from './source-parser.ts';
 
 export interface ConfiguredPackageEntry {
+  readonly category: PackageCategory;
   readonly rawEntry: PackageSource;
   readonly source: string;
   readonly filter?: PackageManifestFilter;
 }
+
+type MutableCategoryMap = Record<PackageCategory, PackageSource[]>;
 
 export const getPackageEntrySource = (entry: PackageSource): string =>
   typeof entry === 'string' ? entry : entry.source;
@@ -23,12 +30,13 @@ export const getPackageEntryFilter = (entry: PackageSource): PackageManifestFilt
   if (typeof entry === 'string') {
     return undefined;
   }
-  if (entry.machines === undefined && entry.tools === undefined) {
+  if (entry.machines === undefined && entry.tools === undefined && entry.actors === undefined) {
     return undefined;
   }
   return {
     ...(entry.machines !== undefined ? { machines: entry.machines } : {}),
     ...(entry.tools !== undefined ? { tools: entry.tools } : {}),
+    ...(entry.actors !== undefined ? { actors: entry.actors } : {}),
   };
 };
 
@@ -41,6 +49,43 @@ const tryCanonicalKey = (source: string, baseDir: string): string | undefined =>
   } catch {
     return undefined;
   }
+};
+
+const normalizePackagesMap = (raw: PackagesConfig | undefined): MutableCategoryMap => {
+  if (raw === undefined) {
+    return { machines: [], tools: [], actors: [] };
+  }
+  if (Array.isArray(raw)) {
+    return { machines: [...raw], tools: [], actors: [] };
+  }
+  return {
+    machines: [...(raw.machines ?? [])],
+    tools: [...(raw.tools ?? [])],
+    actors: [...(raw.actors ?? [])],
+  };
+};
+
+const serializePackagesMap = (map: MutableCategoryMap): CategorizedPackages | undefined => {
+  const result: Partial<MutableCategoryMap> = {};
+  for (const cat of PACKAGE_CATEGORIES) {
+    if (map[cat].length > 0) {
+      result[cat] = map[cat];
+    }
+  }
+  return Object.keys(result).length > 0 ? result : undefined;
+};
+
+const toConfiguredEntry = (
+  category: PackageCategory,
+  rawEntry: PackageSource,
+): ConfiguredPackageEntry => {
+  const filter = getPackageEntryFilter(rawEntry);
+  return {
+    category,
+    rawEntry,
+    source: getPackageEntrySource(rawEntry),
+    ...(filter !== undefined ? { filter } : {}),
+  };
 };
 
 export class PackageSettingsStore {
@@ -56,84 +101,108 @@ export class PackageSettingsStore {
     return scope === 'project' ? this.#paths.cwd : this.#paths.rootDir(scope);
   }
 
-  public async readEntries(scope: DiskScope): Promise<readonly ConfiguredPackageEntry[]> {
+  public async readEntries(
+    scope: DiskScope,
+    category?: PackageCategory,
+  ): Promise<readonly ConfiguredPackageEntry[]> {
     const settings = await this.#readSettings(scope);
-    const items = settings.packages ?? [];
-    return items.map((rawEntry) => {
-      const filter = getPackageEntryFilter(rawEntry);
-      return {
-        rawEntry,
-        source: getPackageEntrySource(rawEntry),
-        ...(filter !== undefined ? { filter } : {}),
-      };
-    });
+    const map = normalizePackagesMap(settings.packages);
+    const categories = category !== undefined ? [category] : PACKAGE_CATEGORIES;
+    return categories.flatMap((cat) => map[cat].map((raw) => toConfiguredEntry(cat, raw)));
   }
 
   public async findMatch(
     scope: DiskScope,
     rawSource: string,
+    category?: PackageCategory,
   ): Promise<ConfiguredPackageEntry | undefined> {
-    const entries = await this.readEntries(scope);
+    const entries = await this.readEntries(scope, category);
     const baseDir = this.baseDirForScope(scope);
     const targetKey = tryCanonicalKey(rawSource, this.#paths.cwd);
-    return entries.find((entry) => {
-      if (entry.source === rawSource) {
-        return true;
-      }
-      if (targetKey === undefined) {
-        return false;
-      }
-      return tryCanonicalKey(entry.source, baseDir) === targetKey;
-    });
+    return entries.find(
+      (entry) =>
+        entry.source === rawSource ||
+        (targetKey !== undefined && tryCanonicalKey(entry.source, baseDir) === targetKey),
+    );
   }
 
-  public async upsert(scope: DiskScope, storedSource: string, targetKey: string): Promise<void> {
+  public async upsert(
+    scope: DiskScope,
+    storedSource: string,
+    targetKey: string,
+    category: PackageCategory = 'machines',
+  ): Promise<void> {
     const settings = await this.#readSettings(scope);
     const baseDir = this.baseDirForScope(scope);
-    const current = [...(settings.packages ?? [])];
-    const index = current.findIndex((entry) => {
+    const map = normalizePackagesMap(settings.packages);
+    const list = map[category];
+    const index = list.findIndex((entry) => {
       const src = getPackageEntrySource(entry);
       return src === storedSource || tryCanonicalKey(src, baseDir) === targetKey;
     });
     if (index === -1) {
-      current.push(storedSource);
+      list.push(storedSource);
     } else {
-      const existing = current[index];
-      current[index] =
+      const existing = list[index];
+      list[index] =
         existing !== undefined ? replaceEntrySource(existing, storedSource) : storedSource;
     }
-    await this.#writeSettings(scope, { ...settings, packages: current });
+    const serialized = serializePackagesMap(map);
+    await this.#writeSettings(
+      scope,
+      serialized !== undefined ? { ...settings, packages: serialized } : settings,
+    );
   }
 
-  public async remove(scope: DiskScope, rawSource: string): Promise<PackageSource | undefined> {
+  public async remove(
+    scope: DiskScope,
+    rawSource: string,
+    category?: PackageCategory,
+  ): Promise<ConfiguredPackageEntry | undefined> {
     const settings = await this.#readSettings(scope);
-    const baseDir = this.baseDirForScope(scope);
-    const targetKey = tryCanonicalKey(rawSource, this.#paths.cwd);
-    const current = [...(settings.packages ?? [])];
-    const index = current.findIndex((entry) => {
-      const src = getPackageEntrySource(entry);
-      return (
-        src === rawSource ||
-        (targetKey !== undefined && tryCanonicalKey(src, baseDir) === targetKey)
-      );
-    });
-    if (index === -1) {
+    const map = normalizePackagesMap(settings.packages);
+    const hit = this.#removeFromMap(map, scope, rawSource, category);
+    if (hit === undefined) {
       return undefined;
     }
-    const [removed] = current.splice(index, 1);
+    const serialized = serializePackagesMap(map);
     const nextSettings: SettingsFile =
-      current.length > 0 ? { ...settings, packages: current } : this.#withoutPackages(settings);
+      serialized !== undefined
+        ? { ...settings, packages: serialized }
+        : this.#withoutPackages(settings);
     await this.#writeSettings(scope, nextSettings);
-    return removed;
+    return hit;
+  }
+
+  #removeFromMap(
+    map: MutableCategoryMap,
+    scope: DiskScope,
+    rawSource: string,
+    category?: PackageCategory,
+  ): ConfiguredPackageEntry | undefined {
+    const baseDir = this.baseDirForScope(scope);
+    const targetKey = tryCanonicalKey(rawSource, this.#paths.cwd);
+    const categories = category !== undefined ? [category] : PACKAGE_CATEGORIES;
+    for (const cat of categories) {
+      const index = map[cat].findIndex((entry) => {
+        const src = getPackageEntrySource(entry);
+        return (
+          src === rawSource ||
+          (targetKey !== undefined && tryCanonicalKey(src, baseDir) === targetKey)
+        );
+      });
+      if (index !== -1) {
+        const [removed] = map[cat].splice(index, 1);
+        return removed !== undefined ? toConfiguredEntry(cat, removed) : undefined;
+      }
+    }
+    return undefined;
   }
 
   async #readSettings(scope: DiskScope): Promise<SettingsFile> {
     const file = this.#paths.settingsFile(scope);
     const raw = await this.#loader.readOptionalJson(file, scope);
-    if (raw === undefined) {
-      return {};
-    }
-    return parseSettingsFile(raw, { file, scope });
+    return raw === undefined ? {} : parseSettingsFile(raw, { file, scope });
   }
 
   async #writeSettings(scope: DiskScope, settings: SettingsFile): Promise<void> {

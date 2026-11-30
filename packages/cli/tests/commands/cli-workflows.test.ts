@@ -228,7 +228,13 @@ describe('zf CLI end-to-end workflows', () => {
     expect(listed.code).toBe(0);
     expect(JSON.parse(listed.stdout)).toMatchObject({
       packages: [
-        { type: 'npm', name: '@acme/machine-demo', scope: 'project', machinesCount: 1 },
+        {
+          type: 'npm',
+          name: '@acme/machine-demo',
+          scope: 'project',
+          category: 'machines',
+          machinesCount: 1,
+        },
         {
           type: 'git',
           host: 'github.com',
@@ -236,6 +242,7 @@ describe('zf CLI end-to-end workflows', () => {
           repo: 'gh-flow',
           ref: 'v0.2.0',
           scope: 'project',
+          category: 'machines',
           machinesCount: 1,
         },
       ],
@@ -251,7 +258,7 @@ describe('zf CLI end-to-end workflows', () => {
     expect(
       (await invoke(['packages', 'remove', 'npm:@acme/machine-demo', '--local', '--json'])).code,
     ).toBe(0);
-    expect(pnpmCalls[0]?.cwd).toBe(join(cwd, '.zedflow', 'npm'));
+    expect(pnpmCalls[0]?.cwd).toBe(join(cwd, '.zedflow', 'machines', 'npm'));
     expect(gitCalls[0]?.args[0]).toBe('clone');
   });
 

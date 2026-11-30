@@ -1,3 +1,4 @@
+import { readActorReplayPolicy } from '@zf/config';
 import type { ToolRegistry, ToolReplayPolicy } from '@zf/tools';
 import type { AnyActor } from 'xstate';
 import type { ToolCallResult } from './types.ts';
@@ -24,17 +25,12 @@ interface ToolCallMeta {
   readonly name: string;
 }
 
-const SAFE_LOGIC_IDS = new Set<string>(['modelCall', 'classifyCall', 'imageCall']);
-
-const readLogicId = (actor: AnyActor): string | undefined => {
+const isToolCallActor = (actor: AnyActor): boolean => {
   if (!('logic' in actor)) {
-    return undefined;
+    return false;
   }
   const logic: unknown = (actor as { readonly logic?: unknown }).logic;
-  if (typeof logic === 'object' && logic !== null && 'id' in logic) {
-    return typeof logic.id === 'string' ? logic.id : undefined;
-  }
-  return undefined;
+  return typeof logic === 'object' && logic !== null && 'id' in logic && logic.id === 'toolCall';
 };
 
 const readNonEmptyString = (record: Record<string, unknown>, key: string): string => {
@@ -77,11 +73,11 @@ const formatInterruptedToolResult = (
 export const createKitEffectPolicyResolver =
   (registry?: ToolRegistry): KitEffectPolicyResolver =>
   (actor: AnyActor): KitEffectPolicyResolution | undefined => {
-    const logicId = readLogicId(actor);
-    if (logicId !== undefined && SAFE_LOGIC_IDS.has(logicId)) {
-      return { policy: 'safe' };
+    const declared = readActorReplayPolicy(actor);
+    if (declared !== undefined) {
+      return { policy: declared };
     }
-    if (logicId === 'toolCall') {
+    if (isToolCallActor(actor)) {
       const meta = extractToolCallMeta(actor);
       const policy = registry?.getReplayPolicy(meta.name) ?? 'unsafe';
       return {

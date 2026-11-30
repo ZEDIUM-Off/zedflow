@@ -1,15 +1,31 @@
 import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { redactSensitive } from '@zf/config';
-import type { InspectionEvent } from 'xstate';
+import type {
+  AnyEventObject,
+  DeadLetterDetail,
+  EventRejectionReason,
+  InspectionEvent,
+} from 'xstate';
+
+export type TraceRecordType = InspectionEvent['type'] | '@xstate.deadLetter';
 
 export interface TraceRecord {
   readonly timestamp: string;
   readonly runId: string;
-  readonly type: InspectionEvent['type'];
+  readonly type: TraceRecordType;
   readonly actorAddress: string;
   readonly eventType?: string;
   readonly payload: unknown;
+}
+
+export interface DeadLetterTraceInput {
+  readonly sourceAddress?: string;
+  readonly targetAddress?: string;
+  readonly targetId?: string;
+  readonly event: AnyEventObject;
+  readonly reason: EventRejectionReason;
+  readonly detail?: DeadLetterDetail;
 }
 
 export interface JsonlTraceSinkOptions {
@@ -124,6 +140,18 @@ export class JsonlTraceSink {
       actorAddress: readActorAddress(event.actorRef, fallbackId),
       ...(event.type === '@xstate.transition' ? { eventType: event.eventType } : {}),
       payload: sanitizeInspectionEvent(event),
+    };
+    this.#enqueue(record);
+  };
+
+  public readonly recordDeadLetter = (input: DeadLetterTraceInput): void => {
+    const record: TraceRecord = {
+      timestamp: new Date(this.#now()).toISOString(),
+      runId: this.#runId,
+      type: '@xstate.deadLetter',
+      actorAddress: input.targetAddress ?? input.targetId ?? input.sourceAddress ?? 'unknown',
+      eventType: input.event.type,
+      payload: redactSensitive(sanitizeValue(input, new WeakSet<object>(), 0)),
     };
     this.#enqueue(record);
   };

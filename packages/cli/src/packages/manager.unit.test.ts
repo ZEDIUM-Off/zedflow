@@ -87,17 +87,20 @@ describe('PackageManager', () => {
     const npmInfo = await manager.install('npm:@acme/flow', 'project');
     expect(npmInfo).toMatchObject({
       type: 'npm',
+      category: 'machines',
       name: '@acme/flow',
       scope: 'project',
       installed: true,
       pinned: false,
       machinesCount: 1,
       toolsCount: 0,
+      actorsCount: 0,
     });
 
-    const gitInfo = await manager.install('github.com/acme/tools-pack@v1.0.0', 'global');
+    const gitInfo = await manager.install('github.com/acme/tools-pack@v1.0.0', 'global', 'tools');
     expect(gitInfo).toMatchObject({
       type: 'git',
+      category: 'tools',
       host: 'github.com',
       maintainer: 'acme',
       repo: 'tools-pack',
@@ -105,18 +108,25 @@ describe('PackageManager', () => {
       pinned: true,
       scope: 'global',
       toolsCount: 1,
+      actorsCount: 0,
     });
 
     const localInfo = await manager.install('./local-pack', 'project');
-    expect(localInfo).toMatchObject({ type: 'local', installed: true, machinesCount: 1 });
+    expect(localInfo).toMatchObject({
+      type: 'local',
+      category: 'machines',
+      installed: true,
+      machinesCount: 1,
+    });
     expect(await manager.list(['project', 'global'])).toHaveLength(3);
+    expect(await manager.list(['project', 'global'], 'tools')).toHaveLength(1);
     expect(await manager.resolvePackageRoots('project')).toHaveLength(2);
     expect(await manager.resolvePackageRoots('global')).toHaveLength(1);
 
     const settings = JSON.parse(await readFile(paths.settingsFile('project'), 'utf8')) as {
-      packages: string[];
+      packages: { machines?: string[] };
     };
-    expect(settings.packages).toEqual(['npm:@acme/flow', './local-pack']);
+    expect(settings.packages).toEqual({ machines: ['npm:@acme/flow', './local-pack'] });
   });
 
   test('updates npm/git packages, skips local, and removes without deleting local dirs', async () => {

@@ -8,3 +8,6 @@ verifyDepsBeforeRun: false
 peerDependencyRules:
   allowedVersions:
     vite: '1.6.0'
+
+allowBuilds:
+  protobufjs: false

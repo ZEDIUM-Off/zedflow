@@ -1,9 +1,9 @@
 schema: 1
 scope: "tests"
 runtime: v24.16.0/linux/arm64
-inputsSha256: 14e1b38ed2133d06213a096c6a7e91bae79b2131d92a628d81aa779f87feec54
+inputsSha256: d55d4baff05bd31dd31a00febe34f4e6c35505218e020c2c7ec141ae74eda950
 files[7]{path,sha256,result,passed}:
-  "tests/quality/workflows/dependency-direction.test.ts",51a3d77c9bbb08ecf4c1f3d65a570c890a4c93a428359ad685df7bd62c4356c4,passed,1
+  "tests/quality/workflows/dependency-direction.test.ts",35a59546cb2b7702014c8ef04ee72ac5c3fe4e0772704e486a197a9b68250bff,passed,1
   "tests/quality/workflows/function-value-limits.test.ts",94418d8ed97b26cd95707fa0b5302c412937e7f208754b0e1c8e7d203d95ba53,passed,47
   "tests/quality/workflows/machine-factory-limits.test.ts",257bcf9b9abc8f9ba30e686359071d15be08d86226d1cb6ac9d3596f86330045,passed,158
   "tests/quality/workflows/max-functions-per-file.test.ts",484a366981c46c715fa3d371176ec8d9b892bcbd19cdc189557227862cfd2ff6,passed,36

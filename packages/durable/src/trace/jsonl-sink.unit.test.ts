@@ -101,4 +101,22 @@ describe('JsonlTraceSink', () => {
     expect(records.length).toBeGreaterThan(0);
     expect(records[0]?.runId).toBe('ephemeral-run');
   });
+
+  test('records redacted @xstate.deadLetter entries via recordDeadLetter', async () => {
+    const sink = new JsonlTraceSink({ runId: 'dl-run', now: () => 1_700_000_000_000 });
+    sink.recordDeadLetter({
+      sourceAddress: 'wf',
+      targetId: 'missingChild',
+      event: { type: 'SECRET_PING', apiKey: 'sk-deadletter-secret' },
+      reason: 'missingTarget',
+    });
+    const records = await sink.readAll();
+    expect(records).toHaveLength(1);
+    expect(records[0]?.type).toBe('@xstate.deadLetter');
+    expect(records[0]?.actorAddress).toBe('missingChild');
+    expect(records[0]?.eventType).toBe('SECRET_PING');
+    const serialized = JSON.stringify(records[0]?.payload);
+    expect(serialized).not.toContain('sk-deadletter-secret');
+    expect(serialized).toContain('[REDACTED]');
+  });
 });

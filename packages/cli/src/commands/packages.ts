@@ -1,4 +1,4 @@
-import type { DiskScope } from '@zf/config';
+import { type DiskScope, PACKAGE_CATEGORIES, type PackageCategory } from '@zf/config';
 import type { ParsedCliArgs } from '../args/parser.ts';
 import {
   type InstalledPackageInfo,
@@ -8,7 +8,18 @@ import {
 import { type CliContext, parseScopeOption } from './context.ts';
 
 const USAGE =
-  'Usage: zf packages <install|add <source>|remove <source>|update [<source>]|list> [--scope project|global] [-l|--local]';
+  'Usage: zf packages <install|add <source>|remove <source>|update [<source>]|list> [--kind machines|tools|actors] [--scope project|global] [-l|--local]';
+
+const parseCategoryOption = (raw: string | undefined): PackageCategory | undefined => {
+  if (raw === undefined) {
+    return undefined;
+  }
+  const match = PACKAGE_CATEGORIES.find((entry) => entry === raw);
+  if (match === undefined) {
+    throw new Error(`Invalid --kind "${raw}": expected one of ${PACKAGE_CATEGORIES.join(', ')}`);
+  }
+  return match;
+};
 
 const resolveActionScope = (parsed: ParsedCliArgs): DiskScope => {
   if (parsed.flags.local) {
@@ -42,14 +53,15 @@ const formatBadge = (pkg: InstalledPackageInfo): string => {
 const formatCounts = (pkg: InstalledPackageInfo): string => {
   const mLabel = pkg.machinesCount === 1 ? 'machine' : 'machines';
   const tLabel = pkg.toolsCount === 1 ? 'tool' : 'tools';
-  return `${pkg.machinesCount} ${mLabel}, ${pkg.toolsCount} ${tLabel}`;
+  const aLabel = pkg.actorsCount === 1 ? 'actor' : 'actors';
+  return `${String(pkg.machinesCount)} ${mLabel}, ${String(pkg.toolsCount)} ${tLabel}, ${String(pkg.actorsCount)} ${aLabel}`;
 };
 
 const formatPackageLine = (pkg: InstalledPackageInfo): string => {
   const pinValue = pkg.version ?? pkg.ref;
   const pin = pkg.pinned && pinValue !== undefined ? `  pinned:${pinValue}` : '';
   const state = pkg.installed ? '' : '  (not installed)';
-  return `  ${pkg.source}  [${formatBadge(pkg)}]${pin}  (${formatCounts(pkg)})${state}`;
+  return `  ${pkg.source}  [${pkg.category}]  [${formatBadge(pkg)}]${pin}  (${formatCounts(pkg)})${state}`;
 };
 
 const formatPackagesList = (packages: readonly InstalledPackageInfo[]): string => {
@@ -71,7 +83,7 @@ const formatUpdateSummary = (items: readonly PackageUpdateItem[], scope: DiskSco
     return `No packages configured in ${scope} scope.`;
   }
   return items
-    .map((item) => `${item.status} ${item.source} [${item.type}, ${item.scope}]`)
+    .map((item) => `${item.status} ${item.source} [${item.category}, ${item.type}, ${item.scope}]`)
     .join('\n');
 };
 
@@ -106,15 +118,16 @@ export class PackagesCommand {
     const source = parsed.subargs[1];
     if (source === undefined || source.length === 0) {
       ctx.presenter.error(
-        'Usage: zf packages install <source> [--scope project|global] [-l|--local]',
+        'Usage: zf packages install <source> [--kind machines|tools|actors] [--scope project|global] [-l|--local]',
       );
       return 1;
     }
     const scope = resolveActionScope(parsed);
-    const installed = await this.#createManager(ctx).install(source, scope);
+    const category = parseCategoryOption(parsed.flags.kind);
+    const installed = await this.#createManager(ctx).install(source, scope, category);
     ctx.presenter.data(
       { ok: true, action: 'install', scope, package: installed },
-      `Installed ${installed.source} [${formatBadge(installed)}] in ${scope} (${formatCounts(installed)})`,
+      `Installed ${installed.source} [${installed.category}] [${formatBadge(installed)}] in ${scope} (${formatCounts(installed)})`,
     );
     return 0;
   }
@@ -123,12 +136,13 @@ export class PackagesCommand {
     const source = parsed.subargs[1];
     if (source === undefined || source.length === 0) {
       ctx.presenter.error(
-        'Usage: zf packages remove <source> [--scope project|global] [-l|--local]',
+        'Usage: zf packages remove <source> [--kind machines|tools|actors] [--scope project|global] [-l|--local]',
       );
       return 1;
     }
     const scope = resolveActionScope(parsed);
-    const result = await this.#createManager(ctx).remove(source, scope);
+    const category = parseCategoryOption(parsed.flags.kind);
+    const result = await this.#createManager(ctx).remove(source, scope, category);
     if (!result.removed) {
       ctx.presenter.error(`Package "${source}" is not installed in ${scope} scope`);
       return 1;
@@ -142,8 +156,9 @@ export class PackagesCommand {
 
   async #update(ctx: CliContext, parsed: ParsedCliArgs): Promise<number> {
     const scope = resolveActionScope(parsed);
+    const category = parseCategoryOption(parsed.flags.kind);
     const filterSource = parsed.subargs[1];
-    const updated = await this.#createManager(ctx).update(scope, filterSource);
+    const updated = await this.#createManager(ctx).update(scope, filterSource, category);
     ctx.presenter.data(
       { ok: true, action: 'update', scope, packages: updated },
       formatUpdateSummary(updated, scope),
@@ -153,7 +168,8 @@ export class PackagesCommand {
 
   async #list(ctx: CliContext, parsed: ParsedCliArgs): Promise<number> {
     const scopes = resolveListScopes(parsed);
-    const packages = await this.#createManager(ctx).list(scopes);
+    const category = parseCategoryOption(parsed.flags.kind);
+    const packages = await this.#createManager(ctx).list(scopes, category);
     ctx.presenter.data({ scopes, packages }, formatPackagesList(packages));
     return 0;
   }

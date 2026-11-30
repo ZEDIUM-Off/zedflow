@@ -1,3 +1,4 @@
+import { tagActorReplayPolicy } from '@zf/config';
 import { type AsyncActorLogic, createAsyncLogic } from 'xstate';
 import { z, type ZodType } from 'zod';
 import { RequestAssembler } from '../request/assemble.ts';
@@ -144,11 +145,14 @@ export const createClassifyCallActor = <TLabel extends string = string>(
   caller: ClassifyCaller,
   options: ClassifyActorOptions<TLabel> = {},
 ): AsyncActorLogic<ClassifyCallResult<TLabel>, ClassifyCallInput> =>
-  createAsyncLogic<ClassifyCallResult<TLabel>, ClassifyCallInput>({
-    id: 'classifyCall',
-    run: async ({ input, signal }) => {
-      assertJsonSerializable(input, 'classifyCall.input');
-      const rawResult = await caller.classify(input, { signal });
-      return validateClassificationResult(rawResult, input, options);
-    },
-  });
+  tagActorReplayPolicy(
+    createAsyncLogic<ClassifyCallResult<TLabel>, ClassifyCallInput>({
+      id: 'classifyCall',
+      run: async ({ input, signal }) => {
+        assertJsonSerializable(input, 'classifyCall.input');
+        const rawResult = await caller.classify(input, { signal });
+        return validateClassificationResult(rawResult, input, options);
+      },
+    }),
+    'safe',
+  );

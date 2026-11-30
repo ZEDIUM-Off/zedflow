@@ -24,6 +24,7 @@ export interface DurableRunnerOptions {
   readonly liveTimers?: boolean;
   readonly inspect?: (event: InspectionEvent) => void;
   readonly restartLimit?: number;
+  readonly persistWithinMs?: number;
   readonly resolveEffectPolicy?: EffectPolicyResolver;
 }
 
@@ -66,6 +67,11 @@ const finishAborted = async <TLogic extends AnyActorLogic>(
   return { runId: context.identity.runId, ...current, status: 'stopped' };
 };
 
+type RunnerOpenDefaults = Pick<
+  DurableRunnerOptions,
+  'inspect' | 'restartLimit' | 'persistWithinMs' | 'resolveEffectPolicy'
+>;
+
 export class DurableRunner {
   public readonly backend: CheckpointBackend;
   public readonly index: RunIndex;
@@ -73,9 +79,7 @@ export class DurableRunner {
   readonly #layout: RunLayout | undefined;
   readonly #now: () => number;
   readonly #liveTimers: boolean;
-  readonly #inspect: ((event: InspectionEvent) => void) | undefined;
-  readonly #restartLimit: number | undefined;
-  readonly #resolveEffectPolicy: EffectPolicyResolver | undefined;
+  readonly #defaults: RunnerOpenDefaults;
 
   public constructor(options: DurableRunnerOptions) {
     this.backend = options.backend;
@@ -84,9 +88,16 @@ export class DurableRunner {
     this.#now = options.now ?? Date.now;
     this.#store = new DurableRunStore({ backend: this.backend, index: this.index, now: this.#now });
     this.#liveTimers = options.liveTimers ?? true;
-    this.#inspect = options.inspect;
-    this.#restartLimit = options.restartLimit;
-    this.#resolveEffectPolicy = options.resolveEffectPolicy;
+    this.#defaults = {
+      ...(options.inspect !== undefined ? { inspect: options.inspect } : {}),
+      ...(options.restartLimit !== undefined ? { restartLimit: options.restartLimit } : {}),
+      ...(options.persistWithinMs !== undefined
+        ? { persistWithinMs: options.persistWithinMs }
+        : {}),
+      ...(options.resolveEffectPolicy !== undefined
+        ? { resolveEffectPolicy: options.resolveEffectPolicy }
+        : {}),
+    };
   }
 
   public static open(
@@ -192,13 +203,9 @@ export class DurableRunner {
       now: this.#now,
       liveTimers: this.#liveTimers,
       waitForTimers: options.waitForTimers ?? false,
+      ...this.#defaults,
       ...(options.parentRunId !== undefined ? { parentRunId: options.parentRunId } : {}),
       ...(options.signal !== undefined ? { signal: options.signal } : {}),
-      ...(this.#restartLimit !== undefined ? { restartLimit: this.#restartLimit } : {}),
-      ...(this.#resolveEffectPolicy !== undefined
-        ? { resolveEffectPolicy: this.#resolveEffectPolicy }
-        : {}),
-      ...(this.#inspect !== undefined ? { inspect: this.#inspect } : {}),
     });
     try {
       return await run(context);

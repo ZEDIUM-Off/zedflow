@@ -92,7 +92,6 @@ describe('HostDurableAdapter', () => {
       runId: 'run-j',
       liveTimers: false,
       journal,
-      getTransitionIndex: () => 2,
       resolveEffectPolicy: () => ({ policy: 'safe' }),
     });
     const actor = {
@@ -118,7 +117,7 @@ describe('HostDurableAdapter', () => {
     const saved = await backend.loadEffects('run-j');
     const stepKeys = Object.keys(saved?.steps ?? {});
     expect(stepKeys).toHaveLength(1);
-    expect(stepKeys[0]).toMatch(/^logic:2:wf\/worker:0:[0-9a-f]{12}:step:fetch$/);
+    expect(stepKeys[0]).toMatch(/^logic:wf\/worker:0:[0-9a-f]{12}:step:fetch$/);
 
     let actionRuns = 0;
     const action = makeAction(() => {
@@ -128,5 +127,32 @@ describe('HostDurableAdapter', () => {
     await adapter.executeAction(action, { id: '2:0', transitionIndex: 2, effectIndex: 0 }, {});
     expect(actionRuns).toBe(1);
     expect((await backend.loadEffects('run-j'))?.entries['action:2:0']?.status).toBe('committed');
+  });
+
+  test('routes child-actor timers to deliverChildTimer and forwards deadLetter events', () => {
+    let clock = 0;
+    const childTimers: Array<{ source: string; type: string }> = [];
+    const deadLetters: Array<{ reason: string; eventType: string }> = [];
+    const adapter = new HostDurableAdapter({
+      runId: 'run-child-timer',
+      now: () => clock,
+      liveTimers: false,
+      getRootAddress: () => 'wf',
+      deliverChildTimer: (source, event) => {
+        childTimers.push({ source, type: event.type });
+      },
+      onDeadLetter: (record) => {
+        deadLetters.push({ reason: record.reason, eventType: record.event.type });
+      },
+    });
+
+    adapter.scheduleTimer(fakeActor('wf/child:0'), { id: 'childDelay', occurrence: 1 }, 10);
+    clock = 15;
+    adapter.timers.advanceTo(clock);
+    expect(childTimers).toEqual([{ source: 'wf/child:0', type: 'xstate.timer' }]);
+    expect(adapter.events.size).toBe(0);
+
+    adapter.deadLetter(fakeActor('wf'), undefined, { type: 'ORPHAN' }, 'missingTarget');
+    expect(deadLetters).toEqual([{ reason: 'missingTarget', eventType: 'ORPHAN' }]);
   });
 });

@@ -29,6 +29,8 @@ export interface DiscoveredMachine {
   readonly builtin?: BuiltinMachineDescriptor;
 }
 
+const RESERVED_PACKAGE_DIRS = new Set(['npm', 'git']);
+
 const isNotFound = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT';
 
@@ -36,7 +38,7 @@ const listSubdirectories = async (dir: string): Promise<readonly string[]> => {
   try {
     const entries = await readdir(dir, { withFileTypes: true });
     return entries
-      .filter((entry) => entry.isDirectory())
+      .filter((entry) => entry.isDirectory() && !RESERVED_PACKAGE_DIRS.has(entry.name))
       .map((entry) => join(dir, entry.name))
       .sort((left, right) => left.localeCompare(right));
   } catch (error: unknown) {

@@ -11,6 +11,7 @@ import {
   type TextContent,
   type Usage,
 } from '@zf/ai';
+import { tagActorReplayPolicy } from '@zf/config';
 import { type AsyncActorLogic, createAsyncLogic } from 'xstate';
 import {
   assertJsonSerializable,
@@ -179,12 +180,15 @@ export class PiImageCaller implements ImageCaller {
 export const createImageCallActor = (
   caller: ImageCaller,
 ): AsyncActorLogic<ImageCallResult, ImageCallInput> =>
-  createAsyncLogic<ImageCallResult, ImageCallInput>({
-    id: 'imageCall',
-    run: async ({ input, signal }) => {
-      assertJsonSerializable(input, 'imageCall.input');
-      const result = await caller.call(input, { signal });
-      assertJsonSerializable(result, 'imageCall.result');
-      return result;
-    },
-  });
+  tagActorReplayPolicy(
+    createAsyncLogic<ImageCallResult, ImageCallInput>({
+      id: 'imageCall',
+      run: async ({ input, signal }) => {
+        assertJsonSerializable(input, 'imageCall.input');
+        const result = await caller.call(input, { signal });
+        assertJsonSerializable(result, 'imageCall.result');
+        return result;
+      },
+    }),
+    'safe',
+  );

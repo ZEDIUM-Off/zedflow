@@ -36,4 +36,38 @@ describe('extractMachineGraph', () => {
     expect(extracted.states).toHaveLength(2);
     expect(extracted.graph.edges).toHaveLength(1);
   });
+
+  test('surfaces xstate/graph dynamic-target diagnostics and always transitions', () => {
+    const machine = createMachine({
+      id: 'dynamic',
+      initial: 'start',
+      states: {
+        start: {
+          on: {
+            ROUTE: () => ({ target: 'next' }),
+          },
+        },
+        next: {
+          always: { target: 'done' },
+        },
+        done: { type: 'final' },
+      },
+    });
+
+    const extracted = extractMachineGraph(machine, 16);
+    expect(extracted.diagnostics).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'dynamic-target',
+          stateId: 'dynamic.start',
+          eventType: 'ROUTE',
+        }),
+      ]),
+    );
+    expect(extracted.graph.edges).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ sourceId: 'next', targetId: 'done', label: 'always' }),
+      ]),
+    );
+  });
 });

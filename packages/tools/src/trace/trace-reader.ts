@@ -5,6 +5,7 @@ export interface TraceEntry {
   readonly lineNumber: number;
   readonly data: Readonly<Record<string, unknown>>;
   readonly type?: string;
+  readonly actorAddress?: string;
   readonly actorId?: string;
 }
 
@@ -16,6 +17,7 @@ export interface MalformedTraceLine {
 
 export interface TraceFilter {
   readonly type?: string;
+  readonly actorAddress?: string;
   readonly actorId?: string;
 }
 
@@ -55,8 +57,6 @@ const isNotFoundError = (error: unknown): boolean =>
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const clampOffset = (offset?: number): number => Math.max(0, Math.trunc(offset ?? 0));
-
 const clampLimit = (limit?: number): number =>
   Math.min(MAX_TRACE_LIMIT, Math.max(1, Math.trunc(limit ?? DEFAULT_TRACE_LIMIT)));
 
@@ -64,16 +64,28 @@ const matchesFilter = (entry: TraceEntry, filter: TraceFilter): boolean => {
   if (filter.type !== undefined && entry.type !== filter.type) {
     return false;
   }
-  if (filter.actorId !== undefined && entry.actorId !== filter.actorId) {
+  const actor = entry.actorAddress ?? entry.actorId;
+  if (filter.actorAddress !== undefined && actor !== filter.actorAddress) {
     return false;
   }
-  return true;
+  return filter.actorId === undefined || actor === filter.actorId;
 };
 
-const toMalformed = (lineNumber: number, line: string, error: string): ParsedTraceLine => ({
-  ok: false,
-  malformed: { lineNumber, raw: line.slice(0, MAX_RAW_LENGTH), error },
-});
+const readOptString = (data: Record<string, unknown>, key: string): string | undefined =>
+  typeof data[key] === 'string' ? data[key] : undefined;
+
+const buildTraceEntry = (lineNumber: number, data: Record<string, unknown>): TraceEntry => {
+  const type = readOptString(data, 'type');
+  const actorAddress = readOptString(data, 'actorAddress') ?? readOptString(data, 'actorId');
+  const actorId = readOptString(data, 'actorId') ?? actorAddress;
+  return {
+    lineNumber,
+    data,
+    ...(type !== undefined ? { type } : {}),
+    ...(actorAddress !== undefined ? { actorAddress } : {}),
+    ...(actorId !== undefined ? { actorId } : {}),
+  };
+};
 
 const parseTraceLine = (line: string, lineNumber: number): ParsedTraceLine => {
   let parsed: unknown;
@@ -81,26 +93,16 @@ const parseTraceLine = (line: string, lineNumber: number): ParsedTraceLine => {
     parsed = JSON.parse(line);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Invalid JSON';
-    return toMalformed(lineNumber, line, message);
+    return {
+      ok: false,
+      malformed: { lineNumber, raw: line.slice(0, MAX_RAW_LENGTH), error: message },
+    };
   }
   if (!isPlainObject(parsed)) {
-    return toMalformed(lineNumber, line, 'Trace entry must be a JSON object');
+    const error = 'Trace entry must be a JSON object';
+    return { ok: false, malformed: { lineNumber, raw: line.slice(0, MAX_RAW_LENGTH), error } };
   }
-  const type = typeof parsed['type'] === 'string' ? parsed['type'] : undefined;
-  const actorId = typeof parsed['actorId'] === 'string' ? parsed['actorId'] : undefined;
-  const entry: TraceEntry = {
-    lineNumber,
-    data: parsed,
-    ...(type !== undefined ? { type } : {}),
-    ...(actorId !== undefined ? { actorId } : {}),
-  };
-  return { ok: true, entry };
-};
-
-const appendMalformed = (list: MalformedTraceLine[], item: MalformedTraceLine): void => {
-  if (list.length < MAX_MALFORMED_LINES) {
-    list.push(item);
-  }
+  return { ok: true, entry: buildTraceEntry(lineNumber, parsed) };
 };
 
 export class TraceReader {
@@ -115,7 +117,7 @@ export class TraceReader {
   }
 
   public async readPage(query: TracePageQuery = {}): Promise<TracePage> {
-    const offset = clampOffset(query.offset);
+    const offset = Math.max(0, Math.trunc(query.offset ?? 0));
     const limit = clampLimit(query.limit);
     const entries: TraceEntry[] = [];
     const malformed: MalformedTraceLine[] = [];
@@ -123,7 +125,9 @@ export class TraceReader {
     await this.#forEachLine((line, lineNumber) => {
       const parsed = parseTraceLine(line, lineNumber);
       if (!parsed.ok) {
-        appendMalformed(malformed, parsed.malformed);
+        if (malformed.length < MAX_MALFORMED_LINES) {
+          malformed.push(parsed.malformed);
+        }
         return;
       }
       if (!matchesFilter(parsed.entry, query)) {
@@ -134,14 +138,8 @@ export class TraceReader {
       }
       totalMatched += 1;
     });
-    return {
-      entries,
-      malformed,
-      offset,
-      limit,
-      totalMatched,
-      hasMore: offset + entries.length < totalMatched,
-    };
+    const hasMore = offset + entries.length < totalMatched;
+    return { entries, malformed, offset, limit, totalMatched, hasMore };
   }
 
   public async count(filter: TraceFilter = {}): Promise<TraceCount> {
@@ -174,7 +172,9 @@ export class TraceReader {
     await this.#forEachLine((line, lineNumber) => {
       const parsed = parseTraceLine(line, lineNumber);
       if (!parsed.ok) {
-        appendMalformed(malformed, parsed.malformed);
+        if (malformed.length < MAX_MALFORMED_LINES) {
+          malformed.push(parsed.malformed);
+        }
         return;
       }
       if (!matchesFilter(parsed.entry, filter)) {

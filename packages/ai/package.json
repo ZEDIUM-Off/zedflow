@@ -14,7 +14,7 @@
     "test:attested": "python3 ../../scripts/testing/attest.py ai --check"
   },
   "dependencies": {
-    "@earendil-works/pi-ai": "1.5.2",
+    "@earendil-works/pi-ai": "1.7.0",
     "@zf/config": "workspace:*",
     "proper-lockfile": "4.1.2"
   }

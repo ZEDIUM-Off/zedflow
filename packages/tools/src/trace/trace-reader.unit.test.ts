@@ -64,6 +64,23 @@ describe('TraceReader', () => {
     });
   });
 
+  test('reads and filters canonical JsonlTraceSink records using actorAddress', async () => {
+    const filePath = await makeTraceFile([
+      JSON.stringify({ type: '@xstate.actor', actorAddress: 'wf', runId: 'r1' }),
+      JSON.stringify({ type: '@xstate.transition', actorAddress: 'wf/tool:0', runId: 'r1' }),
+      JSON.stringify({ type: '@xstate.deadLetter', actorAddress: 'wf/missing', runId: 'r1' }),
+    ]);
+    const reader = new TraceReader(filePath);
+    const byAddress = await reader.readPage({ actorAddress: 'wf/tool:0' });
+    expect(byAddress.entries).toHaveLength(1);
+    expect(byAddress.entries[0]?.actorAddress).toBe('wf/tool:0');
+    expect(byAddress.entries[0]?.type).toBe('@xstate.transition');
+
+    const byLegacyAlias = await reader.count({ actorId: 'wf/missing' });
+    expect(byLegacyAlias.matched).toBe(1);
+    expect(byLegacyAlias.byType).toEqual({ '@xstate.deadLetter': 1 });
+  });
+
   test('tails the last N matching entries with bounded memory', async () => {
     const lines = Array.from({ length: 10 }, (_, idx) =>
       JSON.stringify({ type: 'event', actorId: 'agent', seq: idx + 1 }),

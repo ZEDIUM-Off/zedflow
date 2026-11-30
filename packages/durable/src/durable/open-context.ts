@@ -1,5 +1,10 @@
-import type { AnyActorLogic, InspectionEvent } from 'xstate';
-import { createDurable } from 'xstate/durable';
+import {
+  type AnyActorLogic,
+  type AnyEventObject,
+  type InspectionEvent,
+  deliverEvent,
+} from 'xstate';
+import { type DurableExecution, type DurableSnapshot, createDurable } from 'xstate/durable';
 import type { CheckpointBackend } from '../backends/contract.ts';
 import { RunLayout } from '../backends/layout.ts';
 import { JsonlTraceSink } from '../trace/jsonl-sink.ts';
@@ -21,6 +26,7 @@ export interface OpenRunContextConfig<TLogic extends AnyActorLogic> {
   readonly parentRunId?: string;
   readonly signal?: AbortSignal;
   readonly restartLimit?: number;
+  readonly persistWithinMs?: number;
   readonly resolveEffectPolicy?: EffectPolicyResolver;
   readonly inspect?: (event: InspectionEvent) => void;
 }
@@ -73,41 +79,62 @@ export const admitRequest = async (
 
 export type { EffectPolicyResolver } from './effect-journal.ts';
 
+interface RuntimeRefs<TLogic extends AnyActorLogic> {
+  durable: DurableExecution<TLogic> | undefined;
+  latestSnapshot: DurableSnapshot<TLogic> | undefined;
+}
+
 const buildAdapter = <TLogic extends AnyActorLogic>(
   config: OpenRunContextConfig<TLogic>,
   journal: DurableEffectJournal,
-  indexRef: { readonly read: () => number },
+  refs: RuntimeRefs<TLogic>,
 ): HostDurableAdapter<TLogic> =>
   new HostDurableAdapter<TLogic>({
     runId: config.runId,
     now: config.now,
     liveTimers: config.liveTimers,
     journal,
-    getTransitionIndex: () => indexRef.read(),
+    getRootAddress: () => refs.durable?.rootAddress,
+    deliverChildTimer: (sourceAddress: string, event: AnyEventObject) => {
+      if (refs.durable === undefined || refs.latestSnapshot === undefined) {
+        return;
+      }
+      const child = refs.durable.getActorRef(refs.latestSnapshot, sourceAddress);
+      if (child !== undefined) {
+        deliverEvent(child, child, event);
+      }
+    },
+    onDeadLetter: config.traceSink.recordDeadLetter,
     ...(config.resolveEffectPolicy !== undefined
       ? { resolveEffectPolicy: config.resolveEffectPolicy }
       : {}),
     ...(config.signal !== undefined ? { signal: config.signal } : {}),
   });
 
-export const openRunContext = <TLogic extends AnyActorLogic>(
+const buildJournal = <TLogic extends AnyActorLogic>(
   config: OpenRunContextConfig<TLogic>,
-): DurableRunContext<TLogic> => {
-  const journal = new DurableEffectJournal({
+): DurableEffectJournal =>
+  new DurableEffectJournal({
     runId: config.runId,
     backend: config.backend,
     now: config.now,
     ...(config.restartLimit !== undefined ? { restartLimit: config.restartLimit } : {}),
+    ...(config.persistWithinMs !== undefined ? { persistWithinMs: config.persistWithinMs } : {}),
   });
-  const indexRef: { read: () => number } = { read: () => 0 };
-  const adapter = buildAdapter(config, journal, indexRef);
+
+export const openRunContext = <TLogic extends AnyActorLogic>(
+  config: OpenRunContextConfig<TLogic>,
+): DurableRunContext<TLogic> => {
+  const journal = buildJournal(config);
+  const refs: RuntimeRefs<TLogic> = { durable: undefined, latestSnapshot: undefined };
+  const adapter = buildAdapter(config, journal, refs);
   const durable = createDurable(config.logic, adapter, {
     inspect: (event) => {
       config.traceSink.inspect(event);
       config.inspect?.(event);
     },
   });
-  indexRef.read = () => durable.nextTransitionIndex;
+  refs.durable = durable;
   return new DurableRunContext({
     identity: toRunIdentity(config.runId, durable, config.parentRunId),
     durable,
@@ -116,5 +143,8 @@ export const openRunContext = <TLogic extends AnyActorLogic>(
     store: config.store,
     journal,
     waitForTimers: config.waitForTimers,
+    onSnapshot: (snapshot) => {
+      refs.latestSnapshot = snapshot;
+    },
   });
 };

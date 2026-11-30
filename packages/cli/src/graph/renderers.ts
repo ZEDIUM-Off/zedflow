@@ -13,10 +13,18 @@ export interface GraphStateSummary {
   readonly invokes: readonly string[];
 }
 
+export interface GraphDiagnostic {
+  readonly code: string;
+  readonly stateId: string;
+  readonly eventType: string;
+  readonly message: string;
+}
+
 export interface ExtractedMachineGraph {
   readonly graph: Graph<GraphStateSummary, { readonly event: string }>;
   readonly initial: string | undefined;
   readonly states: readonly GraphStateSummary[];
+  readonly diagnostics: readonly GraphDiagnostic[];
 }
 
 interface MermaidNodeEntry {

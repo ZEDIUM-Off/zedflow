@@ -7,18 +7,22 @@ import type {
 } from '../backends/contract.ts';
 import { assertValidRunId } from '../backends/layout.ts';
 import {
-  DurableEffectInterruptedError,
-  type EffectInterruptionReason,
+  type PartialFlusher,
+  createPartialFlusher,
+  resolveOccurrenceKey,
+  settleInterruptedEntry,
+} from './effect-journal-helpers.ts';
+import {
   type EffectPolicyResolution,
   makeFreshEntry,
   patchEntry,
   subscribeToolOutput,
-  toErrorMessage,
 } from './effect-policy.ts';
 
 export {
   DurableEffectInterruptedError,
   computeEffectKey,
+  resolvePolicyForActor,
   type DurableEffectInterruptedErrorOptions,
   type EffectInterruptionContext,
   type EffectInterruptionReason,
@@ -30,25 +34,12 @@ export interface DurableEffectJournalOptions {
   readonly runId: string;
   readonly backend: CheckpointBackend;
   readonly restartLimit?: number;
+  readonly persistWithinMs?: number;
   readonly now?: () => number;
 }
 
 const DEFAULT_RESTART_LIMIT = 5;
-
-const watchChunks = (
-  actor: AnyActor,
-  getCurrent: () => EffectJournalEntry | undefined,
-  persist: (entry: EffectJournalEntry) => Promise<void>,
-  now: () => number,
-): (() => void) =>
-  subscribeToolOutput(actor, (chunk) => {
-    const cur = getCurrent();
-    if (cur?.status === 'in_flight') {
-      void persist(patchEntry(cur, { partialOutput: `${cur.partialOutput}${chunk}` }, now)).catch(
-        () => undefined,
-      );
-    }
-  });
+const DEFAULT_PERSIST_WITHIN_MS = 1_000;
 
 const settleIfPresent = async (
   entry: EffectJournalEntry | undefined,
@@ -66,6 +57,7 @@ export class DurableEffectJournal {
   readonly #backend: CheckpointBackend;
   readonly #restartLimit: number;
   readonly #now: () => number;
+  readonly #partialFlusher: PartialFlusher;
   #entries: Record<string, EffectJournalEntry> = {};
   #steps: Record<string, unknown> = {};
   #writeTail: Promise<void> = Promise.resolve();
@@ -75,6 +67,8 @@ export class DurableEffectJournal {
     this.#backend = options.backend;
     this.#restartLimit = options.restartLimit ?? DEFAULT_RESTART_LIMIT;
     this.#now = options.now ?? Date.now;
+    const delayMs = options.persistWithinMs ?? DEFAULT_PERSIST_WITHIN_MS;
+    this.#partialFlusher = createPartialFlusher(delayMs, () => this.#persist());
   }
 
   public async load(): Promise<void> {
@@ -86,11 +80,20 @@ export class DurableEffectJournal {
   }
 
   public async flush(): Promise<void> {
+    if (this.#partialFlusher.isDirty()) {
+      await this.#persist();
+    } else {
+      this.#partialFlusher.clear();
+    }
     await this.#writeTail;
   }
 
   public snapshot(): EffectJournalState {
     return { version: 1, entries: { ...this.#entries }, steps: { ...this.#steps } };
+  }
+
+  public resolveLogicKey(baseKey: string, restoring: boolean): string {
+    return resolveOccurrenceKey(this.#entries, baseKey, restoring);
   }
 
   public async runLogic(
@@ -144,32 +147,18 @@ export class DurableEffectJournal {
     resolution?: EffectPolicyResolution,
   ): Promise<unknown> {
     const currentPolicy: EffectReplayPolicy = resolution?.policy ?? 'unsafe';
-    if (existing.recordedPolicy !== 'safe' || currentPolicy !== 'safe') {
-      return this.#handleInterrupted(existing, actor, 'interrupted', resolution);
-    }
-    if (existing.attempts >= this.#restartLimit) {
-      return this.#handleInterrupted(existing, actor, 'restart_limit', resolution);
+    const reason =
+      existing.recordedPolicy !== 'safe' || currentPolicy !== 'safe'
+        ? ('interrupted' as const)
+        : existing.attempts >= this.#restartLimit
+          ? ('restart_limit' as const)
+          : undefined;
+    if (reason !== undefined) {
+      const input = { entry: existing, actor, reason, ...(resolution ? { resolution } : {}) };
+      return settleInterruptedEntry(input, (next) => this.#persist(next), this.#now);
     }
     await this.#persist(patchEntry(existing, { attempts: existing.attempts + 1 }, this.#now));
     return this.#executeWithCapture(existing.key, actor, exec);
-  }
-
-  async #handleInterrupted(
-    entry: EffectJournalEntry,
-    actor: AnyActor,
-    reason: EffectInterruptionReason,
-    resolution?: EffectPolicyResolution,
-  ): Promise<unknown> {
-    const { key: effectKey, attempts, partialOutput } = entry;
-    if (resolution?.formatInterrupted !== undefined) {
-      const ctx = { actor, effectKey, reason, attempts, partialOutput };
-      const output = resolution.formatInterrupted(ctx);
-      await this.#persist(patchEntry(entry, { status: 'committed', output }, this.#now));
-      return output;
-    }
-    const error = new DurableEffectInterruptedError({ reason, effectKey, attempts, partialOutput });
-    await this.#persist(patchEntry(entry, { status: 'failed', error: error.message }, this.#now));
-    throw error;
   }
 
   async #executeWithCapture(
@@ -179,14 +168,21 @@ export class DurableEffectJournal {
   ): Promise<unknown> {
     const getCur = (): EffectJournalEntry | undefined => this.#entries[effectKey];
     const save = (e: EffectJournalEntry): Promise<void> => this.#persist(e);
-    const unsubscribe = watchChunks(actor, getCur, save, this.#now);
+    const unsubscribe = subscribeToolOutput(actor, (chunk) => {
+      const cur = getCur();
+      if (cur?.status === 'in_flight') {
+        const next = patchEntry(cur, { partialOutput: `${cur.partialOutput}${chunk}` }, this.#now);
+        this.#entries[effectKey] = next;
+        this.#partialFlusher.schedule();
+      }
+    });
     try {
       const output = await exec();
       await settleIfPresent(getCur(), { status: 'committed', output }, save, this.#now);
       return output;
     } catch (error: unknown) {
-      const patch = { status: 'failed' as const, error: toErrorMessage(error) };
-      await settleIfPresent(getCur(), patch, save, this.#now);
+      const msg = error instanceof Error ? error.message : String(error);
+      await settleIfPresent(getCur(), { status: 'failed', error: msg }, save, this.#now);
       throw error;
     } finally {
       unsubscribe();
@@ -194,6 +190,7 @@ export class DurableEffectJournal {
   }
 
   #persist(entry?: EffectJournalEntry): Promise<void> {
+    this.#partialFlusher.clear();
     if (entry !== undefined) {
       this.#entries[entry.key] = entry;
     }

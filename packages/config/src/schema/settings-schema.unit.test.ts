@@ -73,6 +73,24 @@ describe('settings-schema', () => {
     expect(() => packageSourceObjectSchema.parse({ source: 'npm:a', extra: 1 })).toThrow();
   });
 
+  test('parses categorized packages with machines, tools, and actors', () => {
+    const parsed = parseSettingsFile({
+      packages: {
+        machines: ['git:github.com/acme/zf-flows'],
+        tools: [{ source: 'npm:@acme/tools', tools: ['grep'], actors: ['helper'] }],
+        actors: ['./local-actors'],
+      },
+    });
+    expect(parsed.packages).toEqual({
+      machines: ['git:github.com/acme/zf-flows'],
+      tools: [{ source: 'npm:@acme/tools', tools: ['grep'], actors: ['helper'] }],
+      actors: ['./local-actors'],
+    });
+    expect(() => parseSettingsFile({ packages: { invalidCategory: ['npm:x'] } })).toThrowError(
+      ConfigValidationError,
+    );
+  });
+
   test('validates authProfileMapSchema entries', () => {
     expect(authProfileMapSchema.parse({ openai: 'prod' })).toEqual({ openai: 'prod' });
     expect(() => authProfileMapSchema.parse({ openai: '' })).toThrow();

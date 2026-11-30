@@ -194,4 +194,51 @@ describe('DurableEffectJournal', () => {
     });
     expect(actionCalls).toBe(1);
   });
+
+  test('resolveLogicKey reuses latest key on restore and increments occurrence on live re-entry', async () => {
+    const backend = new MemoryCheckpointBackend();
+    const journal = new DurableEffectJournal({ runId: 'run-occ', backend });
+    const actor = makeEmittingActor('wf/poll:0');
+
+    const k0 = journal.resolveLogicKey('logic:wf/poll:0:abc', false);
+    expect(k0).toBe('logic:wf/poll:0:abc');
+    await journal.runLogic(k0, actor, async () => 'first');
+
+    expect(journal.resolveLogicKey('logic:wf/poll:0:abc', true)).toBe('logic:wf/poll:0:abc');
+    const k1 = journal.resolveLogicKey('logic:wf/poll:0:abc', false);
+    expect(k1).toBe('logic:wf/poll:0:abc#1');
+    await journal.runLogic(k1, actor, async () => 'second');
+    expect(journal.resolveLogicKey('logic:wf/poll:0:abc', true)).toBe('logic:wf/poll:0:abc#1');
+    expect(journal.resolveLogicKey('logic:wf/poll:0:abc', false)).toBe('logic:wf/poll:0:abc#2');
+  });
+
+  test('throttles partialOutput writes with persistWithinMs and flushes all chunks on commit or flush()', async () => {
+    const base = new MemoryCheckpointBackend();
+    let saveCount = 0;
+    const countingBackend: typeof base = Object.assign(base, {
+      saveEffects: async (runId: string, state: Parameters<typeof base.saveEffects>[1]) => {
+        saveCount += 1;
+        await MemoryCheckpointBackend.prototype.saveEffects.call(base, runId, state);
+      },
+    });
+    const journal = new DurableEffectJournal({
+      runId: 'run-throttle',
+      backend: countingBackend,
+      persistWithinMs: 5_000,
+    });
+    const actor = makeEmittingActor('wf/stream:0');
+
+    const output = await journal.runLogic('k-stream', actor, async () => {
+      actor.emitChunk('a');
+      actor.emitChunk('b');
+      actor.emitChunk('c');
+      expect(saveCount).toBe(1);
+      return 'done';
+    });
+    expect(output).toBe('done');
+    expect(saveCount).toBe(2);
+    expect((await base.loadEffects('run-throttle'))?.entries['k-stream']?.partialOutput).toBe(
+      'abc',
+    );
+  });
 });

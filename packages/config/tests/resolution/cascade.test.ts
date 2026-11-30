@@ -120,10 +120,14 @@ describe('Config end-to-end 7-level cascade', () => {
 
   test('resolves package storage paths and validates tool manifest replay defaults', async () => {
     const paths = await makeWorkspace();
-    expect(paths.npmPackagesDir('global')).toBe(join(paths.globalDir, 'npm'));
-    expect(paths.npmPackagesDir('project')).toBe(join(paths.projectDir, 'npm'));
-    expect(paths.gitPackagesDir('global')).toBe(join(paths.globalDir, 'git'));
-    expect(paths.gitPackagesDir('project')).toBe(join(paths.projectDir, 'git'));
+    expect(paths.npmPackagesDir('global', 'machines')).toBe(
+      join(paths.globalDir, 'machines', 'npm'),
+    );
+    expect(paths.npmPackagesDir('project', 'tools')).toBe(join(paths.projectDir, 'tools', 'npm'));
+    expect(paths.gitPackagesDir('global', 'actors')).toBe(join(paths.globalDir, 'actors', 'git'));
+    expect(paths.gitPackagesDir('project', 'machines')).toBe(
+      join(paths.projectDir, 'machines', 'git'),
+    );
     expect(parseToolManifest({ name: 'read', description: 'Read file' }).replay).toBe('unsafe');
     expect(
       parseToolManifest({ name: 'read', description: 'Read file', replay: 'safe' }).replay,

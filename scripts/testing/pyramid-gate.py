@@ -134,8 +134,12 @@ def shape(base):
 
 
 def repository():
-    """The pyramid of the whole repository, read from the lockfiles committed at HEAD."""
-    counts = {'unit': 0, 'business': 0, 'repository': 0}
+    """The pyramid of the whole repository, read from the lockfiles committed at HEAD.
+
+    Quality guardrails under `tests/quality/` are tracked separately from repository
+    workflow tests so meta-checks of repository rules do not distort the test pyramid.
+    """
+    counts = {'unit': 0, 'business': 0, 'repository': 0, 'quality': 0}
     files = subprocess.check_output(['git', 'ls-tree', '-r', '--name-only', 'HEAD'], text=True)
     locks = [f for f in files.splitlines()
              if f == 'tests/tests.lock.toon'
@@ -146,8 +150,10 @@ def repository():
         for line in text.splitlines():
             if line.startswith('  "'):
                 path, _sha, _result, passed = line.strip().rsplit(',', 3)
-                level = ('repository' if lock.startswith('tests/')
-                         else 'unit' if '/src/' in path else 'business')
+                if lock.startswith('tests/'):
+                    level = 'quality' if path.startswith('"tests/quality/') else 'repository'
+                else:
+                    level = 'unit' if '/src/' in path else 'business'
                 counts[level] += int(passed)
     if not counts['unit'] > counts['business'] > counts['repository'] > 0:
         fail(f'not a pyramid: {counts}')

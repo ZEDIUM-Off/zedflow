@@ -46,5 +46,7 @@ describe('ActivityCorrelator', () => {
       .split('\n')
       .map((line) => JSON.parse(line) as Record<string, unknown>);
     expect(parsedLines.length).toBe(records.length);
+    expect(records.every((record) => record.type.startsWith('@xstate.'))).toBe(true);
+    expect(records.every((record) => record.actorAddress.length > 0)).toBe(true);
   });
 });

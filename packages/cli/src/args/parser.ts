@@ -25,6 +25,7 @@ export interface CliFlags {
   readonly machine?: string;
   readonly profile?: string;
   readonly status?: string;
+  readonly kind?: string;
   readonly oauth: boolean;
   readonly local: boolean;
   readonly limit?: number;
@@ -56,7 +57,8 @@ type StringFlagKey =
   | 'requestId'
   | 'machine'
   | 'profile'
-  | 'status';
+  | 'status'
+  | 'kind';
 
 type BooleanFlagKey = 'json' | 'help' | 'ephemeral' | 'trace' | 'oauth' | 'local';
 
@@ -82,6 +84,7 @@ const STRING_FLAG_MAP: Readonly<Record<string, StringFlagKey>> = {
   '--machine': 'machine',
   '--profile': 'profile',
   '--status': 'status',
+  '--kind': 'kind',
 };
 
 const BOOLEAN_FLAG_MAP: Readonly<Record<string, BooleanFlagKey>> = {

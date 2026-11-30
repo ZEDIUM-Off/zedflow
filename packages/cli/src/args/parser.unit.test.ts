@@ -84,8 +84,16 @@ describe('parseCliArgs', () => {
       limit: 25,
     });
 
-    const shortLocal = parseCliArgs(['packages', 'install', 'pkg', '-l', '--limit=5']);
-    expect(shortLocal.flags).toMatchObject({ local: true, limit: 5, oauth: false });
+    const shortLocal = parseCliArgs([
+      'packages',
+      'install',
+      'pkg',
+      '-l',
+      '--kind',
+      'tools',
+      '--limit=5',
+    ]);
+    expect(shortLocal.flags).toMatchObject({ local: true, kind: 'tools', limit: 5, oauth: false });
   });
 
   test('rejects unknown flags, missing flag values, and invalid integer flags', () => {

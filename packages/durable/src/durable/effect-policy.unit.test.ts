@@ -1,3 +1,4 @@
+import { tagActorReplayPolicy } from '@zf/config';
 import { describe, expect, test } from 'vite-plus/test';
 import type { AnyActor } from 'xstate';
 import {
@@ -5,9 +6,9 @@ import {
   computeEffectKey,
   makeFreshEntry,
   patchEntry,
+  resolvePolicyForActor,
   stableStringify,
   subscribeToolOutput,
-  toErrorMessage,
 } from './effect-policy.ts';
 
 const fakeActor = (address: string, input?: unknown): AnyActor =>
@@ -17,26 +18,37 @@ const fakeActor = (address: string, input?: unknown): AnyActor =>
   }) as unknown as AnyActor;
 
 describe('effect-policy', () => {
-  test('computeEffectKey is deterministic across object key order and differs by input or address', () => {
+  test('computeEffectKey is deterministic across object key order and independent of transition index', () => {
     const a1 = fakeActor('wf/tool:0', { b: 2, a: 1, nested: { y: true, x: false } });
     const a2 = fakeActor('wf/tool:0', { nested: { x: false, y: true }, a: 1, b: 2 });
     const diffInput = fakeActor('wf/tool:0', { a: 1, b: 3 });
     const diffAddr = fakeActor('wf/tool:1', { a: 1, b: 2 });
     const noInput = fakeActor('wf/tool:0');
 
-    expect(computeEffectKey(1, a1)).toBe(computeEffectKey(1, a2));
-    expect(computeEffectKey(1, a1)).toMatch(/^logic:1:wf\/tool:0:[0-9a-f]{12}$/);
-    expect(computeEffectKey(1, a1)).not.toBe(computeEffectKey(1, diffInput));
-    expect(computeEffectKey(1, a1)).not.toBe(computeEffectKey(1, diffAddr));
-    expect(computeEffectKey(1, a1)).not.toBe(computeEffectKey(2, a1));
-    expect(computeEffectKey(3, noInput)).toBe('logic:3:wf/tool:0:none');
+    expect(computeEffectKey(a1)).toBe(computeEffectKey(a2));
+    expect(computeEffectKey(a1)).toMatch(/^logic:wf\/tool:0:[0-9a-f]{12}$/);
+    expect(computeEffectKey(a1)).not.toBe(computeEffectKey(diffInput));
+    expect(computeEffectKey(a1)).not.toBe(computeEffectKey(diffAddr));
+    expect(computeEffectKey(noInput)).toBe('logic:wf/tool:0:none');
     expect(stableStringify([1, { b: 2, a: 1 }])).toBe('[1,{"a":1,"b":2}]');
+  });
+
+  test('resolvePolicyForActor reads declarative actor metadata and lets explicit resolver override', () => {
+    const taggedLogic = tagActorReplayPolicy({ id: 'modelCall' }, 'safe');
+    const safeActor = { address: 'wf/m:0', logic: taggedLogic } as unknown as AnyActor;
+    const plainActor = fakeActor('wf/plain:0');
+
+    expect(resolvePolicyForActor(safeActor)).toEqual({ policy: 'safe' });
+    expect(resolvePolicyForActor(plainActor)).toEqual({ policy: 'unsafe' });
+    expect(resolvePolicyForActor(safeActor, () => ({ policy: 'unsafe' }))).toEqual({
+      policy: 'unsafe',
+    });
   });
 
   test('DurableEffectInterruptedError preserves reason, effectKey, attempts, and partialOutput', () => {
     const interrupted = new DurableEffectInterruptedError({
       reason: 'interrupted',
-      effectKey: 'logic:1:wf/bash:0:abc',
+      effectKey: 'logic:wf/bash:0:abc',
       attempts: 1,
       partialOutput: 'line 1\n',
     });
@@ -48,7 +60,7 @@ describe('effect-policy', () => {
 
     const limited = new DurableEffectInterruptedError({
       reason: 'restart_limit',
-      effectKey: 'logic:1:wf/read:0:def',
+      effectKey: 'logic:wf/read:0:def',
       attempts: 5,
       partialOutput: '',
     });
@@ -90,7 +102,7 @@ describe('effect-policy', () => {
     expect(chunks).toEqual(['hello ', 'world']);
   });
 
-  test('formats errors and constructs fresh/patched journal entries', () => {
+  test('constructs fresh and patched journal entries', () => {
     const now = () => 1_700_000_000_000;
     const entry = makeFreshEntry('k1', 'safe', now);
     expect(entry).toEqual({
@@ -104,7 +116,5 @@ describe('effect-policy', () => {
     const patched = patchEntry(entry, { status: 'committed', output: 99 }, () => 1_700_000_001_000);
     expect(patched.status).toBe('committed');
     expect(patched.output).toBe(99);
-    expect(toErrorMessage(new Error('boom'))).toBe('boom');
-    expect(toErrorMessage('plain')).toBe('plain');
   });
 });

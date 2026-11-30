@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { readActorReplayPolicy } from '@zf/config';
 import type { AnyActor } from 'xstate';
 import type { EffectJournalEntry, EffectReplayPolicy } from '../backends/contract.ts';
 
@@ -73,13 +74,24 @@ const readActorInput = (actor: AnyActor): unknown => {
   return undefined;
 };
 
-export const computeEffectKey = (transitionIndex: number, actor: AnyActor): string => {
+export const computeEffectKey = (actor: AnyActor): string => {
   const input = readActorInput(actor);
   const inputHash =
     input === undefined
       ? 'none'
       : createHash('sha256').update(stableStringify(input)).digest('hex').slice(0, 12);
-  return `logic:${String(transitionIndex)}:${actor.address}:${inputHash}`;
+  return `logic:${actor.address}:${inputHash}`;
+};
+
+export const resolvePolicyForActor = (
+  actor: AnyActor,
+  resolver?: EffectPolicyResolver,
+): EffectPolicyResolution => {
+  const custom = resolver?.(actor);
+  if (custom !== undefined) {
+    return custom;
+  }
+  return { policy: readActorReplayPolicy(actor) ?? 'unsafe' };
 };
 
 interface SubscribableActor {
@@ -111,9 +123,6 @@ export const subscribeToolOutput = (
     subscription?.unsubscribe();
   };
 };
-
-export const toErrorMessage = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
 
 export const makeFreshEntry = (
   key: string,

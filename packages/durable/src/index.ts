@@ -17,6 +17,7 @@ export {
   DurableEffectInterruptedError,
   DurableEffectJournal,
   computeEffectKey,
+  resolvePolicyForActor,
 } from './durable/effect-journal.ts';
 export type {
   DurableEffectInterruptedErrorOptions,
@@ -43,7 +44,12 @@ export type {
 export { DurableTimerScheduler, timerLogicalId, toTimerEvent } from './durable/timers.ts';
 export type { DurableTimerSchedulerOptions, TimerRecord } from './durable/timers.ts';
 export { JsonlTraceSink, sanitizeInspectionEvent } from './trace/jsonl-sink.ts';
-export type { JsonlTraceSinkOptions, TraceRecord } from './trace/jsonl-sink.ts';
+export type {
+  DeadLetterTraceInput,
+  JsonlTraceSinkOptions,
+  TraceRecord,
+  TraceRecordType,
+} from './trace/jsonl-sink.ts';
 export { RunIndex } from './trace/run-index.ts';
 export type {
   RunIndexEntry,

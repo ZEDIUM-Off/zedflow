@@ -105,10 +105,13 @@ describe('PackagesCommand', () => {
       'packages',
       'install',
       'github.com/acme/tools-pack@v1.0.0',
+      '--kind',
+      'tools',
       '--scope',
       'global',
     ]);
     expect(addGit.code).toBe(0);
+    expect(addGit.stdout).toContain('[tools]');
     expect(addGit.stdout).toContain('[git github.com/acme/tools-pack]');
     expect(gitCalls.some((call) => call.args[0] === 'clone')).toBe(true);
 
@@ -116,15 +119,26 @@ describe('PackagesCommand', () => {
     expect(listAll.code).toBe(0);
     expect(listAll.stdout).toContain('project:');
     expect(listAll.stdout).toContain('global:');
+    expect(listAll.stdout).toContain('[machines]');
+    expect(listAll.stdout).toContain('[tools]');
     expect(listAll.stdout).toContain('[npm]');
     expect(listAll.stdout).toContain('pinned:1.2.0');
     expect(listAll.stdout).toContain('[git github.com/acme/tools-pack]');
-    expect(listAll.stdout).toContain('1 machine, 0 tools');
-    expect(listAll.stdout).toContain('0 machines, 1 tool');
+    expect(listAll.stdout).toContain('1 machine, 0 tools, 0 actors');
+    expect(listAll.stdout).toContain('0 machines, 1 tool, 0 actors');
+
+    const listTools = await runCmd(['packages', 'list', '--kind', 'tools', '--json']);
+    expect(listTools.code).toBe(0);
+    expect(
+      (JSON.parse(listTools.stdout) as { packages: { category: string }[] }).packages,
+    ).toHaveLength(1);
 
     expect((await runCmd(['packages', 'update', '--scope', 'global', '--json'])).code).toBe(0);
     expect((await runCmd(['packages', 'remove', '@acme/flow', '--json'])).code).toBe(0);
     expect((await runCmd(['packages', 'remove', '@acme/flow'])).code).toBe(1);
     expect((await runCmd(['packages', 'unknown'])).code).toBe(1);
+    await expect(runCmd(['packages', 'list', '--kind', 'invalid'])).rejects.toThrow(
+      /Invalid --kind/,
+    );
   });
 });

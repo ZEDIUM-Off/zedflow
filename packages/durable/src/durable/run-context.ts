@@ -4,7 +4,9 @@ import {
   type EventFromLogic,
   type ExecutableEffectFrom,
   type InputFrom,
+  type InspectionEvent,
   type Snapshot,
+  type Subscription,
   stopActor,
 } from 'xstate';
 import {
@@ -32,6 +34,7 @@ export interface DurableRunContextOptions<TLogic extends AnyActorLogic> {
   readonly store: DurableRunStore;
   readonly journal?: DurableEffectJournal;
   readonly waitForTimers: boolean;
+  readonly onSnapshot?: (snapshot: DurableSnapshot<TLogic>) => void;
 }
 
 const isActorCandidate = (value: unknown): value is AnyActor =>
@@ -70,14 +73,6 @@ const runInitialTransition = <TLogic extends AnyActorLogic>(
   return durable.initialTransition(...args);
 };
 
-const hasDelayedEffect = <TLogic extends AnyActorLogic>(
-  effects: readonly DurableEffect<ExecutableEffectFrom<TLogic>>[],
-): boolean =>
-  effects.some(
-    ({ descriptor }) =>
-      descriptor.kind === 'builtin' && 'delay' in descriptor && descriptor.delay !== undefined,
-  );
-
 export class DurableRunContext<TLogic extends AnyActorLogic> {
   public readonly identity: RunIdentity;
   public readonly durable: DurableExecution<TLogic>;
@@ -86,6 +81,7 @@ export class DurableRunContext<TLogic extends AnyActorLogic> {
   readonly #traceSink: JsonlTraceSink;
   readonly #store: DurableRunStore;
   readonly #journal: DurableEffectJournal | undefined;
+  readonly #onSnapshot: ((snapshot: DurableSnapshot<TLogic>) => void) | undefined;
 
   public constructor(options: DurableRunContextOptions<TLogic>) {
     this.identity = options.identity;
@@ -95,10 +91,12 @@ export class DurableRunContext<TLogic extends AnyActorLogic> {
     this.#traceSink = options.traceSink;
     this.#store = options.store;
     this.#journal = options.journal;
+    this.#onSnapshot = options.onSnapshot;
   }
 
   public async initialize(input: InputFrom<TLogic> | undefined): Promise<RunStepState<TLogic>> {
     const [snapshot, effects] = runInitialTransition(this.durable, input);
+    this.#onSnapshot?.(snapshot);
     const checkpoint = await this.#persistAndExecute(snapshot, effects);
     return { snapshot, checkpoint };
   }
@@ -107,7 +105,13 @@ export class DurableRunContext<TLogic extends AnyActorLogic> {
     const saved = await this.#store.loadCheckpoint(this.identity);
     await this.#journal?.load();
     const [snapshot, restoreEffects] = this.durable.restore(saved);
-    await this.durable.executeEffects(restoreEffects);
+    this.#onSnapshot?.(snapshot);
+    this.adapter.restoring = true;
+    try {
+      await this.durable.executeEffects(restoreEffects);
+    } finally {
+      this.adapter.restoring = false;
+    }
     return { snapshot, checkpoint: this.durable.checkpoint(snapshot) };
   }
 
@@ -116,12 +120,18 @@ export class DurableRunContext<TLogic extends AnyActorLogic> {
     event: EventFromLogic<TLogic>,
   ): Promise<RunStepState<TLogic>> {
     const [nextSnapshot, effects] = this.durable.transition(snapshot, event);
+    this.#onSnapshot?.(nextSnapshot);
     const checkpoint = await this.#persistAndExecute(nextSnapshot, effects);
     return { snapshot: nextSnapshot, checkpoint };
   }
 
+  public inspect(observer: (event: InspectionEvent) => void): Subscription {
+    return this.durable.inspect(observer);
+  }
+
   public shouldContinue(checkpoint: DurableCheckpoint): boolean {
     return (
+      this.adapter.events.isAborted ||
       checkpoint.inbox.length > 0 ||
       this.adapter.events.size > 0 ||
       this.adapter.inFlightLogic.size > 0 ||
@@ -130,6 +140,9 @@ export class DurableRunContext<TLogic extends AnyActorLogic> {
   }
 
   public async awaitNextEvent(): Promise<EventFromLogic<TLogic> | undefined> {
+    if (this.adapter.events.isAborted) {
+      return undefined;
+    }
     try {
       return await this.durable.waitForEvent();
     } catch (error) {
@@ -156,9 +169,12 @@ export class DurableRunContext<TLogic extends AnyActorLogic> {
     effects: readonly DurableEffect<ExecutableEffectFrom<TLogic>>[],
   ): Promise<DurableCheckpoint> {
     const preCheckpoint = await this.#store.saveCheckpoint(this.identity, this.durable, snapshot);
+    if (effects.length === 0) {
+      return preCheckpoint;
+    }
     await this.durable.executeEffects(effects);
     const postCheckpoint = this.durable.checkpoint(snapshot);
-    if (postCheckpoint.inbox.length > 0 || hasDelayedEffect(effects)) {
+    if (JSON.stringify(postCheckpoint) !== JSON.stringify(preCheckpoint)) {
       return this.#store.saveCheckpoint(this.identity, this.durable, snapshot);
     }
     return preCheckpoint;

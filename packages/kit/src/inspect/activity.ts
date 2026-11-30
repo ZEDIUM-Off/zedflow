@@ -14,8 +14,10 @@ export interface TraceRecord {
   readonly machineId: string;
   readonly sequence: number;
   readonly timestamp: string;
+  readonly type: InspectionEvent['type'];
   readonly kind: TraceRecordKind;
   readonly eventType: string;
+  readonly actorAddress: string;
   readonly actorId: string;
   readonly rootId: string;
   readonly stateValue?: unknown;
@@ -99,10 +101,19 @@ const extractTransitionPayload = (event: TransitionInspectionEvent): Record<stri
   })),
 });
 
-const extractStateValue = (snapshot: Snapshot<unknown>): unknown =>
-  isRecord(snapshot) && 'value' in snapshot
-    ? normalizeForJson(snapshot['value'], new WeakSet<object>())
-    : undefined;
+const extractActorMeta = (
+  event: InspectionEvent,
+): { readonly actorAddress: string; readonly actorId: string; readonly stateValue: unknown } => {
+  const actorId =
+    event.type === '@xstate.actor' ? event.id : (event.actorRef.sessionId ?? 'unknown');
+  const ref = event.actorRef as unknown;
+  const rawAddr = isRecord(ref) && typeof ref['address'] === 'string' ? ref['address'] : '';
+  const stateValue =
+    isRecord(event.snapshot) && 'value' in event.snapshot
+      ? normalizeForJson(event.snapshot['value'], new WeakSet<object>())
+      : undefined;
+  return { actorAddress: rawAddr.length > 0 ? rawAddr : actorId, actorId, stateValue };
+};
 
 const sanitizeTracePayload = (
   payload: unknown,
@@ -133,18 +144,20 @@ export class ActivityCorrelator {
     const isActor = event.type === '@xstate.actor';
     const rawPayload = isActor ? extractActorPayload(event) : extractTransitionPayload(event);
     const sanitizedPayload = sanitizeTracePayload(rawPayload, this.#credentials);
-    const stateValue = extractStateValue(event.snapshot);
+    const meta = extractActorMeta(event);
     this.#sequence += 1;
     const record: TraceRecord = {
       runId: this.#runId,
       machineId: this.#machineId,
       sequence: this.#sequence,
       timestamp: this.#now().toISOString(),
+      type: event.type,
       kind: isActor ? 'actor' : 'transition',
       eventType: isActor ? event.type : event.eventType,
-      actorId: isActor ? event.id : (event.actorRef.sessionId ?? 'unknown'),
+      actorAddress: meta.actorAddress,
+      actorId: meta.actorId,
       rootId: event.rootId,
-      ...(stateValue !== undefined ? { stateValue } : {}),
+      ...(meta.stateValue !== undefined ? { stateValue: meta.stateValue } : {}),
       sanitizedPayload,
     };
     this.#records.push(record);

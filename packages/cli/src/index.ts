@@ -26,6 +26,8 @@ export type { ResolvedRunEnvironment } from './commands/run-runtime.ts';
 export { RunCommand } from './commands/run.ts';
 export { RunsCommand } from './commands/runs.ts';
 export { ToolsCommand } from './commands/tools.ts';
+export { ActorScanner } from './discovery/actors-scan.ts';
+export type { DiscoveredActor, DiscoveredActorScope } from './discovery/actors-scan.ts';
 export { MachineCatalog } from './discovery/catalog.ts';
 export type { DiscoveredMachine, MachineScope } from './discovery/catalog.ts';
 export { fingerprintDirectory, fingerprintFile } from './discovery/fingerprint.ts';
@@ -33,7 +35,11 @@ export { ToolScanner } from './discovery/tools-scan.ts';
 export type { DiscoveredTool, DiscoveredToolScope } from './discovery/tools-scan.ts';
 export { extractMachineGraph } from './graph/extract.ts';
 export { renderMachineDot, renderMachineMermaid } from './graph/renderers.ts';
-export type { ExtractedMachineGraph, GraphStateSummary } from './graph/renderers.ts';
+export type {
+  ExtractedMachineGraph,
+  GraphDiagnostic,
+  GraphStateSummary,
+} from './graph/renderers.ts';
 export { MachineGraphAnalyzer } from './graph/xstate-graph.ts';
 export type {
   GraphAnalyzeOptions,
@@ -41,6 +47,7 @@ export type {
   MachineGraphAnalysis,
   MachinePathSummary,
   MachineSimulationResult,
+  SimulationEvent,
   SimulationStep,
 } from './graph/xstate-graph.ts';
 export { TsModuleLoader } from './loader/ts-loader.ts';
@@ -64,5 +71,10 @@ export type {
   NpmPackageSource,
   ParsedPackageSource,
 } from './packages/source-parser.ts';
+export {
+  ensureScopeWorkspace,
+  installScopeDependencies,
+  SCOPE_WORKSPACE_GLOBS,
+} from './packages/workspace.ts';
 export { MachineScaffolder, parseTemplateKind } from './scaffold/init.ts';
 export type { ScaffoldMachineOptions, ScaffoldResult } from './scaffold/init.ts';

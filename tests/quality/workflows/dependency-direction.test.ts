@@ -74,9 +74,9 @@ test('the Stately SDK stays banned and package dependencies preserve the v2 4-la
   expect(root).toMatchObject({
     packageManager: 'pnpm@12.18.0',
     devDependencies: {
-      '@statelyai/graph': '2.6.0',
+      '@statelyai/graph': '2.7.0',
       'vite-plus': '1.6.0',
-      xstate: '6.0.0-beta.5',
+      xstate: '6.0.0-beta.6',
       zod: '4.6.7',
       '@zf/ai': 'workspace:*',
       '@zf/config': 'workspace:*',

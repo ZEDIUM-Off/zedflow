@@ -10,6 +10,7 @@
     "bootstrap": "bash scripts/install.sh",
     "test": "vp test run",
     "test:repo": "vp test run tests/ --exclude 'packages/**'",
+    "test:quality": "vp test run tests/quality/",
     "test:attest": "python3 scripts/testing/attest.py tests",
     "test:attested": "python3 scripts/testing/attest.py tests --check",
     "test:pyramid": "python3 scripts/testing/pyramid-gate.py --repository",
@@ -23,8 +24,8 @@
     "@zf/cli": "workspace:*"
   },
   "devDependencies": {
-    "@earendil-works/pi-ai": "1.5.2",
-    "@statelyai/graph": "2.6.0",
+    "@earendil-works/pi-ai": "1.7.0",
+    "@statelyai/graph": "2.7.0",
     "@types/node": "24.10.1",
     "@types/proper-lockfile": "4.1.4",
     "@zf/ai": "workspace:*",
@@ -36,7 +37,7 @@
     "proper-lockfile": "4.1.2",
     "typescript": "5.9.3",
     "vite-plus": "1.6.0",
-    "xstate": "6.0.0-beta.5",
+    "xstate": "6.0.0-beta.6",
     "zod": "4.6.7"
   },
   "engines": {
