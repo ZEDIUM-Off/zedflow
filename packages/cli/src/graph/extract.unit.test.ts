@@ -70,4 +70,27 @@ describe('extractMachineGraph', () => {
       ]),
     );
   });
+
+  test('resolves initial states via getInitialStateNodes for parallel root machines', () => {
+    const parallelMachine = createMachine({
+      id: 'workspace',
+      type: 'parallel',
+      states: {
+        editor: {
+          initial: 'clean',
+          states: { clean: { on: { EDIT: { target: 'dirty' } } }, dirty: {} },
+        },
+        sync: {
+          initial: 'idle',
+          states: { idle: { on: { SYNC: { target: 'pushing' } } }, pushing: {} },
+        },
+      },
+    });
+
+    const extracted = extractMachineGraph(parallelMachine, 16);
+    expect(extracted.initial).toBe('editor');
+    expect(extracted.states.map((state) => state.id)).toEqual(
+      expect.arrayContaining(['editor', 'sync', 'editor.clean', 'sync.idle']),
+    );
+  });
 });

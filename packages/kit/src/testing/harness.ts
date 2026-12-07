@@ -3,6 +3,7 @@ import {
   type Actor,
   type AnyActorLogic,
   createActor,
+  type EventFromLogic,
   type InputFrom,
   type InspectionEvent,
   type OutputFrom,
@@ -18,6 +19,20 @@ export interface MachineHarnessOptions<TLogic extends AnyActorLogic> {
   readonly runId?: string;
   readonly machineId?: string;
   readonly credentials?: CredentialBarrier;
+  readonly simulate?: boolean;
+}
+
+export interface UnhandledEventRecord<TLogic extends AnyActorLogic> {
+  readonly event: EventFromLogic<TLogic>;
+  readonly snapshot: SnapshotFrom<TLogic>;
+}
+
+interface ActorHooks<TLogic extends AnyActorLogic> {
+  readonly inspect: (event: InspectionEvent) => void;
+  readonly onUnhandledEvent: (
+    event: EventFromLogic<TLogic>,
+    snapshot: SnapshotFrom<TLogic>,
+  ) => void;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -41,13 +56,18 @@ const recordStateValue = (trajectory: unknown[], value: unknown): void => {
 
 const createInspectableActor = <TLogic extends AnyActorLogic>(
   logic: TLogic,
-  input: InputFrom<TLogic> | undefined,
-  inspect: (event: InspectionEvent) => void,
+  options: MachineHarnessOptions<TLogic>,
+  hooks: ActorHooks<TLogic>,
 ): Actor<TLogic> =>
-  createActor(
-    logic as AnyActorLogic,
-    input !== undefined ? { input, inspect } : { inspect },
-  ) as Actor<TLogic>;
+  createActor(logic as AnyActorLogic, {
+    ...(options.input !== undefined ? { input: options.input } : {}),
+    ...(options.simulate === true ? { simulate: true } : {}),
+    inspect: hooks.inspect,
+    onUnhandledEvent: hooks.onUnhandledEvent as (
+      event: EventFromLogic<AnyActorLogic>,
+      snapshot: SnapshotFrom<AnyActorLogic>,
+    ) => void,
+  }) as Actor<TLogic>;
 
 const readSnapshotStatus = (snapshot: unknown): string | undefined =>
   isRecord(snapshot) && typeof snapshot['status'] === 'string' ? snapshot['status'] : undefined;
@@ -60,6 +80,8 @@ export class MachineTestHarness<TLogic extends AnyActorLogic> {
   public readonly correlator: ActivityCorrelator;
   readonly #trajectory: unknown[] = [];
   readonly #inspectionEvents: InspectionEvent[] = [];
+  readonly #unhandledEvents: UnhandledEventRecord<TLogic>[] = [];
+  public readonly unhandledEvents: readonly UnhandledEventRecord<TLogic>[] = this.#unhandledEvents;
 
   public constructor(logic: TLogic, options: MachineHarnessOptions<TLogic> = {}) {
     this.correlator = new ActivityCorrelator({
@@ -71,7 +93,13 @@ export class MachineTestHarness<TLogic extends AnyActorLogic> {
       this.#inspectionEvents.push(event);
       this.correlator.inspect(event);
     };
-    this.actor = createInspectableActor(logic, options.input, inspect);
+    const onUnhandledEvent = (
+      event: EventFromLogic<TLogic>,
+      snapshot: SnapshotFrom<TLogic>,
+    ): void => {
+      this.#unhandledEvents.push({ event, snapshot });
+    };
+    this.actor = createInspectableActor(logic, options, { inspect, onUnhandledEvent });
     this.actor.subscribe((snapshot) => {
       recordStateValue(this.#trajectory, readStateValue(snapshot));
     });

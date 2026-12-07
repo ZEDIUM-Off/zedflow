@@ -1,8 +1,8 @@
 schema: 1
 scope: "@zf/cli"
 runtime: v24.16.0/linux/arm64
-inputsSha256: bd572a7bc3cf7370c086ab5a55b4cca18e50a24e67cf941fca3808515c5bf09a
-files[38]{path,sha256,result,passed}:
+inputsSha256: 1399933fee31758ddf8f742bf29f4c6ef63c5148b2de0a41f43e022e748c6344
+files[39]{path,sha256,result,passed}:
   "packages/cli/src/args/parser.unit.test.ts",9d6edf4621eb8d1e5f80d3980e9d64a49f509b09fbdfce00eebd9a057d6f71ad,passed,5
   "packages/cli/src/command.unit.test.ts",cc706053580a6e6ac9242348d331274de1494e2248e6bfae331941b5db7a6372,passed,2
   "packages/cli/src/commands/auth-interaction.unit.test.ts",791c9feacbfd04ed15375911dd1701d45639922b4aa291f8f2a5f73adf39b74a,passed,3
@@ -26,9 +26,10 @@ files[38]{path,sha256,result,passed}:
   "packages/cli/src/discovery/catalog.unit.test.ts",3f3ae83e4aef6683993ba659fa1c2676bbd5d32b24ac39de5ca84186d384f763,passed,1
   "packages/cli/src/discovery/fingerprint.unit.test.ts",acba4521294262c917e51ef0e503718e4542e916384b4064540ae2d1f586aefc,passed,1
   "packages/cli/src/discovery/tools-scan.unit.test.ts",f2ee75d0d6a3050321f1c3e338d20716b75668d43aaa84fec10a2fa548234031,passed,1
-  "packages/cli/src/graph/extract.unit.test.ts",41c3e1e8a7c922314fd2e541790153452708d68ae29adf6e2071d50590d648be,passed,3
+  "packages/cli/src/graph/extract.unit.test.ts",420c0fb8ec3f4e29adf02bf02a21e5cc2f82142993eb24a869cfd255ec6b1194,passed,4
   "packages/cli/src/graph/renderers.unit.test.ts",e2a624281cc8d1b80aa2a1f61cd57c979c50f9b41b49c0bf793c7a288cfbd8b5,passed,1
-  "packages/cli/src/graph/xstate-graph.unit.test.ts",ff1f0816bac6563a2d3b825c761c0cead9bf4f30ed122c3c869e8276badd4b27,passed,4
+  "packages/cli/src/graph/simulate.unit.test.ts",b25178300e1270e3d5f7b5ed6c7b09b816f259b22df8803c25b4a30cc919db5a,passed,2
+  "packages/cli/src/graph/xstate-graph.unit.test.ts",b63f3c65fa7249d60f23dc5e4ab7e1d45941ade8c8b0c2fda8dd932af6b3b7ea,passed,5
   "packages/cli/src/loader/ts-loader.unit.test.ts",539bb585b0e8bb14307ab37c7b722778f55ab3d851cd0461ecba4df13d915d58,passed,2
   "packages/cli/src/output/presenter.unit.test.ts",70138b8092d1067bf78faedff0cfebb51fd6b5c4444debceebcb3edf6927ff5f,passed,2
   "packages/cli/src/packages/disk-installer.unit.test.ts",d3ec4685f1714e9766b567fad02dabd984d714ba2f52d85f688cd47c4d00e38b,passed,3

@@ -42,7 +42,7 @@ const renderPackageJson = (ctx: TemplateRenderContext): string =>
       zedflow: { machines: ['.'] },
       dependencies: {
         '@zf/kit': 'workspace:*',
-        xstate: '6.0.0-beta.5',
+        xstate: '6.0.0-beta.11',
       },
     },
     null,

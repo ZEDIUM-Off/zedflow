@@ -1,6 +1,6 @@
 import { createGraph } from '@statelyai/graph';
 import type { AnyStateMachine } from 'xstate';
-import { type DirectedGraphNode, toDirectedGraph } from 'xstate/graph';
+import { type DirectedGraphNode, getInitialStateNodes, toDirectedGraph } from 'xstate/graph';
 import type { ExtractedMachineGraph, GraphStateSummary } from './renderers.ts';
 
 interface GraphEdgeConfig {
@@ -62,6 +62,23 @@ const collectNodeEdges = (
   return edges;
 };
 
+const resolveInitialStateId = (
+  machine: AnyStateMachine,
+  knownIds: ReadonlySet<string>,
+  fallback: string | undefined,
+): string | undefined => {
+  for (const node of getInitialStateNodes(machine.root)) {
+    if (node.path.length === 0) {
+      continue;
+    }
+    const id = nodePathId(node);
+    if (knownIds.has(id)) {
+      return id;
+    }
+  }
+  return fallback;
+};
+
 export const extractMachineGraph = (
   machine: AnyStateMachine,
   maxStates: number,
@@ -70,8 +87,7 @@ export const extractMachineGraph = (
   const rawNodes = collectDirectedNodes(directed, maxStates);
   const states = rawNodes.map(summarizeNode);
   const knownIds = new Set(states.map((state) => state.id));
-  const initialTarget = directed.stateNode.initial.target?.[0];
-  const initial = initialTarget !== undefined ? nodePathId(initialTarget) : states[0]?.id;
+  const initial = resolveInitialStateId(machine, knownIds, states[0]?.id);
   const edges = rawNodes.reduce<GraphEdgeConfig[]>(
     (acc, node) => [...acc, ...collectNodeEdges(node, knownIds, acc.length)],
     [],

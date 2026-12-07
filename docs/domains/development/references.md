@@ -23,11 +23,11 @@ Read published channels with `pnpm view xstate dist-tags --json`.
 
 | Path | Pin | Read it for |
 |---|---|---|
-| `references/pi` | Pi `1.5.2` | Pi AI, Pi agent core, Pi coding tools, Code Mode, and the `agent` loop oracle. |
-| `references/stately/xstate` | XState `6.0.0-beta.5` | XState 6 source, guide, durable execution, changelog, and `xstate` CLI. |
-| `references/stately/graph` | `@statelyai/graph` `2.6.0` | Local behavioral graph extraction (`fromXStateMachine`) with XState 6 support. |
+| `references/pi` | Pi `1.7.0` | Pi AI, Pi agent core, Pi coding tools, Code Mode, and the `agent` loop oracle. |
+| `references/stately/xstate` | XState `6.0.0-beta.11` | XState 6 source, guide, durable execution, changelog, and `xstate` CLI. |
+| `references/stately/graph` | `@statelyai/graph` `2.7.1` | Local behavioral graph extraction (`fromXStateMachine`) with XState 6 support. |
 | `references/stately/docs` | `main` | Stately documentation and XState v6 release notes. |
-| `references/stately/agent` | Release tag | `@statelyai/agent` reference patterns. |
+| `references/stately/agent` | `@statelyai/agent` `2.0.0-alpha.43` | `@statelyai/agent` reference patterns. |
 
 `@statelyai/inspect` is legacy (XState 5 only) and is not a reference.
 `@statelyai/sdk` is forbidden in Zedflow.

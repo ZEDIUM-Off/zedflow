@@ -108,4 +108,54 @@ describe('MachineGraphAnalyzer', () => {
     expect(sim.finalValue).toBe('done');
     expect(sim.finalStatus).toBe('done');
   });
+
+  test('reports structured ContractViolationSummary on invariant and ensures failures', () => {
+    const ledger = createMachine({
+      id: 'ledger',
+      context: { balance: 5 },
+      invariants: {
+        nonNegative: ({ snapshot }) => snapshot.context.balance >= 0,
+      },
+      initial: 'open',
+      states: {
+        open: {
+          on: {
+            DEBIT: ({ context, event }) => ({
+              context: { balance: context.balance - ((event as { amount?: number }).amount ?? 1) },
+            }),
+            BAD_POST: ({ context }) => ({
+              context: { balance: context.balance },
+              ensures: {
+                changed: ({ before, after }) => after.context.balance !== before.context.balance,
+              },
+            }),
+          },
+        },
+      },
+    });
+    const analyzer = new MachineGraphAnalyzer();
+
+    const invSim = analyzer.simulate(ledger, [
+      { type: 'DEBIT', amount: 2 },
+      { type: 'DEBIT', amount: 10 },
+      { type: 'DEBIT', amount: 1 },
+    ]);
+    expect(invSim.finalStatus).toBe('error');
+    expect(invSim.steps).toHaveLength(3);
+    expect(invSim.violation).toMatchObject({
+      kind: 'invariant',
+      assertion: 'nonNegative',
+      machineId: 'ledger',
+      eventType: 'DEBIT',
+    });
+
+    const ensuresSim = analyzer.simulate(ledger, [{ type: 'BAD_POST' }]);
+    expect(ensuresSim.finalStatus).toBe('error');
+    expect(ensuresSim.violation).toMatchObject({
+      kind: 'ensures',
+      assertion: 'changed',
+      machineId: 'ledger',
+      eventType: 'BAD_POST',
+    });
+  });
 });

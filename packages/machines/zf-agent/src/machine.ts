@@ -40,6 +40,10 @@ const baseAgentMachine = setup({
       STOP: types<Record<string, never>>(),
     },
     output: types<AgentOutput>(),
+    rejections: {
+      'agent.busy': types<void>(),
+      'agent.idle': types<void>(),
+    },
   },
   actors: createKitActorPlaceholders(),
 }).createMachine({
@@ -56,12 +60,16 @@ const baseAgentMachine = setup({
       on: {
         PROMPT: ({ context, event }) => handlePrompt(context, event.text),
         RESET: () => ({ context: resetAgentHistory() }),
+        STEER: ({ reject }) => reject([{ type: 'agent.idle' }]),
+        CANCEL: ({ reject }) => reject([{ type: 'agent.idle' }]),
         STOP: { target: 'stopped' },
       },
     },
     turn: {
       initial: 'callingModel',
       on: {
+        PROMPT: ({ reject }) => reject([{ type: 'agent.busy' }]),
+        RESET: ({ reject }) => reject([{ type: 'agent.busy' }]),
         STEER: ({ context, event }) => ({ context: queueSteeringPrompt(context, event.text) }),
         CANCEL: () => handleCancel(),
         STOP: { target: '#agent.stopped' },

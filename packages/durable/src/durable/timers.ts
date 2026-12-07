@@ -1,5 +1,7 @@
 import type { AnyEventObject, TimerKey } from 'xstate';
 
+export const MAX_HOST_TIMEOUT_MS = 2_147_483_647;
+
 export interface TimerRecord {
   readonly id: string;
   readonly sourceAddress: string;
@@ -120,16 +122,24 @@ export class DurableTimerScheduler {
 
   #armHostTimer(record: TimerRecord): void {
     const remaining = Math.max(0, record.scheduledAt + record.delay - this.#now());
-    const handle = setTimeout(() => {
-      this.#handles.delete(record.id);
-      const current = this.#timers.get(record.id);
-      if (current === undefined || current.fired || current.occurrence !== record.occurrence) {
-        return;
-      }
-      const firedRecord: TimerRecord = { ...current, fired: true };
-      this.#timers.set(record.id, firedRecord);
-      this.#onFire?.(firedRecord);
-    }, remaining);
+    const chunked = remaining > MAX_HOST_TIMEOUT_MS;
+    const handle = setTimeout(
+      () => {
+        this.#handles.delete(record.id);
+        const current = this.#timers.get(record.id);
+        if (current === undefined || current.fired || current.occurrence !== record.occurrence) {
+          return;
+        }
+        if (chunked && current.scheduledAt + current.delay > this.#now()) {
+          this.#armHostTimer(current);
+          return;
+        }
+        const firedRecord: TimerRecord = { ...current, fired: true };
+        this.#timers.set(record.id, firedRecord);
+        this.#onFire?.(firedRecord);
+      },
+      chunked ? MAX_HOST_TIMEOUT_MS : remaining,
+    );
     this.#handles.set(record.id, handle);
   }
 

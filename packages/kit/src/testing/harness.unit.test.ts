@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { setup, types } from 'xstate';
+import { createAsyncLogic, setup, types } from 'xstate';
 import { MachineTestHarness } from './harness.ts';
 
 describe('MachineTestHarness', () => {
@@ -47,6 +47,79 @@ describe('MachineTestHarness', () => {
     harness.assertOutput({ finalCount: 5 });
     expect(() => harness.assertVisited('missing')).toThrow(/Expected machine to visit/);
     expect(() => harness.assertOutput({ finalCount: 99 })).toThrow(/Output mismatch/);
+    harness.stop();
+  });
+
+  test('records unhandled events via XState onUnhandledEvent', () => {
+    const machine = setup({
+      schemas: {
+        events: {
+          START: types<Record<string, never>>(),
+          NOOP: types<Record<string, never>>(),
+        },
+      },
+    }).createMachine({
+      id: 'unhandled',
+      initial: 'idle',
+      states: {
+        idle: { on: { START: { target: 'active' } } },
+        active: {},
+      },
+    });
+
+    const harness = new MachineTestHarness(machine).start();
+    harness.send({ type: 'NOOP' });
+    expect(harness.unhandledEvents).toHaveLength(1);
+    expect(harness.unhandledEvents[0]?.event).toEqual({ type: 'NOOP' });
+    expect(harness.unhandledEvents[0]?.snapshot.value).toBe('idle');
+    harness.send({ type: 'START' });
+    expect(harness.unhandledEvents).toHaveLength(1);
+    harness.stop();
+  });
+
+  test('supports XState simulate mode to complete a pending invoked child deterministically', () => {
+    let aborted = false;
+    const machine = setup({
+      schemas: {
+        context: types<{ result: string }>(),
+        output: types<{ result: string }>(),
+      },
+      actors: {
+        fetchData: createAsyncLogic<string>({
+          run: ({ signal }) =>
+            new Promise<string>(() => {
+              signal.addEventListener('abort', () => {
+                aborted = true;
+              });
+            }),
+        }),
+      },
+    }).createMachine({
+      id: 'simulated',
+      context: { result: '' },
+      initial: 'loading',
+      states: {
+        loading: {
+          invoke: {
+            id: 'loader',
+            src: 'fetchData',
+            onDone: ({ output }) => ({ target: 'done', context: { result: output } }),
+          },
+        },
+        done: {
+          type: 'final',
+          output: ({ context }) => ({ result: context.result }),
+        },
+      },
+    });
+
+    const harness = new MachineTestHarness(machine, { simulate: true }).start();
+    expect(harness.snapshot().value).toBe('loading');
+    expect(harness.actor.simulate).toBeDefined();
+    harness.actor.simulate?.childDone({ id: 'loader', output: 'stubbed' });
+    expect(harness.snapshot().value).toBe('done');
+    harness.assertOutput({ result: 'stubbed' });
+    expect(aborted).toBe(true);
     harness.stop();
   });
 });

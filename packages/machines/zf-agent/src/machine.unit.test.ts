@@ -27,6 +27,56 @@ describe('agent machine structure and dynamic controls', () => {
     expect(ctx.tools).toEqual(['readonly']);
     harness.stop();
   });
+
+  test('rejects STEER and CANCEL while idle with typed agent.idle reason', () => {
+    const harness = new MachineTestHarness(createAgentMachine(), {
+      input: { model: TEST_MODEL },
+    }).start();
+
+    expect(harness.snapshot().check({ type: 'STEER', text: 'too early' })).toEqual({
+      status: 'rejected',
+      rejections: [{ source: 'agent.idle', reasons: [{ type: 'agent.idle' }] }],
+    });
+    expect(harness.snapshot().check({ type: 'CANCEL' })).toEqual({
+      status: 'rejected',
+      rejections: [{ source: 'agent.idle', reasons: [{ type: 'agent.idle' }] }],
+    });
+    harness.send({ type: 'STEER', text: 'too early' });
+    expect(harness.unhandledEvents).toHaveLength(0);
+    harness.stop();
+  });
+
+  test('rejects PROMPT and RESET while in turn with typed agent.busy reason', async () => {
+    const fake = createFakeKitActors({
+      modelResponses: [
+        async () => {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          return { text: 'Done' };
+        },
+      ],
+    });
+    const harness = new MachineTestHarness(createAgentMachine(fake.actors), {
+      input: { model: TEST_MODEL },
+    }).start();
+
+    harness.send({ type: 'PROMPT', text: 'Start turn' });
+    expect(harness.snapshot().check({ type: 'PROMPT', text: 'overlap' })).toEqual({
+      status: 'rejected',
+      rejections: [{ source: 'agent.turn', reasons: [{ type: 'agent.busy' }] }],
+    });
+    expect(harness.snapshot().check({ type: 'RESET' })).toEqual({
+      status: 'rejected',
+      rejections: [{ source: 'agent.turn', reasons: [{ type: 'agent.busy' }] }],
+    });
+    harness.send({ type: 'PROMPT', text: 'overlap' });
+    expect(harness.unhandledEvents).toHaveLength(0);
+
+    const settled = await harness.waitForState(
+      (snap) => snap.value === 'idle' && snap.context.turnCount === 1,
+    );
+    expect(settled.context.lastReply).toBe('Done');
+    harness.stop();
+  });
 });
 
 describe('agent machine Pi-loop steering and stopping', () => {

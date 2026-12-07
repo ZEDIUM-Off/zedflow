@@ -17,14 +17,14 @@
     "test:attested": "python3 ../../scripts/testing/attest.py cli --check"
   },
   "dependencies": {
-    "@statelyai/graph": "2.7.0",
+    "@statelyai/graph": "2.7.1",
     "@zf/ai": "workspace:*",
     "@zf/config": "workspace:*",
     "@zf/durable": "workspace:*",
     "@zf/kit": "workspace:*",
     "@zf/machines": "workspace:*",
     "@zf/tools": "workspace:*",
-    "xstate": "6.0.0-beta.6",
+    "xstate": "6.0.0-beta.11",
     "zod": "4.6.7"
   }
 }

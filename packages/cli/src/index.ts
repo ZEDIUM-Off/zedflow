@@ -42,6 +42,7 @@ export type {
 } from './graph/renderers.ts';
 export { MachineGraphAnalyzer } from './graph/xstate-graph.ts';
 export type {
+  ContractViolationSummary,
   GraphAnalyzeOptions,
   GraphRenderFormat,
   MachineGraphAnalysis,

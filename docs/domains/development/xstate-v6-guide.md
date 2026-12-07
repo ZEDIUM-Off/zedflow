@@ -4,7 +4,7 @@ description: Read before writing XState v6 machines, durable execution code, or 
 
 # XState v6 guide
 
-XState v6 (`6.0.0-beta.5`) is the runtime and canonical definition format for every Zedflow machine.
+XState v6 (`6.0.0-beta.11`) is the runtime and canonical definition format for every Zedflow machine.
 Read the official XState v6 guide before duplicating any state-machine concept in Zedflow.
 
 ## Official and local sources
@@ -21,7 +21,7 @@ Read [references.md](references.md) for commands that inspect submodule pins and
 XState v6 durable execution runs strictly in memory.
 `@zf/durable` owns disk I/O, locking, effect journaling, replay safety, and trace persistence around it.
 
-| Concern | `xstate/durable` (`6.0.0-beta.5`) | `@zf/durable` |
+| Concern | `xstate/durable` (`6.0.0-beta.11`) | `@zf/durable` |
 |---|---|---|
 | Deterministic transitions | Computes pure `[nextSnapshot, effects]` and `enq.step()` calls. | Never alters transition semantics; saves checkpoints before executing effects (effect sandwich). |
 | Checkpoints | Produces serializable `{ snapshot, nextTransitionIndex, inbox }` via `durable.checkpoint(state)`. | Persists checkpoints atomically via `CheckpointBackend` (`openFsBackend` or `openMemoryBackend`). |

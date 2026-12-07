@@ -119,4 +119,4 @@ export type {
   ScriptedToolOutcome,
 } from './testing/fakes.ts';
 export { MachineTestHarness } from './testing/harness.ts';
-export type { MachineHarnessOptions } from './testing/harness.ts';
+export type { MachineHarnessOptions, UnhandledEventRecord } from './testing/harness.ts';

@@ -1,12 +1,5 @@
 import { getGraphIssues, getShortestPaths, type GraphIssue } from '@statelyai/graph';
-import {
-  type AnyStateMachine,
-  type EventObject,
-  initialTransition,
-  type StateValue,
-  type TransitionCheck,
-  transition,
-} from 'xstate';
+import type { AnyStateMachine } from 'xstate';
 import { extractMachineGraph } from './extract.ts';
 import {
   type GraphDiagnostic,
@@ -14,10 +7,17 @@ import {
   renderMachineDot,
   renderMachineMermaid,
 } from './renderers.ts';
+import {
+  type ContractViolationSummary,
+  type MachineSimulationResult,
+  type SimulationEvent,
+  type SimulationStep,
+  simulateMachine,
+} from './simulate.ts';
+
+export type { ContractViolationSummary, MachineSimulationResult, SimulationEvent, SimulationStep };
 
 export type GraphRenderFormat = 'mermaid' | 'dot' | 'json';
-
-export type SimulationEvent = EventObject & Readonly<Record<string, unknown>>;
 
 export interface GraphAnalyzeOptions {
   readonly maxStates?: number;
@@ -38,57 +38,6 @@ export interface MachineGraphAnalysis {
   readonly diagnostics: readonly GraphDiagnostic[];
   readonly shortestPaths: readonly MachinePathSummary[];
 }
-
-export interface SimulationStep {
-  readonly index: number;
-  readonly event: SimulationEvent | null;
-  readonly value: StateValue;
-  readonly status: string;
-  readonly check?: TransitionCheck<EventObject>;
-}
-
-export interface MachineSimulationResult {
-  readonly id: string;
-  readonly initial: StateValue;
-  readonly steps: readonly SimulationStep[];
-  readonly finalValue: StateValue;
-  readonly finalStatus: string;
-}
-
-interface SnapshotView {
-  readonly value: StateValue;
-  readonly status: string;
-  readonly check: (event: EventObject) => TransitionCheck<EventObject>;
-}
-
-const readSnapshotView = (raw: unknown): SnapshotView => {
-  const record = raw as {
-    readonly value?: StateValue;
-    readonly status?: unknown;
-    readonly check?: (event: EventObject) => TransitionCheck<EventObject>;
-  };
-  return {
-    value: record.value ?? '',
-    status: typeof record.status === 'string' ? record.status : 'active',
-    check:
-      typeof record.check === 'function'
-        ? (event: EventObject) => record.check?.(event) ?? { status: 'unhandled' }
-        : () => ({ status: 'unhandled' }),
-  };
-};
-
-const stepMachine = (
-  machine: AnyStateMachine,
-  rawCurrent: unknown,
-  event: SimulationEvent,
-): readonly [unknown, SnapshotView] => {
-  const tuple: readonly [unknown, unknown] = transition(
-    machine,
-    rawCurrent as Parameters<typeof transition>[1],
-    event,
-  );
-  return [tuple[0], readSnapshotView(tuple[0])];
-};
 
 export class MachineGraphAnalyzer {
   readonly #defaultMaxStates: number;
@@ -142,27 +91,6 @@ export class MachineGraphAnalyzer {
     events: readonly SimulationEvent[],
     input?: unknown,
   ): MachineSimulationResult {
-    const initialTuple: readonly [unknown, unknown] = initialTransition(machine, input);
-    let rawCurrent: unknown = initialTuple[0];
-    let current = readSnapshotView(rawCurrent);
-    const initial = current.value;
-    const steps: SimulationStep[] = [
-      { index: 0, event: null, value: current.value, status: current.status },
-    ];
-    for (const [idx, event] of events.entries()) {
-      if (current.status !== 'active') {
-        break;
-      }
-      const check = current.check(event);
-      [rawCurrent, current] = stepMachine(machine, rawCurrent, event);
-      steps.push({ index: idx + 1, event, value: current.value, status: current.status, check });
-    }
-    return {
-      id: machine.id,
-      initial,
-      steps,
-      finalValue: current.value,
-      finalStatus: current.status,
-    };
+    return simulateMachine(machine, events, input);
   }
 }

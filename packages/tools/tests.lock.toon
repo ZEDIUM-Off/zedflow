@@ -1,7 +1,7 @@
 schema: 1
 scope: "@zf/tools"
 runtime: v24.16.0/linux/arm64
-inputsSha256: 69244efab3f90798fa6cc6610140c1061aa95d7c81246c6b13b9cc0155a9ad70
+inputsSha256: 6e1062b59dd70643edbe6e2ec0e806f4115996c5f63422d05157f1226322338c
 files[8]{path,sha256,result,passed}:
   "packages/tools/src/custom/define-tool.unit.test.ts",2c01aeabd0e7ef1026af073f27a5a68f8c7f0b69f6c660d922f25469f058afc3,passed,9
   "packages/tools/src/custom/policy.unit.test.ts",c11ffa42c2e3e5340d90959f6e157e04af2ee5ffd7cb8efabc27fe55ec1bce84,passed,5

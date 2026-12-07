@@ -10,7 +10,7 @@ import {
   RunLayout,
 } from '@zf/durable';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
-import { createAsyncLogic, createMachine, setup, types } from 'xstate';
+import { ContractViolationError, createAsyncLogic, createMachine, setup, types } from 'xstate';
 
 const tempDirs: string[] = [];
 
@@ -248,5 +248,97 @@ describe('durable execution lifecycle on real disk', () => {
 
     const files = await readdir(dir);
     expect(files).toEqual([]);
+  });
+
+  test('preserves restored absolute timer deadline when host clock rolls back behind scheduledAt', async () => {
+    const dir = await makeTempDir();
+    const layout = new RunLayout(dir);
+    const delayedMachine = createMachine({
+      id: 'rollbackDeadlineMachine',
+      version: '1.0.0',
+      initial: 'waiting',
+      states: {
+        waiting: { after: { '1m': { target: 'timedOut' } } },
+        timedOut: { type: 'final' },
+      },
+    });
+
+    let clock = 10_000;
+    const firstRunner = new DurableRunner({
+      backend: new FsCheckpointBackend({ layout }),
+      layout,
+      now: () => clock,
+      liveTimers: false,
+    });
+    const parked = await firstRunner.start({ runId: 'timer-rollback-1', logic: delayedMachine });
+    expect(parked.status).toBe('waiting');
+
+    // Host clock steps backward below scheduledAt (10_000); deadline remains 70_000.
+    clock = 5_000;
+    const rollbackRunner = new DurableRunner({
+      backend: new FsCheckpointBackend({ layout }),
+      layout,
+      now: () => clock,
+      liveTimers: false,
+    });
+    const beforeDeadline = await rollbackRunner.resume('timer-rollback-1', delayedMachine);
+    expect(beforeDeadline.status).toBe('waiting');
+
+    clock = 69_999;
+    const justBefore = await rollbackRunner.resume('timer-rollback-1', delayedMachine);
+    expect(justBefore.status).toBe('waiting');
+
+    clock = 70_000;
+    const atDeadline = await rollbackRunner.resume('timer-rollback-1', delayedMachine);
+    expect(atDeadline.status).toBe('done');
+    expect(atDeadline.snapshot.value).toBe('timedOut');
+  });
+
+  test('preserves last valid checkpoint and skips effects when a transition violates machine invariants', async () => {
+    const dir = await makeTempDir();
+    const layout = new RunLayout(dir);
+    let sideEffects = 0;
+    const guardedMachine = setup({
+      schemas: {
+        context: types<{ balance: number }>(),
+        events: { DEBIT: types<{ amount: number }>() },
+      },
+    }).createMachine({
+      id: 'guardedLedger',
+      initial: 'open',
+      context: { balance: 10 },
+      invariants: {
+        nonNegativeBalance: ({ snapshot }) => snapshot.context.balance >= 0,
+      },
+      states: {
+        open: {
+          on: {
+            DEBIT: ({ context, event }, enq) => {
+              enq(() => {
+                sideEffects += 1;
+              });
+              return { context: { balance: context.balance - event.amount } };
+            },
+          },
+        },
+      },
+    });
+
+    const runner = new DurableRunner({
+      backend: new FsCheckpointBackend({ layout }),
+      layout,
+    });
+    await runner.start({ runId: 'ledger-1', logic: guardedMachine });
+    const afterValid = await runner.send('ledger-1', guardedMachine, { type: 'DEBIT', amount: 4 });
+    expect(afterValid.snapshot.context).toEqual({ balance: 6 });
+    expect(sideEffects).toBe(1);
+
+    await expect(
+      runner.send('ledger-1', guardedMachine, { type: 'DEBIT', amount: 10 }),
+    ).rejects.toBeInstanceOf(ContractViolationError);
+    expect(sideEffects).toBe(1);
+
+    const recovered = await runner.resume('ledger-1', guardedMachine);
+    expect(recovered.snapshot.context).toEqual({ balance: 6 });
   });
 });

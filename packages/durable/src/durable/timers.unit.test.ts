@@ -1,5 +1,11 @@
-import { describe, expect, test } from 'vite-plus/test';
-import { DurableTimerScheduler, type TimerRecord, timerLogicalId, toTimerEvent } from './timers.ts';
+import { describe, expect, test, vi } from 'vite-plus/test';
+import {
+  DurableTimerScheduler,
+  MAX_HOST_TIMEOUT_MS,
+  type TimerRecord,
+  timerLogicalId,
+  toTimerEvent,
+} from './timers.ts';
 
 describe('DurableTimerScheduler', () => {
   test('schedules, deduplicates by occurrence, and advances deterministically', () => {
@@ -57,5 +63,35 @@ describe('DurableTimerScheduler', () => {
     scheduler.dispose();
 
     expect(fired.map((item) => item.id)).toEqual([timerLogicalId('wf', { id: 'soon' })]);
+  });
+
+  test('chunks live host timers beyond MAX_HOST_TIMEOUT_MS and respects cancel across slices', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(1_000);
+      const fired: TimerRecord[] = [];
+      const scheduler = new DurableTimerScheduler({
+        live: true,
+        onFire: (record) => fired.push(record),
+      });
+      scheduler.schedule('wf', { id: 'long', occurrence: 1 }, MAX_HOST_TIMEOUT_MS + 5_000);
+      scheduler.schedule('wf', { id: 'cancelled', occurrence: 1 }, MAX_HOST_TIMEOUT_MS + 8_000);
+
+      vi.advanceTimersByTime(MAX_HOST_TIMEOUT_MS);
+      expect(fired).toEqual([]);
+
+      expect(scheduler.cancel('wf', { id: 'cancelled' })).toBe(true);
+      vi.advanceTimersByTime(4_999);
+      expect(fired).toEqual([]);
+
+      vi.advanceTimersByTime(1);
+      expect(fired.map((item) => item.id)).toEqual([timerLogicalId('wf', { id: 'long' })]);
+
+      vi.advanceTimersByTime(10_000);
+      expect(fired).toHaveLength(1);
+      scheduler.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

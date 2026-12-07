@@ -1,7 +1,7 @@
 schema: 1
 scope: "@zf/kit"
 runtime: v24.16.0/linux/arm64
-inputsSha256: 7382787743dbb59d88e0fe610b04678334f05781e11ffe8b62ea9bb9bdd2d91a
+inputsSha256: 77dcce46d7c5671287f702b7e8d05da1dd75b8b4d18bdee580187f728105e62b
 files[33]{path,sha256,result,passed}:
   "packages/kit/src/actors/agent-turn-helpers.unit.test.ts",81df72cc05c2ca6d5e5b59acb52eda408ed77674524634b0e29d49193c131681,passed,3
   "packages/kit/src/actors/agent-turn.unit.test.ts",c4de67a15ed15872ecd95e263e2939af297bc20def44513b42e0ce737e58c985,passed,5
@@ -29,7 +29,7 @@ files[33]{path,sha256,result,passed}:
   "packages/kit/src/templates/classifier-router.unit.test.ts",e10b33a341ad3567ea054d6f12bed5b7ccddf9ca96038bc5fca8a2af296cda25,passed,1
   "packages/kit/src/templates/scaffold.unit.test.ts",5daa3c3a3afa28675be7f2d5935d07e72d7d507368ca805d6a5b7db5dbc7d605,passed,2
   "packages/kit/src/testing/fakes.unit.test.ts",87612546a88331b9d5e05442f4b31dd10e419e559b9c6bcd57f4510040c9d379,passed,1
-  "packages/kit/src/testing/harness.unit.test.ts",2c6c15e19d30308bbc3c2d70b4b4802737cbda77d49f6041945f9d5389d3b453,passed,1
+  "packages/kit/src/testing/harness.unit.test.ts",57a2f4f8482a8961fe244f20def193495d4f6f480556b12160778cf8b1ca691e,passed,3
   "packages/kit/src/testing/scripted-classify-caller.unit.test.ts",e876074fb3d231291df834b3b14818241b416b06f34cd1a5d5ffc7b7147a08c8,passed,1
   "packages/kit/src/testing/scripted-image-caller.unit.test.ts",3fa13c78a01410f95e7a8a1dc1de369483c958eb4f949a937bd834af5ee7291f,passed,1
   "packages/kit/src/testing/scripted-model-caller.unit.test.ts",d4b18cd20def3410cdf86e09e7e190338a1f04870a205482ca97e1ad4aebd787,passed,1
