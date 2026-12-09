@@ -1,14 +1,14 @@
 import type { AnyActorLogic, AnyStateMachine, EventObject } from 'xstate';
-import type { ParsedCliArgs } from '../args/parser.ts';
+import { parseCliArgs, type ParsedCliArgs } from '../args/parser.ts';
 import { type DiscoveredMachine, MachineCatalog } from '../discovery/catalog.ts';
 import {
   type GraphRenderFormat,
   MachineGraphAnalyzer,
   type MachineSimulationResult,
 } from '../graph/xstate-graph.ts';
-import { TsModuleLoader } from '../loader/ts-loader.ts';
-import { MachineScaffolder, parseTemplateKind } from '../scaffold/init.ts';
-import { type CliContext, parseScopeOption } from './context.ts';
+import { instantiateMachine } from './machine-config.ts';
+import { ConfigDocumentStore } from './config-store.ts';
+import type { CliContext } from './context.ts';
 
 const VALID_FORMATS: readonly GraphRenderFormat[] = ['mermaid', 'dot', 'json'];
 
@@ -71,17 +71,13 @@ const simulateWithFallback = (
 };
 
 export class MachinesCommand {
-  readonly #loader = new TsModuleLoader(true);
   readonly #analyzer = new MachineGraphAnalyzer();
-  readonly #scaffolder = new MachineScaffolder();
 
   public async execute(ctx: CliContext, parsed: ParsedCliArgs): Promise<number> {
     const action = parsed.subargs[0];
     switch (action) {
       case 'list':
         return this.#list(ctx);
-      case 'init':
-        return this.#init(ctx, parsed);
       case 'info':
         return this.#info(ctx, parsed);
       case 'validate':
@@ -92,7 +88,7 @@ export class MachinesCommand {
         return this.#simulate(ctx, parsed);
       default:
         ctx.presenter.error(
-          'Usage: zf machines <list|init <name>|info <id>|validate <id>|graph <id>|simulate <id>>',
+          'Usage: zf machines <list|info <id>|validate <id>|graph <id>|simulate <id>>',
         );
         return 1;
     }
@@ -101,30 +97,8 @@ export class MachinesCommand {
   async #list(ctx: CliContext): Promise<number> {
     const catalog = new MachineCatalog(ctx.paths);
     const machines = await catalog.list();
-    const summaries = machines.map(({ builtin: _ignored, ...rest }) => rest);
+    const summaries = machines.map(({ logic: _logic, machinePackage: _pkg, ...rest }) => rest);
     ctx.presenter.data({ machines: summaries }, formatMachineList(machines));
-    return 0;
-  }
-
-  async #init(ctx: CliContext, parsed: ParsedCliArgs): Promise<number> {
-    const name = parsed.subargs[1];
-    if (name === undefined || name.length === 0) {
-      ctx.presenter.error(
-        'Usage: zf machines init <name> [--template <kind>] [--scope project|global]',
-      );
-      return 1;
-    }
-    const scope = parseScopeOption(parsed.flags.scope, 'project');
-    const template = parseTemplateKind(parsed.flags.template);
-    const result = await this.#scaffolder.scaffold({
-      id: name,
-      targetDir: ctx.paths.machinesDir(scope),
-      template,
-    });
-    ctx.presenter.data(
-      result,
-      `Created ${result.template} machine "${result.id}" in ${result.dir} (${String(result.files.length)} files)`,
-    );
     return 0;
   }
 
@@ -133,7 +107,7 @@ export class MachinesCommand {
     if (entry === undefined) {
       return 1;
     }
-    const { builtin: _ignored, ...summary } = entry;
+    const { logic: _logic, machinePackage: _pkg, ...summary } = entry;
     ctx.presenter.data(
       summary,
       `${entry.id} v${entry.version} [${entry.scope}]\n${entry.description}\nSource: ${entry.source}`,
@@ -146,7 +120,7 @@ export class MachinesCommand {
     if (entry === undefined) {
       return 1;
     }
-    const machine = await this.#loadStateMachine(entry);
+    const machine = await this.#loadStateMachine(ctx, entry);
     const analysis = this.#analyzer.analyze(machine);
     const valid = analysis.issues.length === 0;
     ctx.presenter.data(
@@ -161,7 +135,7 @@ export class MachinesCommand {
     if (entry === undefined) {
       return 1;
     }
-    const machine = await this.#loadStateMachine(entry);
+    const machine = await this.#loadStateMachine(ctx, entry);
     const format = parseGraphFormat(parsed.flags.format);
     const options =
       parsed.flags.maxStates !== undefined ? { maxStates: parsed.flags.maxStates } : {};
@@ -179,7 +153,7 @@ export class MachinesCommand {
     if (entry === undefined) {
       return 1;
     }
-    const machine = await this.#loadStateMachine(entry);
+    const machine = await this.#loadStateMachine(ctx, entry);
     const events = parseEventFlag(parsed.flags.event);
     const simulation = simulateWithFallback(this.#analyzer, machine, events, parsed.flags.config);
     const summary = `${simulation.id}: ${JSON.stringify(simulation.initial)} -> ${JSON.stringify(simulation.finalValue)} (${simulation.finalStatus}, ${String(simulation.steps.length)} steps)`;
@@ -203,11 +177,13 @@ export class MachinesCommand {
     return entry;
   }
 
-  async #loadStateMachine(entry: DiscoveredMachine): Promise<AnyStateMachine> {
-    const logic =
-      entry.builtin !== undefined
-        ? entry.builtin.machinePackage.createLogic(undefined)
-        : (await this.#loader.loadMachine(entry.entryPath ?? '')).logic;
+  async #loadStateMachine(ctx: CliContext, entry: DiscoveredMachine): Promise<AnyStateMachine> {
+    const { value } = await new ConfigDocumentStore().resolveEntry(
+      ctx,
+      parseCliArgs(['machines']),
+      entry,
+    );
+    const logic = instantiateMachine(entry, value);
     if (!isStateMachine(logic)) {
       throw new Error(`Machine "${entry.id}" does not export an XState state machine`);
     }

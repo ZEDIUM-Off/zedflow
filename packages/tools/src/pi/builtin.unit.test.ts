@@ -1,20 +1,20 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { createToolRunContext } from '../custom/run-context.ts';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 import {
   createAllTools,
   createBuiltinToolSet,
-  getBuiltinToolReplayPolicy,
-  getPresetToolNames,
-  isBuiltinToolName,
-  listBuiltinToolNames,
+  createCodingTools,
+  createReadOnlyTools,
 } from './builtin.ts';
 
+const ctx = createToolRunContext('test');
 const tempDirs: string[] = [];
 
 const makeTempDir = async (): Promise<string> => {
-  const dir = await mkdtemp(join(tmpdir(), 'zf-tools-builtin-'));
+  await mkdir('.artifacts', { recursive: true });
+  const dir = await mkdtemp('.artifacts/zf-tools-builtin-');
   tempDirs.push(dir);
   return dir;
 };
@@ -23,38 +23,25 @@ afterEach(async () => {
   await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
 });
 
+const expectSymbolFree = (value: unknown): void => {
+  if (typeof value !== 'object' || value === null) {
+    return;
+  }
+  expect(Object.getOwnPropertySymbols(value)).toEqual([]);
+  Object.values(value).forEach(expectSymbolFree);
+};
+
 describe('pi builtin tools facade', () => {
-  test('lists all 7 builtin tool names as a fresh copy', () => {
-    const names = listBuiltinToolNames();
-    expect(names).toEqual(['read', 'edit', 'write', 'bash', 'grep', 'find', 'ls']);
-    expect(isBuiltinToolName('read')).toBe(true);
-    expect(isBuiltinToolName('ls')).toBe(true);
-    expect(isBuiltinToolName('custom_tool')).toBe(false);
-  });
-
-  test('classifies readonly builtin tools as safe for replay and mutating or unknown tools as unsafe', () => {
-    expect(getBuiltinToolReplayPolicy('read')).toBe('safe');
-    expect(getBuiltinToolReplayPolicy('grep')).toBe('safe');
-    expect(getBuiltinToolReplayPolicy('find')).toBe('safe');
-    expect(getBuiltinToolReplayPolicy('ls')).toBe('safe');
-    expect(getBuiltinToolReplayPolicy('bash')).toBe('unsafe');
-    expect(getBuiltinToolReplayPolicy('edit')).toBe('unsafe');
-    expect(getBuiltinToolReplayPolicy('write')).toBe('unsafe');
-    expect(getBuiltinToolReplayPolicy('unknown_tool')).toBe('unsafe');
-  });
-
-  test('expands builtin preset names for coding, readonly, and all', () => {
-    expect(getPresetToolNames('coding')).toEqual(['read', 'bash', 'edit', 'write']);
-    expect(getPresetToolNames('readonly')).toEqual(['read', 'grep', 'find', 'ls']);
-    expect(getPresetToolNames('all')).toEqual([
-      'read',
-      'edit',
-      'write',
-      'bash',
-      'grep',
-      'find',
-      'ls',
-    ]);
+  test('all preset factories return normalized Symbol-free tool schemas', () => {
+    for (const factory of [createReadOnlyTools, createCodingTools, createAllTools]) {
+      for (const tool of factory(process.cwd())) {
+        expectSymbolFree(tool.inputSchema);
+        expectSymbolFree(tool.outputSchema);
+        expect(tool.validateInput).toBeTypeOf('function');
+        expect(tool.execute).toBeTypeOf('function');
+        expect(tool.format).toBeTypeOf('function');
+      }
+    }
   });
 
   test('createAllTools combines coding and readonly tools without duplicate read', async () => {
@@ -68,34 +55,30 @@ describe('pi builtin tools facade', () => {
 
   test('createBuiltinToolSet switches cleanly across presets', async () => {
     const cwd = await makeTempDir();
-    expect(createBuiltinToolSet(cwd, 'coding').map((tool) => tool.name)).toEqual([
+    expect(createBuiltinToolSet('coding', cwd).map((tool) => tool.name)).toEqual([
       'read',
       'bash',
       'edit',
       'write',
     ]);
-    expect(createBuiltinToolSet(cwd, 'readonly').map((tool) => tool.name)).toEqual([
+    expect(createBuiltinToolSet('readonly', cwd).map((tool) => tool.name)).toEqual([
       'read',
       'grep',
       'find',
       'ls',
     ]);
-    expect(createBuiltinToolSet(cwd, 'all').map((tool) => tool.name)).toHaveLength(7);
+    expect(createBuiltinToolSet('all', cwd).map((tool) => tool.name)).toHaveLength(7);
   });
 
   test('created read tool executes against a real file in cwd', async () => {
     const cwd = await makeTempDir();
     await writeFile(join(cwd, 'hello.txt'), 'hello zedflow\n', 'utf8');
-    const readTool = createBuiltinToolSet(cwd, 'readonly').find((tool) => tool.name === 'read');
+    const readTool = createBuiltinToolSet('readonly', cwd).find((tool) => tool.name === 'read');
     expect(readTool).toBeDefined();
     if (readTool === undefined) {
       return;
     }
-    const result = await readTool.execute('call-read-1', { path: 'hello.txt' });
-    const firstBlock = result.content[0];
-    expect(firstBlock?.type).toBe('text');
-    if (firstBlock?.type === 'text') {
-      expect(firstBlock.text).toContain('hello zedflow');
-    }
+    const result = await readTool.execute({ path: 'hello.txt' }, ctx);
+    expect(result.text).toContain('hello zedflow');
   });
 });

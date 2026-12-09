@@ -1,52 +1,105 @@
 ---
-description: Read before designing `@zf/kit` primitives or authoring a Zedflow machine package.
+description: Read before you author tools, bind kit actors, or compose agent machines.
 ---
 
 # Kit methodology
 
-`@zf/kit` carries the Zedflow methodology around XState v6.
-XState executes statecharts; `@zf/kit` defines how agentic machines package contracts, invoke AI/tools, assemble requests, and run deterministic tests.
+Code uses `@zf/kit` beside native XState machines rather than replacing statechart semantics.
+The operator chooses individual actors, tool arrays, request builders, and child machines.
 
-## Machine package anatomy
+## Machine authoring
 
-Every Zedflow machine is a standard pnpm/npm package with its own `package.json`:
+The operator exports native TypeScript machines directly or through ordinary npm packages.
+Code optionally declares package metadata and configuration contracts through `defineMachinePackage`.
+The operator manages package dependencies with pnpm.
+Read the [architecture guide](architecture.md) for machine registration and configuration precedence.
 
-```text
-<machine-dir>/
-  package.json          # Package metadata, exports, and npm/workspace dependencies
-  machine.zf.json       # Zedflow manifest: id, entry, settings schema ref, exported tools
-  src/
-    machine.ts          # Native XState v6 setup().createMachine(...) definition
-    index.ts            # Re-exports only (zf/index-exports-only)
-  tools/                # Optional machine-scoped Zod tools exported to other machines
-  tests/                # Package business tests using @zf/kit fakes
+## Individual actor placeholders
+
+| Placeholder | Contract |
+|---|---|
+| `modelCall` | Code performs one model call without forcing tool execution. |
+| `classifyCall` | Code returns a schema-validated classification. |
+| `imageCall` | Code performs an image-capable model call. |
+| `toolCall` | Code executes one validated tool invocation with durable memo and output forwarding. |
+
+The operator imports only required placeholders into `setup({ actors })`.
+Code tags placeholders so `bindKitActors(machine, actors)` recognizes them independently of registration names.
+Code binds placeholders recursively through registered child machines.
+Code preserves custom actors and leaves the original machine unchanged.
+Code rejects execution through an unbound placeholder with an actionable diagnostic.
+
+```ts
+import { bindKitActors, createKitActors, modelCall, toolCall } from '@zf/kit';
+import { setup } from 'xstate';
+
+const machine = setup({ actors: { modelCall, toolCall } }).createMachine({
+  initial: 'idle',
+  states: { idle: {} },
+});
+// The operator supplies implementations at the execution boundary.
+const runnable = bindKitActors(machine, createKitActors({ modelCaller, toolExecutor }));
 ```
 
-Run `zf machines init <name>` to scaffold this layout with a ready `package.json` and native XState v6 starter machine.
+## Tool contracts
 
-## Core `@zf/kit` primitives
+The operator defines tools through `defineTool({ name, description, replay, run })`.
+Code extracts input and output JSON Schemas from TypeScript signatures during compilation or loading.
+Code caches schemas by content hash under `.zedflow/cache/tool-schemas/`.
+Code validates both input and output at runtime.
+The operator supplies optional Zod `input` and `output` overrides for unsupported TypeScript types.
+The operator supplies `format(output)` when model-visible text differs from structured output.
 
-| Primitive | Purpose |
-|---|---|
-| `defineMachinePackage` | Declares a machine package contract (id, version, tags, XState v6 factory) without wrapping XState semantics. |
-| `modelCall` | XState v6 async actor executing one atomic streaming or non-streaming call through `@zf/ai` with abort propagation (never forces tool execution). |
-| `classifyCall` | XState v6 async actor returning a Zod-validated structured classification result. |
-| `imageCall` | XState v6 async actor for image-capable model calls through `@zf/ai`. |
-| `toolCall` | XState v6 async actor executing one validated tool invocation from `@zf/tools`, bridging `api.memo()` to `enq.step()` and `api.output()` to `tool.output` events. |
-| `createAgentTurnLogic` | Composable XState v6 turn actor (`callingModel` -> `executingTools` -> `done \| failed \| cancelled`) for workflows that explicitly invoke a full turn with step-by-step durability. |
-| `createKitEffectPolicyResolver` | Connects `@zf/tools` replay policies (`'safe'` vs `'unsafe'`) and structured `interrupted`/`restart_limit` outcomes to `@zf/durable`. |
-| Request assembly | Composable TypeScript builders over `@earendil-works/pi-agent-core` primitives; supports custom context-factory machines. |
-| Inspection enrichment | Attaches machine id, run id, and request/tool metadata to native XState `inspect()` frames without mutating XState internals. |
-| Test fakes | Deterministic scripted `modelCall`, `classifyCall`, `imageCall`, and `toolCall` providers for zero-network unit and business tests. |
+```ts
+import { defineTool } from '@zf/tools';
 
-## Free and programmable context
+export const sum = defineTool({
+  name: 'sum',
+  description: 'Sum values',
+  replay: 'safe',
+  run: (input: { values: number[] }): { total: number } => ({
+    total: input.values.reduce((total, value) => total + value, 0),
+  }),
+  format: (output) => String(output.total),
+});
+```
 
-Zedflow never forces a single prompt template or hidden transcript loop.
-A machine author writes ordinary TypeScript functions or dedicated context-factory machines to assemble each `Request` (`system`, `messages`, `tools`, `options`).
-Keep request assembly deterministic and traceable so every `modelCall` records its exact inputs.
+Code executes `ZedflowTool[]` through `DirectToolExecutor({ tools })`.
+Code normalizes Pi built-ins from `createReadOnlyTools`, `createCodingTools`, and `createAllTools` to the same contract.
+Code exposes Symbol-free JSON Schemas to models.
 
-## Reference built-in machine
+The operator chooses `safe` only when repeating interrupted execution preserves correctness.
+Code blocks interrupted `unsafe` replay and returns partial output for recovery.
+Code connects tool policies through `createKitEffectPolicyResolver(tools)`.
+Code maps `api.memo()` to durable steps and `api.output()` to tool output events.
 
-- `@zf/machines/zf-agent` (`packages/machines/zf-agent`, CLI id `agent`): unified hierarchical XState v6 Pi-style agent loop (`idle`, `turn: { callingModel, executingTools }`, `compacting`, `stopped`) supporting dynamic `SET_MODEL`, `SET_THINKING`, `SET_TOOLS`, `PROMPT`, `STEER`, `CANCEL`, and `RESET`.
+## Programmable requests
 
-Coding behavior comes from the tools supplied to `agent` (for example `createCodingTools` or `createReadOnlyTools` from `@zf/tools`), not from a separate `coding-agent` machine.
+The operator assembles requests with ordinary TypeScript or dedicated context-factory machines.
+Code supports request elements for system instructions, history, tools, and custom sections.
+The operator keeps request assembly deterministic and traceable.
+
+## Composable agent
+
+```ts
+import { agentMachine } from '@zf/machines/zf-agent';
+
+const researcher = agentMachine.configure({
+  tools: [sum],
+  autoStop: true,
+  maxTokens: 10_000,
+  maxCostUsd: 1,
+});
+```
+
+Code exposes configured tools through `researcher.tools`.
+Code keeps executable tools and `buildRequest` hooks outside serializable context.
+The operator provides `prompt` through invocation input for immediate execution.
+Code uses `autoStop: true` to finish after a reply without tool calls.
+Code accumulates model usage and stops when token or cost budgets reach their limits.
+Code returns `stopReason: 'error'` and `lastError` when a model call fails with `autoStop: true`.
+Code exports `defaultAgentConfig`, `agentConfigSchema`, and `agentPackage` for composition and validation.
+
+The operator observes progress through native `onSnapshot` and completion through `onDone`.
+Read the [XState guide](xstate-v6-guide.md) for durable child invocation.
+Read the [testing guide](qa-and-testing.md) for `fakeMachine` and isolated real children.

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
 
 const runIdPattern = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
@@ -11,6 +12,13 @@ export const assertValidRunId = (runId: string): string => {
     );
   }
   return runId;
+};
+
+const hashScopeKey = (scopeKey: string): string => {
+  if (scopeKey.length === 0) {
+    throw new Error('Request scopeKey must be a non-empty string');
+  }
+  return createHash('sha256').update(scopeKey).digest('hex');
 };
 
 export class RunLayout {
@@ -33,7 +41,7 @@ export class RunLayout {
   }
 
   public effectsFile(runId: string): string {
-    return join(this.runDir(runId), 'effects.json');
+    return join(this.runDir(runId), 'effects.jsonl');
   }
 
   public traceFile(runId: string): string {
@@ -44,11 +52,15 @@ export class RunLayout {
     return join(this.runDir(runId), 'meta.json');
   }
 
-  public indexFile(): string {
-    return join(this.#runsDir, 'index.json');
+  public runLockTarget(runId: string): string {
+    return this.runDir(runId);
   }
 
-  public requestsFile(): string {
-    return join(this.#runsDir, 'requests.json');
+  public requestsDir(): string {
+    return join(this.#runsDir, '_requests');
+  }
+
+  public requestFile(scopeKey: string): string {
+    return join(this.requestsDir(), `${hashScopeKey(scopeKey)}.json`);
   }
 }

@@ -2,7 +2,7 @@ import type { AuthInteraction } from '@zf/ai';
 import { ScopePaths } from '@zf/config';
 import type { KitActors } from '@zf/kit';
 import { parseCliArgs, type ParsedCliArgs } from './args/parser.ts';
-import type { CliContext, GitRunner, PnpmRunner } from './commands/context.ts';
+import type { CliContext } from './commands/context.ts';
 import { type CommandHandler, createCommandHandlers } from './commands/registry.ts';
 import { CliPresenter, type CommandWriter } from './output/presenter.ts';
 
@@ -15,23 +15,19 @@ export interface CommandOptions {
   readonly globalDir?: string;
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly kitActors?: Partial<KitActors>;
-  readonly pnpmRunner?: PnpmRunner;
-  readonly gitRunner?: GitRunner;
   readonly authInteraction?: AuthInteraction;
 }
 
 const USAGE_TEXT = [
-  'Usage: zf <run|runs|config|auth|models|machines|tools|packages> [options]',
+  'Usage: zf <run|runs|config|auth|models|machines> [options]',
   '',
   'Commands:',
   '  run       Run or resume a durable state machine',
   '  runs      List, inspect, or read traces for durable runs',
-  '  config    Inspect, get, or set layered configuration (global, project, or --machine)',
+  '  config    Validate, inspect, or get layered configuration',
   '  auth      Manage provider credentials (login [--oauth], status, logout, --profile/--machine)',
   '  models    List or check registered models',
-  '  machines  List, scaffold, inspect, validate, graph, or simulate machines',
-  '  tools     List discovered tools and replay policies across scopes',
-  '  packages  Install, update, remove, or list npm/git/local Zedflow packages',
+  '  machines  List, inspect, validate, graph, or simulate machines',
   '',
   'Run Options:',
   '  --resume <runId>       Resume an existing durable run',
@@ -49,10 +45,8 @@ const USAGE_TEXT = [
 
 const buildCollaborators = (
   options: CommandOptions,
-): Pick<CliContext, 'kitActors' | 'pnpmRunner' | 'gitRunner' | 'authInteraction'> => ({
+): Pick<CliContext, 'kitActors' | 'authInteraction'> => ({
   ...(options.kitActors !== undefined ? { kitActors: options.kitActors } : {}),
-  ...(options.pnpmRunner !== undefined ? { pnpmRunner: options.pnpmRunner } : {}),
-  ...(options.gitRunner !== undefined ? { gitRunner: options.gitRunner } : {}),
   ...(options.authInteraction !== undefined ? { authInteraction: options.authInteraction } : {}),
 });
 

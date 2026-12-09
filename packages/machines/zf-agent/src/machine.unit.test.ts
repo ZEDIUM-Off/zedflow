@@ -1,6 +1,9 @@
+import { createCodingTools } from '@zf/tools';
+import { createReadOnlyTools } from '@zf/tools';
 import { assertJsonSerializable, createFakeKitActors, MachineTestHarness } from '@zf/kit';
 import { describe, expect, test } from 'vite-plus/test';
-import { agentPackage, createAgentMachine } from './machine.ts';
+import { agentPackage, agentMachine } from './machine.ts';
+import { parseAgentConfig } from './config.ts';
 
 const TEST_MODEL = { provider: 'fake', id: 'chat-a' };
 
@@ -8,29 +11,29 @@ describe('agent machine structure and dynamic controls', () => {
   test('agentPackage exposes id "agent" and hierarchical turn states', () => {
     expect(agentPackage.id).toBe('agent');
     expect(agentPackage.version).toBe('0.1.0');
-    const logic = agentPackage.createLogic(undefined);
+    const logic = agentPackage.createLogic(parseAgentConfig({}));
     expect(logic.id).toBe('agent');
     const states = Object.keys(logic.config.states ?? {});
-    expect(states).toEqual(['idle', 'turn', 'compacting', 'stopped']);
+    expect(states).toEqual(['starting', 'idle', 'turn', 'compacting', 'stopped']);
   });
 
   test('applies SET_MODEL, SET_THINKING, and SET_TOOLS while idle without restarting', () => {
-    const harness = new MachineTestHarness(createAgentMachine(), {
-      input: { model: TEST_MODEL },
+    const harness = new MachineTestHarness(agentMachine, {
+      input: { model: TEST_MODEL, tools: createCodingTools('.') },
     }).start();
     harness.send({ type: 'SET_MODEL', model: { provider: 'fake', id: 'chat-b' } });
     harness.send({ type: 'SET_THINKING', thinking: 'high' });
-    harness.send({ type: 'SET_TOOLS', tools: ['readonly'] });
+    harness.send({ type: 'SET_TOOLS', tools: createReadOnlyTools('.') });
     const ctx = harness.snapshot().context;
     expect(ctx.model).toEqual({ provider: 'fake', id: 'chat-b' });
     expect(ctx.thinking).toBe('high');
-    expect(ctx.tools).toEqual(['readonly']);
+    expect(ctx.toolSpecs.map((tool) => tool.name)).toEqual(['read', 'grep', 'find', 'ls']);
     harness.stop();
   });
 
   test('rejects STEER and CANCEL while idle with typed agent.idle reason', () => {
-    const harness = new MachineTestHarness(createAgentMachine(), {
-      input: { model: TEST_MODEL },
+    const harness = new MachineTestHarness(agentMachine, {
+      input: { model: TEST_MODEL, tools: createCodingTools('.') },
     }).start();
 
     expect(harness.snapshot().check({ type: 'STEER', text: 'too early' })).toEqual({
@@ -55,8 +58,9 @@ describe('agent machine structure and dynamic controls', () => {
         },
       ],
     });
-    const harness = new MachineTestHarness(createAgentMachine(fake.actors), {
-      input: { model: TEST_MODEL },
+    const harness = new MachineTestHarness(agentMachine, {
+      actors: fake.actors,
+      input: { model: TEST_MODEL, tools: createCodingTools('.') },
     }).start();
 
     harness.send({ type: 'PROMPT', text: 'Start turn' });
@@ -90,8 +94,9 @@ describe('agent machine Pi-loop steering and stopping', () => {
         { text: 'Second steered pass' },
       ],
     });
-    const harness = new MachineTestHarness(createAgentMachine(fake.actors), {
-      input: { model: TEST_MODEL },
+    const harness = new MachineTestHarness(agentMachine, {
+      actors: fake.actors,
+      input: { model: TEST_MODEL, tools: createCodingTools('.') },
     }).start();
     harness.send({ type: 'PROMPT', text: 'Draft solution' });
     harness.send({ type: 'STEER', text: 'Refine solution' });
@@ -122,8 +127,9 @@ describe('agent machine Pi-loop steering and stopping', () => {
         },
       },
     });
-    const harness = new MachineTestHarness(createAgentMachine(fake.actors), {
-      input: { model: TEST_MODEL },
+    const harness = new MachineTestHarness(agentMachine, {
+      actors: fake.actors,
+      input: { model: TEST_MODEL, tools: createCodingTools('.') },
     }).start();
     harness.send({ type: 'PROMPT', text: 'Read two files' });
     await harness.waitForState((snap) => snap.matches({ turn: 'executingTools' }));
@@ -144,8 +150,9 @@ describe('agent machine Pi-loop steering and stopping', () => {
       ],
       toolHandlers: { read: () => ({ text: 'ok' }) },
     });
-    const harness = new MachineTestHarness(createAgentMachine(fake.actors), {
-      input: { model: TEST_MODEL },
+    const harness = new MachineTestHarness(agentMachine, {
+      actors: fake.actors,
+      input: { model: TEST_MODEL, tools: createCodingTools('.') },
     }).start();
     harness.send({ type: 'PROMPT', text: 'Hi' });
     await harness.waitForState((snap) => snap.value === 'idle' && snap.context.turnCount === 1);
@@ -154,4 +161,13 @@ describe('agent machine Pi-loop steering and stopping', () => {
     const output = await harness.waitForDone();
     expect(output).toMatchObject({ turnCount: 1, lastReply: 'Final answer', toolCallsExecuted: 1 });
   });
+});
+
+test('configure validates every layer, leaves defaults unchanged, and binds only the two required actors', () => {
+  expect(() => agentMachine.configure({ maxTokens: 0 })).toThrow();
+  const configured = agentMachine.configure({ maxTurns: 3 }).configure({ autoStop: true });
+  expect(configured.agentConfig).toMatchObject({ maxTurns: 3, autoStop: true });
+  expect(agentMachine.agentConfig).toMatchObject({ maxTurns: 12, autoStop: false });
+  expect(Object.keys(configured.sources.actors)).toEqual(['modelCall', 'toolCall']);
+  expect(agentPackage.config?.parse({ maxTurns: 3 })).toMatchObject({ maxTurns: 3 });
 });

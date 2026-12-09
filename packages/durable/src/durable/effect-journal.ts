@@ -2,6 +2,7 @@ import type { AnyActor } from 'xstate';
 import type {
   CheckpointBackend,
   EffectJournalEntry,
+  EffectJournalEvent,
   EffectJournalState,
   EffectReplayPolicy,
 } from '../backends/contract.ts';
@@ -18,6 +19,8 @@ import {
   patchEntry,
   subscribeToolOutput,
 } from './effect-policy.ts';
+
+import { EffectJournalWriter } from './effect-journal-writer.ts';
 
 export {
   DurableEffectInterruptedError,
@@ -60,19 +63,21 @@ export class DurableEffectJournal {
   readonly #partialFlusher: PartialFlusher;
   #entries: Record<string, EffectJournalEntry> = {};
   #steps: Record<string, unknown> = {};
-  #writeTail: Promise<void> = Promise.resolve();
+  readonly #writer: EffectJournalWriter;
 
   public constructor(options: DurableEffectJournalOptions) {
     this.#runId = assertValidRunId(options.runId);
     this.#backend = options.backend;
+    this.#writer = new EffectJournalWriter(options.backend, this.#runId);
     this.#restartLimit = options.restartLimit ?? DEFAULT_RESTART_LIMIT;
     this.#now = options.now ?? Date.now;
     const delayMs = options.persistWithinMs ?? DEFAULT_PERSIST_WITHIN_MS;
-    this.#partialFlusher = createPartialFlusher(delayMs, () => this.#persist());
+    this.#partialFlusher = createPartialFlusher(delayMs, () => this.flush());
   }
 
   public async load(): Promise<void> {
-    const loaded = await this.#backend.loadEffects?.(this.#runId);
+    await this.#backend.repairEffects(this.#runId);
+    const loaded = await this.#backend.loadEffects(this.#runId);
     if (loaded !== undefined) {
       this.#entries = { ...loaded.entries };
       this.#steps = { ...loaded.steps };
@@ -80,12 +85,12 @@ export class DurableEffectJournal {
   }
 
   public async flush(): Promise<void> {
-    if (this.#partialFlusher.isDirty()) {
-      await this.#persist();
-    } else {
-      this.#partialFlusher.clear();
+    for (const key of this.#partialFlusher.drain()) {
+      if (this.#entries[key] !== undefined) {
+        await this.#persist({ kind: 'entry', entry: this.#entries[key] });
+      }
     }
-    await this.#writeTail;
+    await this.#writer.flush();
   }
 
   public snapshot(): EffectJournalState {
@@ -109,7 +114,8 @@ export class DurableEffectJournal {
     if (existing?.status === 'in_flight') {
       return this.#recoverInFlight(existing, actor, exec, resolution);
     }
-    await this.#persist(makeFreshEntry(effectKey, resolution?.policy ?? 'unsafe', this.#now));
+    const entry = makeFreshEntry(effectKey, resolution?.policy ?? 'unsafe', this.#now);
+    await this.#persist({ kind: 'entry', entry });
     return this.#executeWithCapture(effectKey, actor, exec);
   }
 
@@ -123,7 +129,7 @@ export class DurableEffectJournal {
     const result = await exec();
     if (!Object.hasOwn(this.#steps, stepKey)) {
       this.#steps[stepKey] = result;
-      await this.#persist();
+      await this.#persist({ kind: 'step', key: stepKey, value: result });
     }
     return this.#steps[stepKey] as TOutput;
   }
@@ -137,7 +143,7 @@ export class DurableEffectJournal {
     }
     await exec();
     const fresh = makeFreshEntry(actionKey, 'unsafe', this.#now);
-    await this.#persist(patchEntry(fresh, { status: 'committed' }, this.#now));
+    await this.#persist({ kind: 'entry', entry: { ...fresh, status: 'committed' } });
   }
 
   async #recoverInFlight(
@@ -155,9 +161,12 @@ export class DurableEffectJournal {
           : undefined;
     if (reason !== undefined) {
       const input = { entry: existing, actor, reason, ...(resolution ? { resolution } : {}) };
-      return settleInterruptedEntry(input, (next) => this.#persist(next), this.#now);
+      const save = (e: EffectJournalEntry): Promise<void> =>
+        this.#persist({ kind: 'entry', entry: e });
+      return settleInterruptedEntry(input, save, this.#now);
     }
-    await this.#persist(patchEntry(existing, { attempts: existing.attempts + 1 }, this.#now));
+    const entry = patchEntry(existing, { attempts: existing.attempts + 1 }, this.#now);
+    await this.#persist({ kind: 'entry', entry });
     return this.#executeWithCapture(existing.key, actor, exec);
   }
 
@@ -167,13 +176,14 @@ export class DurableEffectJournal {
     exec: () => PromiseLike<unknown>,
   ): Promise<unknown> {
     const getCur = (): EffectJournalEntry | undefined => this.#entries[effectKey];
-    const save = (e: EffectJournalEntry): Promise<void> => this.#persist(e);
+    const save = (entry: EffectJournalEntry): Promise<void> =>
+      this.#persist({ kind: 'entry', entry });
     const unsubscribe = subscribeToolOutput(actor, (chunk) => {
       const cur = getCur();
       if (cur?.status === 'in_flight') {
-        const next = patchEntry(cur, { partialOutput: `${cur.partialOutput}${chunk}` }, this.#now);
-        this.#entries[effectKey] = next;
-        this.#partialFlusher.schedule();
+        const partialOutput = `${cur.partialOutput}${chunk}`;
+        this.#entries[effectKey] = patchEntry(cur, { partialOutput }, this.#now);
+        this.#partialFlusher.schedule(effectKey);
       }
     });
     try {
@@ -189,22 +199,11 @@ export class DurableEffectJournal {
     }
   }
 
-  #persist(entry?: EffectJournalEntry): Promise<void> {
-    this.#partialFlusher.clear();
-    if (entry !== undefined) {
-      this.#entries[entry.key] = entry;
+  #persist(event: EffectJournalEvent): Promise<void> {
+    if (event.kind === 'entry') {
+      this.#entries[event.entry.key] = event.entry;
+      this.#partialFlusher.clear(event.entry.key);
     }
-    const save = this.#backend.saveEffects;
-    if (save === undefined) {
-      return Promise.resolve();
-    }
-    const state = this.snapshot();
-    const runWrite = (): Promise<void> => save.call(this.#backend, this.#runId, state);
-    const next = this.#writeTail.then(runWrite, runWrite);
-    this.#writeTail = next.then(
-      () => undefined,
-      () => undefined,
-    );
-    return next;
+    return this.#writer.append(event);
   }
 }

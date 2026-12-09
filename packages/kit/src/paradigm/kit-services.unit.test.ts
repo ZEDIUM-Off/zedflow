@@ -4,12 +4,13 @@ import { RequestAssembler } from '../request/assemble.ts';
 import { HistoryElement } from '../request/history-element.ts';
 import { ScriptedModelCaller } from '../testing/scripted-model-caller.ts';
 import { ScriptedToolExecutor } from '../testing/scripted-tool-executor.ts';
-import { createKitActorPlaceholders, createKitActors } from './kit-services.ts';
+import { modelCall } from './bind-kit-actors.ts';
+import { createKitActors } from './kit-services.ts';
 
-describe('createKitActors & createKitActorPlaceholders', () => {
+describe('createKitActors', () => {
   test('wires standard actors via native machine.provide({ actors })', async () => {
     const baseMachine = setup({
-      actors: createKitActorPlaceholders(),
+      actors: { modelCall },
     }).createMachine({
       id: 'kit-wired',
       initial: 'calling',
@@ -32,20 +33,21 @@ describe('createKitActors & createKitActorPlaceholders', () => {
 
     const unprovided = createActor(baseMachine);
     unprovided.start();
-    await expect(toPromise(unprovided)).rejects.toThrow(/must be provided/);
+    await expect(toPromise(unprovided)).rejects.toThrow(/bindKitActors/);
 
     const actors = createKitActors({
       modelCaller: new ScriptedModelCaller([{ text: 'hello' }]),
       toolExecutor: new ScriptedToolExecutor(),
     });
-    const wired = createActor(baseMachine.provide({ actors })).start();
+    const wired = createActor(
+      baseMachine.provide({ actors: { modelCall: actors.modelCall } }),
+    ).start();
     await expect(toPromise(wired)).resolves.toBe('ok');
   });
 
   test('falls back classifyCall to ModelClassifyCaller and rejects unconfigured imageCall', async () => {
     const actors = createKitActors({
       modelCaller: new ScriptedModelCaller([{ text: '{"label":"yes","confidence":1}' }]),
-      toolExecutor: new ScriptedToolExecutor(),
     });
     const classifyActor = createActor(actors.classifyCall, {
       input: { modelRef: 'fake/model', prompt: 'Is this ok?', labels: ['yes', 'no'] },
@@ -57,5 +59,9 @@ describe('createKitActors & createKitActorPlaceholders', () => {
       input: { modelRef: 'fake/img', prompt: 'Draw' },
     }).start();
     await expect(toPromise(imageActor)).rejects.toThrow(/Image caller was not configured/);
+    const toolActor = createActor(actors.toolCall, {
+      input: { toolCallId: '1', name: 'echo', arguments: {} },
+    }).start();
+    await expect(toPromise(toolActor)).rejects.toThrow(/Tool executor was not configured/);
   });
 });

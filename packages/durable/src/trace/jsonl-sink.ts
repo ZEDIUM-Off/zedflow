@@ -1,6 +1,11 @@
-import { appendFile, mkdir, readFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
-import { redactSensitive } from '@zf/config';
+import { readFile } from 'node:fs/promises';
+import { isNotFoundError } from './run-meta.ts';
+import { TraceBatchWriter, type TraceAppend } from './trace-batch-writer.ts';
+import {
+  TracePayloadSanitizer,
+  type TracePayloadLimits,
+  readActorAddress,
+} from './trace-payload.ts';
 import type {
   AnyEventObject,
   DeadLetterDetail,
@@ -28,107 +33,33 @@ export interface DeadLetterTraceInput {
   readonly detail?: DeadLetterDetail;
 }
 
-export interface JsonlTraceSinkOptions {
+export interface JsonlTraceSinkOptions extends TracePayloadLimits {
+  readonly append?: TraceAppend;
   readonly runId: string;
   readonly filePath?: string;
   readonly now?: () => number;
 }
 
-const maxSanitizeDepth = 10;
-
-const isNotFoundError = (error: unknown): boolean =>
-  typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT';
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null;
-
-const readActorAddress = (value: unknown, fallback = 'unknown'): string => {
-  if (!isRecord(value)) {
-    return fallback;
-  }
-  if (typeof value['address'] === 'string' && value['address'].length > 0) {
-    return value['address'];
-  }
-  if (typeof value['id'] === 'string' && value['id'].length > 0) {
-    return value['id'];
-  }
-  return fallback;
-};
-
-const isActorLike = (value: Record<string, unknown>): boolean =>
-  typeof value['send'] === 'function' && typeof value['getSnapshot'] === 'function';
-
-const sanitizePrimitive = (value: unknown): unknown => {
-  if (value === null || typeof value === 'string' || typeof value === 'number') {
-    return value;
-  }
-  if (typeof value === 'boolean') {
-    return value;
-  }
-  if (typeof value === 'bigint' || typeof value === 'symbol') {
-    return value.toString();
-  }
-  return typeof value === 'function' ? '[Function]' : undefined;
-};
-
-const sanitizeObject = (
-  value: Record<string, unknown>,
-  seen: WeakSet<object>,
-  depth: number,
-): unknown => {
-  if (value instanceof Error) {
-    return { name: value.name, message: value.message };
-  }
-  if (isActorLike(value)) {
-    return { '@actor': readActorAddress(value) };
-  }
-  seen.add(value);
-  const output: Record<string, unknown> = {};
-  for (const [key, nested] of Object.entries(value)) {
-    const cleaned = sanitizeValue(nested, seen, depth + 1);
-    if (cleaned !== undefined) {
-      output[key] = cleaned;
-    }
-  }
-  seen.delete(value);
-  return output;
-};
-
-const sanitizeValue = (value: unknown, seen: WeakSet<object>, depth: number): unknown => {
-  if (!isRecord(value)) {
-    return sanitizePrimitive(value);
-  }
-  if (depth > maxSanitizeDepth) {
-    return '[MaxDepth]';
-  }
-  if (seen.has(value)) {
-    return '[Circular]';
-  }
-  if (Array.isArray(value)) {
-    seen.add(value);
-    const items = value.map((item) => sanitizeValue(item, seen, depth + 1));
-    seen.delete(value);
-    return items;
-  }
-  return sanitizeObject(value, seen, depth);
-};
-
 export const sanitizeInspectionEvent = (event: InspectionEvent): unknown =>
-  redactSensitive(sanitizeValue(event, new WeakSet<object>(), 0));
+  new TracePayloadSanitizer().sanitize(event);
 
 export class JsonlTraceSink {
   readonly #runId: string;
   readonly #filePath: string | undefined;
   readonly #now: () => number;
   readonly #memoryRecords: TraceRecord[] = [];
-  #writeChain: Promise<void> = Promise.resolve();
-  #writeError: unknown = undefined;
-  #dirCreated = false;
+  readonly #writer: TraceBatchWriter | undefined;
+  readonly #sanitizer: TracePayloadSanitizer;
 
   public constructor(options: JsonlTraceSinkOptions) {
     this.#runId = options.runId;
     this.#filePath = options.filePath;
     this.#now = options.now ?? Date.now;
+    this.#sanitizer = new TracePayloadSanitizer(options);
+    this.#writer =
+      options.filePath === undefined
+        ? undefined
+        : new TraceBatchWriter(options.filePath, options.append);
   }
 
   public readonly inspect = (event: InspectionEvent): void => {
@@ -139,7 +70,7 @@ export class JsonlTraceSink {
       type: event.type,
       actorAddress: readActorAddress(event.actorRef, fallbackId),
       ...(event.type === '@xstate.transition' ? { eventType: event.eventType } : {}),
-      payload: sanitizeInspectionEvent(event),
+      payload: this.#sanitizer.sanitize(event),
     };
     this.#enqueue(record);
   };
@@ -151,18 +82,13 @@ export class JsonlTraceSink {
       type: '@xstate.deadLetter',
       actorAddress: input.targetAddress ?? input.targetId ?? input.sourceAddress ?? 'unknown',
       eventType: input.event.type,
-      payload: redactSensitive(sanitizeValue(input, new WeakSet<object>(), 0)),
+      payload: this.#sanitizer.sanitize(input),
     };
     this.#enqueue(record);
   };
 
   public async flush(): Promise<void> {
-    await this.#writeChain;
-    if (this.#writeError !== undefined) {
-      const error = this.#writeError;
-      this.#writeError = undefined;
-      throw error;
-    }
+    await this.#writer?.flush();
   }
 
   public async readAll(): Promise<readonly TraceRecord[]> {
@@ -178,21 +104,7 @@ export class JsonlTraceSink {
       this.#memoryRecords.push(record);
       return;
     }
-    const target = this.#filePath;
-    const line = `${JSON.stringify(record)}\n`;
-    this.#writeChain = this.#writeChain
-      .then(() => this.#appendLine(target, line))
-      .catch((error: unknown) => {
-        this.#writeError ??= error;
-      });
-  }
-
-  async #appendLine(filePath: string, line: string): Promise<void> {
-    if (!this.#dirCreated) {
-      await mkdir(dirname(filePath), { recursive: true });
-      this.#dirCreated = true;
-    }
-    await appendFile(filePath, line, 'utf8');
+    this.#writer?.enqueue(`${JSON.stringify(record)}\n`);
   }
 
   async #readDiskLines(filePath: string): Promise<readonly TraceRecord[]> {

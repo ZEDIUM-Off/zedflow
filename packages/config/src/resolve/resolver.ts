@@ -1,6 +1,6 @@
 import type { ZodType } from 'zod';
 import { ConfigValidationError, toConfigIssues } from '../schema/errors.ts';
-import type { SettingsFile } from '../schema/settings-schema.ts';
+import type { ZedflowConfigInput } from '../schema/zedflow-config.ts';
 import { mergeRecords } from './merge.ts';
 import {
   type ConfigLevel,
@@ -18,11 +18,11 @@ export interface ResolveInput<TOutput> {
   readonly schema: ZodType<TOutput>;
   readonly machineId?: string | undefined;
   readonly schemaDefaults?: Readonly<Record<string, unknown>> | undefined;
-  readonly machineDefaults?: Readonly<Record<string, unknown>> | undefined;
-  readonly globalSettings?: SettingsFile | undefined;
+  readonly globalConfig?: ZedflowConfigInput | undefined;
   readonly globalSource?: string | undefined;
-  readonly projectSettings?: SettingsFile | undefined;
+  readonly projectConfig?: ZedflowConfigInput | undefined;
   readonly projectSource?: string | undefined;
+  readonly envOverrides?: Readonly<Record<string, unknown>> | undefined;
   readonly cliOverrides?: Readonly<Record<string, unknown>> | undefined;
 }
 
@@ -31,19 +31,19 @@ export interface ResolvedConfig<TOutput> {
   readonly provenance: Readonly<Record<string, ProvenanceEntry>>;
 }
 
-const stripMachineMap = (settings?: SettingsFile): Record<string, unknown> | undefined => {
-  if (!settings) {
+const stripConfigSections = (config?: ZedflowConfigInput): Record<string, unknown> | undefined => {
+  if (!config) {
     return undefined;
   }
-  const { machines: _ignored, packages: _packages, defaults, ...rest } = settings;
+  const { machines: _machines, machineConfigs: _machineConfigs, defaults, ...rest } = config;
   return defaults ? mergeRecords(defaults, rest) : rest;
 };
 
-const readMachineSection = (
-  settings: SettingsFile | undefined,
+const readMachineConfig = (
+  config: ZedflowConfigInput | undefined,
   machineId: string | undefined,
-): Record<string, unknown> | undefined =>
-  machineId !== undefined ? settings?.machines?.[machineId] : undefined;
+): Readonly<Record<string, unknown>> | undefined =>
+  machineId !== undefined ? config?.machineConfigs?.[machineId] : undefined;
 
 const makeLayer = (
   level: ConfigLevel,
@@ -53,26 +53,26 @@ const makeLayer = (
 ): CascadeLayer => ({ origin: { level, scope, source }, values });
 
 const buildCascadeLayers = <TOutput>(input: ResolveInput<TOutput>): readonly CascadeLayer[] => {
-  const globalFile = input.globalSource ?? '~/.zedflow/settings.zf.json';
-  const projectFile = input.projectSource ?? '.zedflow/settings.zf.json';
+  const globalFile = input.globalSource ?? '~/.zedflow/zedflow.config.ts';
+  const projectFile = input.projectSource ?? 'zedflow.config.ts';
   return [
     makeLayer('schema-default', 'builtin', 'schema', input.schemaDefaults),
-    makeLayer('machine-default', 'builtin', 'machine.zf.json', input.machineDefaults),
-    makeLayer('global-settings', 'global', globalFile, stripMachineMap(input.globalSettings)),
+    makeLayer('global', 'global', globalFile, stripConfigSections(input.globalConfig)),
     makeLayer(
-      'global-machine',
+      'global',
       'global',
       globalFile,
-      readMachineSection(input.globalSettings, input.machineId),
+      readMachineConfig(input.globalConfig, input.machineId),
     ),
-    makeLayer('project-settings', 'project', projectFile, stripMachineMap(input.projectSettings)),
+    makeLayer('project', 'project', projectFile, stripConfigSections(input.projectConfig)),
     makeLayer(
-      'project-machine',
+      'project',
       'project',
       projectFile,
-      readMachineSection(input.projectSettings, input.machineId),
+      readMachineConfig(input.projectConfig, input.machineId),
     ),
-    makeLayer('cli-override', 'cli', 'cli', input.cliOverrides),
+    makeLayer('cli', 'env', 'env', input.envOverrides),
+    makeLayer('cli', 'cli', 'cli', input.cliOverrides),
   ];
 };
 

@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ScopePaths } from '@zf/config';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
@@ -10,7 +9,7 @@ import { MachinesCommand } from './machines.ts';
 const dirs: string[] = [];
 
 const createHarness = async () => {
-  const root = await mkdtemp(join(tmpdir(), 'zf-machines-cmd-'));
+  const root = await mkdtemp(join(process.cwd(), '.artifacts', 'zf-machines-cmd-'));
   dirs.push(root);
   const cwd = join(root, 'proj');
   const globalDir = join(root, 'global');
@@ -35,7 +34,7 @@ const createHarness = async () => {
     );
     return { code, stdout: out.join(''), stderr: err.join('') };
   };
-  return { runCmd };
+  return { paths, runCmd };
 };
 
 afterEach(async () => {
@@ -48,11 +47,18 @@ afterEach(async () => {
 });
 
 describe('MachinesCommand', () => {
-  test('supports list, init, info, validate, graph, and simulate lifecycle', async () => {
-    const { runCmd } = await createHarness();
-
-    const init = await runCmd(['machines', 'init', 'demo-flow', '--json']);
-    expect(init.code).toBe(0);
+  test('supports list, info, validate, graph, and simulate lifecycle', async () => {
+    const { paths, runCmd } = await createHarness();
+    await writeFile(
+      join(paths.cwd, 'flow.ts'),
+      `import { createMachine } from 'xstate';
+export default createMachine({ id: 'demo-flow', initial: 'idle', states: { idle: {} } });`,
+    );
+    await writeFile(
+      paths.configFile('project'),
+      `import machine from './flow.ts'; export default { machines: { 'demo-flow': machine } };`,
+    );
+    expect((await runCmd(['machines', 'init', 'demo-flow'])).code).toBe(1);
 
     const listed = await runCmd(['machines', 'list', '--json']);
     const listData = JSON.parse(listed.stdout) as { machines: { id: string; scope: string }[] };
@@ -66,13 +72,13 @@ describe('MachinesCommand', () => {
     expect(validated.code).toBe(0);
     expect(JSON.parse(validated.stdout)).toMatchObject({ id: 'demo-flow', valid: true });
 
-    const graph = await runCmd(['machines', 'graph', 'demo-flow', '--format', 'mermaid']);
+    const graph = await runCmd(['machines', 'graph', './flow.ts', '--format', 'mermaid']);
     expect(graph.code).toBe(0);
     expect(graph.stdout).toContain('stateDiagram-v2');
 
     const sim = await runCmd(['machines', 'simulate', 'demo-flow', '--json']);
     expect(sim.code).toBe(0);
-    expect(JSON.parse(sim.stdout)).toMatchObject({ id: 'demo-flow', initial: 'generating' });
+    expect(JSON.parse(sim.stdout)).toMatchObject({ id: 'demo-flow', initial: 'idle' });
   });
 
   test('graphs built-in agent machine showing callingModel and executingTools states', async () => {

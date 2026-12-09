@@ -172,8 +172,8 @@ describe('AuthCommand', () => {
     await runCmd(['auth', 'login', 'anthropic', '--key', 'sk-rev', '--machine', 'reviewer']);
     await mkdir(join(paths.cwd, '.zedflow'), { recursive: true });
     await writeFile(
-      paths.settingsFile('project'),
-      JSON.stringify({ machines: { reviewer: { authProfile: 'work' } } }),
+      paths.configFile('project'),
+      "export default { machineConfigs: { reviewer: { authProfile: 'work' } } };",
       'utf8',
     );
 

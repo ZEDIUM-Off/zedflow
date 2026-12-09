@@ -1,5 +1,6 @@
 export {
   agentConfigSchema,
+  defaultAgentConfig,
   agentModelRefSchema,
   parseAgentConfig,
   thinkingLevelSchema,
@@ -7,6 +8,9 @@ export {
 export type {
   AgentConfig,
   AgentConfigInput,
+  AgentConfigureInput,
+  AgentUsage,
+  AgentStopReason,
   AgentContext,
   AgentEvent,
   AgentInput,
@@ -22,14 +26,15 @@ export {
   estimateContextChars,
   queueSteeringPrompt,
   resetAgentHistory,
+  normalizeAgentTools,
 } from './helpers.ts';
-export { agentPackage, createAgentMachine } from './machine.ts';
+export { agentPackage, agentMachine } from './machine.ts';
 export type { AgentMachine } from './machine.ts';
 export {
   appendAssistantMessage,
   appendToolResultMessage,
   buildAgentModelCallInput,
   formatToolResultContent,
-  resolveToolNames,
   selectNextAgentToolCall,
 } from './turn-helpers.ts';
+export { accumulateAgentUsage, isBudgetExceeded } from './budgets.ts';

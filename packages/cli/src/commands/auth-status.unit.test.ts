@@ -1,16 +1,16 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AuthFileStorage } from '@zf/ai';
 import { ScopePaths } from '@zf/config';
-import { afterEach, describe, expect, test } from 'vite-plus/test';
+import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
+import { TsModuleLoader } from '../loader/ts-loader.ts';
 import { CliPresenter } from '../output/presenter.ts';
 import { AuthStatusInspector, formatAuthStatusHuman, readAuthBindings } from './auth-status.ts';
 
 const dirs: string[] = [];
 
 const makePaths = async () => {
-  const root = await mkdtemp(join(tmpdir(), 'zf-auth-status-'));
+  const root = await mkdtemp(join(process.cwd(), '.artifacts', 'zf-auth-status-'));
   dirs.push(root);
   const cwd = join(root, 'proj');
   const globalDir = join(root, 'global');
@@ -29,6 +29,28 @@ afterEach(async () => {
 });
 
 describe('AuthStatusInspector', () => {
+  test('passes the project cache directory while loading scoped configs', async () => {
+    const ctx = { paths: await makePaths(), presenter: new CliPresenter(), env: {} };
+    const load = vi
+      .spyOn(TsModuleLoader.prototype, 'loadZedflowConfig')
+      .mockResolvedValue(undefined);
+    try {
+      await new AuthStatusInspector().inspect(ctx, { machineId: 'reviewer' });
+      expect(load).toHaveBeenCalledWith(
+        ctx.paths.configFile('global'),
+        'global',
+        ctx.paths.cacheDir('project'),
+      );
+      expect(load).toHaveBeenCalledWith(
+        ctx.paths.configFile('project'),
+        'project',
+        ctx.paths.cacheDir('project'),
+      );
+    } finally {
+      load.mockRestore();
+    }
+  });
+
   test('extracts defaultProfile and providerProfiles from config records', () => {
     expect(readAuthBindings({})).toEqual({});
     expect(
@@ -51,14 +73,15 @@ describe('AuthStatusInspector', () => {
 
     await mkdir(join(paths.cwd, '.zedflow'), { recursive: true });
     await writeFile(
-      paths.settingsFile('project'),
-      JSON.stringify({
-        machines: {
-          reviewer: {
-            authProfile: 'work',
+      paths.configFile('project'),
+      'export default ' +
+        JSON.stringify({
+          machineConfigs: {
+            reviewer: {
+              authProfile: 'work',
+            },
           },
-        },
-      }),
+        }),
       'utf8',
     );
 

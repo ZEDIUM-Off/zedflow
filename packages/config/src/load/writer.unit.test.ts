@@ -19,7 +19,7 @@ afterEach(async () => {
 describe('AtomicConfigWriter', () => {
   test('creates parent directories and writes formatted JSON atomically', async () => {
     const dir = await makeDir();
-    const target = join(dir, 'nested', 'settings.zf.json');
+    const target = join(dir, 'nested', 'models.json');
     const writer = new AtomicConfigWriter();
     await writer.writeJson(target, { thinking: 'low' });
     const raw = await readFile(target, 'utf8');

@@ -41,4 +41,15 @@ describe('Command', () => {
     expect(await jsonCmd.run(['--bad-flag', '--json'])).toBe(1);
     expect(JSON.parse(jsonErr.chunks.join(''))).toMatchObject({ ok: false });
   });
+  test('rejects removed commands and advertises only the retained six-command surface', async () => {
+    const stdout = createBuffer();
+    const stderr = createBuffer();
+    const command = new Command({ stdout: stdout.writer, stderr: stderr.writer });
+    for (const removed of ['packages', 'tools']) {
+      expect(await command.run([removed])).toBe(1);
+    }
+    expect(await command.run(['--help'])).toBe(0);
+    expect(stdout.chunks.join('')).toContain('<run|runs|config|auth|models|machines>');
+    expect(stdout.chunks.join('')).not.toContain('scaffold');
+  });
 });

@@ -19,11 +19,13 @@ import {
   computeEffectKey,
   resolvePolicyForActor,
 } from './effect-journal.ts';
+import type { ChildMachineHost } from './child-host.ts';
 import { EventQueue } from './event-queue.ts';
 import { DurableTimerScheduler, toTimerEvent } from './timers.ts';
 
 export interface HostDurableAdapterOptions {
   readonly runId: string;
+  readonly children?: ChildMachineHost | undefined;
   readonly now?: () => number;
   readonly liveTimers?: boolean;
   readonly transitionIndex?: number;
@@ -77,13 +79,7 @@ const bindSignal = (timers: DurableTimerScheduler, signal?: AbortSignal): void =
   if (signal?.aborted) {
     timers.dispose();
   } else if (signal !== undefined) {
-    signal.addEventListener(
-      'abort',
-      () => {
-        timers.dispose();
-      },
-      { once: true },
-    );
+    signal.addEventListener('abort', () => timers.dispose(), { once: true });
   }
 };
 
@@ -95,7 +91,9 @@ export class HostDurableAdapter<
   public readonly events: EventQueue;
   public readonly timers: DurableTimerScheduler;
   public restoring = false;
-  readonly #now: () => number;
+  public dirty = false;
+  public readonly children: ChildMachineHost | undefined;
+  public readonly now: () => number;
   readonly #journal: DurableEffectJournal | undefined;
   readonly #resolveEffectPolicy: EffectPolicyResolver | undefined;
   readonly #onDeadLetter: ((record: DeadLetterTraceInput) => void) | undefined;
@@ -106,16 +104,17 @@ export class HostDurableAdapter<
 
   public constructor(options: HostDurableAdapterOptions) {
     this.executionId = assertValidRunId(options.runId);
+    this.children = options.children;
     if (options.transitionIndex !== undefined) {
       this.transitionIndex = options.transitionIndex;
     }
-    this.#now = options.now ?? Date.now;
+    this.now = options.now ?? Date.now;
     this.#journal = options.journal;
     this.#resolveEffectPolicy = options.resolveEffectPolicy;
     this.#onDeadLetter = options.onDeadLetter;
     this.events = new EventQueue(options.signal);
     this.timers = new DurableTimerScheduler({
-      now: this.#now,
+      now: this.now,
       live: options.liveTimers ?? true,
       onFire: (record) => {
         const event = toTimerEvent(record.timer);
@@ -134,8 +133,8 @@ export class HostDurableAdapter<
     bindSignal(this.timers, options.signal);
   }
 
-  public now(): number {
-    return this.#now();
+  public runtime(): Partial<ActorSystemRuntime> {
+    return this.children?.runtime ?? {};
   }
 
   public enqueueRootEvent(_source: AnyActor | undefined, event: AnyEventObject): void {
@@ -143,15 +142,17 @@ export class HostDurableAdapter<
   }
 
   public waitForEvent(_metadata: DurableWaitMetadata): Promise<AnyEventObject> {
-    this.timers.advanceTo(this.#now());
+    this.timers.advanceTo(this.now());
     return this.events.take();
   }
 
   public scheduleTimer(source: AnyActor, timer: TimerKey, delay: number): void {
+    this.dirty = true;
     this.timers.schedule(source.address, timer, delay);
   }
 
   public cancelTimer(source: AnyActor, timer: TimerKey): void {
+    this.dirty = true;
     this.timers.cancel(source.address, timer);
   }
 

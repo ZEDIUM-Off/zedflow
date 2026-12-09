@@ -70,6 +70,9 @@ describe('PiImageCaller & createImageCallActor', () => {
     const result = await toPromise(actor);
     expect(result.text).toBe('Image shows a diagram with token [REDACTED]');
     expect(result.modelRef).toBe('vision/vl-1');
+    expect(typeof result.usage?.inputTokens).toBe('number');
+    expect(typeof result.usage?.outputTokens).toBe('number');
+    expect(typeof result.usage?.costUsd).toBe('number');
   });
 
   test('executes dedicated image generation models and rejects text-only models', async () => {

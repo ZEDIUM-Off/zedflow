@@ -1,5 +1,6 @@
 import type { ModelCallResult, RequestMessage, ToolCallResult } from '@zf/kit';
 import type { AgentContext } from './config.ts';
+import { accumulateAgentUsage, agentLimitReason } from './budgets.ts';
 import {
   appendUserPrompt,
   compactAgentHistory,
@@ -12,7 +13,8 @@ export type CallingModelTarget =
   | 'executingTools'
   | 'callingModel'
   | '#agent.compacting'
-  | '#agent.idle';
+  | '#agent.idle'
+  | '#agent.stopped';
 
 export interface AgentTransition<TTarget extends string> {
   readonly target: TTarget;
@@ -27,16 +29,19 @@ export const handlePrompt = (context: AgentContext, text: string): AgentTransiti
 
 export const handleCancel = (): AgentTransition<'#agent.idle'> => ({
   target: '#agent.idle',
-  context: { pendingToolCalls: [], queuedSteering: [], turnStep: 0 },
+  context: { pendingToolCalls: [], queuedSteering: [] },
 });
 
-export const handleTurnError = (error: unknown): AgentTransition<'#agent.idle'> => ({
-  target: '#agent.idle',
+export const handleTurnError = (
+  context: AgentContext,
+  error: unknown,
+): AgentTransition<'#agent.idle' | '#agent.stopped'> => ({
+  target: context.autoStop ? '#agent.stopped' : '#agent.idle',
   context: {
+    ...(context.autoStop ? { stopReason: 'error' } : {}),
     lastError: error instanceof Error ? error.message : String(error),
     pendingToolCalls: [],
     queuedSteering: [],
-    turnStep: 0,
   },
 });
 
@@ -44,14 +49,21 @@ const finishTurn = (
   context: AgentContext,
   messages: readonly RequestMessage[],
   lastReply: string,
-): AgentTransition<'#agent.compacting' | '#agent.idle'> => {
-  const needsCompact = estimateContextChars(messages) > context.maxContextChars;
+): AgentTransition<'#agent.compacting' | '#agent.idle' | '#agent.stopped'> => {
+  const stopReason = agentLimitReason(context) ?? (context.autoStop ? 'auto_stopped' : 'completed');
+  const needsCompact = estimateContextChars(messages) > context.compactionThresholdChars;
   return {
-    target: needsCompact ? '#agent.compacting' : '#agent.idle',
+    target:
+      stopReason !== 'completed'
+        ? '#agent.stopped'
+        : needsCompact
+          ? '#agent.compacting'
+          : '#agent.idle',
     context: {
+      ...context,
+      stopReason,
       messages,
       turnCount: context.turnCount + 1,
-      turnStep: 0,
       pendingToolCalls: [],
       lastReply,
       lastError: null,
@@ -64,30 +76,40 @@ export const handleModelDone = (
   context: AgentContext,
   output: ModelCallResult,
 ): AgentTransition<CallingModelTarget> => {
+  const next = {
+    ...context,
+    usage: accumulateAgentUsage(context.usage, output.usage),
+    modelCalls: context.modelCalls + 1,
+  };
   if (output.stopReason === 'error') {
-    return handleTurnError(output.errorMessage ?? 'Model call failed');
+    const failure = handleTurnError(next, output.errorMessage ?? 'Model call failed');
+    return { ...failure, context: { ...next, ...failure.context } };
+  }
+  if (agentLimitReason(next)) {
+    return finishTurn(next, appendAssistantMessage(context.messages, output), output.text);
   }
   const messages = appendAssistantMessage(context.messages, output);
-  const nextStep = context.turnStep + 1;
-  if (output.toolCalls.length > 0 && nextStep < context.maxSteps) {
+  if (output.toolCalls.length > 0) {
     return {
       target: 'executingTools',
       context: {
         messages,
-        turnStep: nextStep,
+        usage: next.usage,
+        modelCalls: next.modelCalls,
         pendingToolCalls: [...output.toolCalls],
         lastReply: output.text,
         lastError: null,
       },
     };
   }
-  if (context.queuedSteering.length > 0 && nextStep < context.maxSteps) {
+  if (context.queuedSteering.length > 0) {
     return {
       target: 'callingModel',
       reenter: true,
       context: {
         messages: consumeQueuedSteering(messages, context.queuedSteering),
-        turnStep: nextStep,
+        usage: next.usage,
+        modelCalls: next.modelCalls,
         pendingToolCalls: [],
         queuedSteering: [],
         lastReply: output.text,
@@ -95,7 +117,7 @@ export const handleModelDone = (
       },
     };
   }
-  return finishTurn(context, messages, output.text);
+  return finishTurn(next, messages, output.text);
 };
 
 export const handleToolDone = (
@@ -136,9 +158,13 @@ export const handleCompaction = (context: AgentContext): AgentTransition<'turn' 
         messages: consumeQueuedSteering(messages, context.queuedSteering),
         queuedSteering: [],
         pendingToolCalls: [],
-        turnStep: 0,
       },
     };
   }
   return { target: 'idle', context: { messages } };
 };
+
+export const handleInitialPrompt = (context: AgentContext): AgentTransition<'idle' | 'turn'> => ({
+  target: context.initialPrompt === null ? 'idle' : 'turn',
+  context: { initialPrompt: null },
+});

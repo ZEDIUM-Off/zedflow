@@ -1,5 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 import { type InspectionEvent, createActor, createMachine } from 'xstate';
@@ -8,7 +7,8 @@ import { JsonlTraceSink, sanitizeInspectionEvent } from './jsonl-sink.ts';
 const tempDirs: string[] = [];
 
 const makeTempDir = async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'zf-storage-trace-'));
+  await mkdir('.artifacts', { recursive: true });
+  const dir = await mkdtemp(join('.artifacts', 'zf-storage-trace-'));
   tempDirs.push(dir);
   return dir;
 };
@@ -118,5 +118,88 @@ describe('JsonlTraceSink', () => {
     const serialized = JSON.stringify(records[0]?.payload);
     expect(serialized).not.toContain('sk-deadletter-secret');
     expect(serialized).toContain('[REDACTED]');
+  });
+
+  test('coalesces synchronous records into a single batched write per microtask', async () => {
+    const chunks: string[] = [];
+    const sink = new JsonlTraceSink({
+      runId: 'batch-run',
+      filePath: '/virtual/trace.jsonl',
+      now: () => 1_700_000_000_000,
+      append: async (_path, chunk) => {
+        chunks.push(chunk);
+      },
+    });
+
+    for (let i = 0; i < 5; i += 1) {
+      sink.recordDeadLetter({
+        sourceAddress: 'wf',
+        targetId: `child-${String(i)}`,
+        event: { type: `EVT_${String(i)}` },
+        reason: 'missingTarget',
+      });
+    }
+
+    await sink.flush();
+    expect(chunks).toHaveLength(1);
+    const lines = chunks[0]?.trim().split('\n') ?? [];
+    expect(lines).toHaveLength(5);
+  });
+
+  test('propagates write errors on flush and clears error state afterwards', async () => {
+    const dir = await makeTempDir();
+    const sink = new JsonlTraceSink({
+      runId: 'err-run',
+      filePath: dir,
+      now: () => 1_700_000_000_000,
+    });
+    sink.recordDeadLetter({
+      sourceAddress: 'wf',
+      targetId: 'child',
+      event: { type: 'FAIL_WRITE' },
+      reason: 'missingTarget',
+    });
+
+    await expect(sink.flush()).rejects.toThrow();
+    await expect(sink.flush()).resolves.toBeUndefined();
+  });
+
+  test('truncates oversized strings and bounds oversized payloads with [Truncated]', async () => {
+    const sink = new JsonlTraceSink({
+      runId: 'bound-run',
+      now: () => 1_700_000_000_000,
+      maxStringLength: 32,
+      maxPayloadBytes: 256,
+    });
+
+    sink.recordDeadLetter({
+      sourceAddress: 'wf',
+      targetId: 'child',
+      event: { type: 'BIG_STRING', text: 'x'.repeat(200) },
+      reason: 'missingTarget',
+    });
+
+    const wideObject: Record<string, string> = {};
+    for (let i = 0; i < 40; i += 1) {
+      wideObject[`field_${String(i)}`] = 'abcdefghij';
+    }
+    sink.recordDeadLetter({
+      sourceAddress: 'wf',
+      targetId: 'child',
+      event: { type: 'BIG_OBJECT', data: wideObject },
+      reason: 'missingTarget',
+    });
+
+    const records = await sink.readAll();
+    expect(records).toHaveLength(2);
+
+    const firstPayload = JSON.stringify(records[0]?.payload);
+    expect(firstPayload).toContain('[Truncated]');
+    expect(firstPayload).not.toContain('x'.repeat(60));
+
+    const secondPayload = records[1]?.payload as Record<string, unknown>;
+    expect(secondPayload['truncated']).toBe(true);
+    expect(typeof secondPayload['originalBytes']).toBe('number');
+    expect(String(secondPayload['preview'])).toContain('[Truncated]');
   });
 });

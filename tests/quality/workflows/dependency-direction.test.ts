@@ -12,6 +12,7 @@ const expectedPackageDependencies: Record<string, readonly string[]> = {
     '@earendil-works/pi-codemode',
     '@earendil-works/pi-coding-agent',
     '@zf/config',
+    'typescript',
     'zod',
   ],
   // Layer 2 (XState v6)

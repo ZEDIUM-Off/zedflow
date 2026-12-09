@@ -1,41 +1,104 @@
 ---
-description: Read before writing XState v6 machines, durable execution code, or graph tooling.
+description: Read before you author native child machines, persistence code, or event validation.
 ---
 
 # XState v6 guide
 
-XState v6 (`6.0.0-beta.11`) is the runtime and canonical definition format for every Zedflow machine.
-Read the official XState v6 guide before duplicating any state-machine concept in Zedflow.
+Code uses XState v6 as the canonical machine format and execution runtime.
+The agent reads the pinned local source before implementing a parallel state-machine mechanism.
 
-## Official and local sources
+## Sources
 
-- Online guide: `https://stately.ai/docs/xstate/v6`
-- Local submodule guide: `references/stately/xstate/docs/`
-- Durable execution source: `references/stately/xstate/packages/core/src/durable/index.ts`
-- Local graph library: `references/stately/graph/` (`@statelyai/graph`)
+The agent starts with the [official guide](https://stately.ai/docs/xstate/v6) or `references/stately/xstate/docs/`.
+The agent reads `references/stately/xstate/packages/core/src/durable/index.ts` for durability semantics.
+Read the [reference guide](references.md) for pin inspection and API searches.
 
-Read [references.md](references.md) for commands that inspect submodule pins and API tags.
+## Durability boundary
 
-## Exact `xstate/durable` boundary
+| Owner | Contract |
+|---|---|
+| `xstate/durable` | Code computes deterministic transitions, checkpoints, restoration effects, and durable steps in memory. |
+| `@zf/durable` | Code persists checkpoints, journals effects, admits requests, holds execution leases, and writes inspection traces. |
 
-XState v6 durable execution runs strictly in memory.
-`@zf/durable` owns disk I/O, locking, effect journaling, replay safety, and trace persistence around it.
+Code saves checkpoints before executing effects.
+Code journals committed results and enforces replay policy during restoration.
+Code restores active async actors and schedules logical timer wakeups.
+Read the [architecture guide](architecture.md) for disk paths and the clean format break.
 
-| Concern | `xstate/durable` (`6.0.0-beta.11`) | `@zf/durable` |
-|---|---|---|
-| Deterministic transitions | Computes pure `[nextSnapshot, effects]` and `enq.step()` calls. | Never alters transition semantics; saves checkpoints before executing effects (effect sandwich). |
-| Checkpoints | Produces serializable `{ snapshot, nextTransitionIndex, inbox }` via `durable.checkpoint(state)`. | Persists checkpoints atomically via `CheckpointBackend` (`openFsBackend` or `openMemoryBackend`). |
-| Effect replay & memo | Routes `createAsyncLogic` bodies through `adapter.runLogic` and `enq.step` through `adapter.runStep`. | Journals `in_flight`/`committed` entries (`effects.json`), enforces `safe`/`unsafe` double-guard recovery, `restartLimit`, partial output capture, and first-write-wins step memoization. |
-| Admission | Delivers events to transitions. | Deduplicates `start` and `send` calls by `requestId` (`requests.json`). |
-| Restoration | Restores snapshots and regenerates active child/timer effects via `durable.restore()`. | Loads checkpoint and effect journal, then resumes cleanly without silently repeating `unsafe` effects. |
-| Timers | Tracks logical timer `occurrence` and `scheduledAt` timestamps. | Schedules host wakeups and delivers timer events on resume. |
-| Inspection | Emits native in-process `inspect()` events. | Appends enriched frames to local JSONL trace files (`jsonl-sink`). |
+## Native child machines
 
-## Machine authoring rules for XState v6
+The operator registers child machines through `setup({ actors: { worker } })`.
+The operator references registered source names in `invoke` or `enq.spawn`.
+Code rejects unregistered inline durable child machines because remote restoration requires a registered string `src`.
 
-1. Define machines with native `setup({ types, actors, actions, guards }).createMachine(...)`.
-2. Keep `context` strictly JSON-serializable so every checkpoint restores cleanly.
-3. Inject live services (models, tools, storage readers) through `machine.provide(...)` or actor bindings, never inside `context`.
-4. Name actions and guards outside `createMachine` when they exceed 3 lines (`zf/max-machine-config-function-lines`).
-5. Use `@statelyai/graph` (`fromXStateMachine`) for local graph export, validation, and path analysis.
-6. Never import `@statelyai/sdk`; `vite.config.ts` and `dependency-direction.test.ts` block it.
+```ts
+import { agentMachine } from '@zf/machines/zf-agent';
+import { setup, types } from 'xstate';
+
+const worker = agentMachine.configure({ autoStop: true });
+export const workflow = setup({
+  schemas: { context: types<{ snapshots: number; reply: string }>() },
+  actors: { worker },
+}).createMachine({
+  context: { snapshots: 0, reply: '' },
+  initial: 'working',
+  states: {
+    working: {
+      invoke: {
+        id: 'researcher',
+        src: 'worker',
+        input: { prompt: 'Summarize changes' },
+        syncSnapshot: true,
+        onSnapshot: ({ context }) => ({
+          context: { snapshots: context.snapshots + 1 },
+        }),
+        onDone: ({ output }) => ({
+          target: 'done',
+          context: { reply: output.lastReply },
+        }),
+      },
+    },
+    done: { type: 'final' },
+  },
+});
+```
+
+The operator binds kit actors before executing this workflow.
+Code hosts each child `StateMachine` as an independent `DurableRunner` run.
+Code creates one parent run plus one run per child machine, each with its own trace.
+Code routes `enq.sendTo` through durable child execution.
+Code forwards native snapshots when invocation observation or `syncSnapshot: true` requests them.
+
+The operator spawns registered children with `enq.spawn('worker', { id: 'worker' })`.
+The operator stops a child with `enq.stop(actorRef)`.
+The operator accesses that reference through the action's `children` argument when needed.
+The pinned beta exposes no `enq.stopChild(id)` method.
+
+Code uses exact lifecycle event types `xstate.done.actor` and `xstate.error.actor`.
+Code includes `actorId` and `sessionId` in these events rather than suffixing the actor identifier onto the type.
+Code exposes invocation completion through `onDone` and failure through `onError`.
+Code sends snapshot observations as `xstate.snapshot.actor` events.
+
+## Checkpoints and restoration
+
+Code preserves `embedChildren: true` when generating persisted snapshots.
+Code rewrites only hosted child machine entries to native `remote: true` handles.
+Code preserves `address`, registered `src`, `incarnation`, and applicable invocation or synchronization fields.
+Code keeps active async actors embedded so restoration restarts their effects correctly.
+Code reattaches child machine runs without repeating committed child effects.
+
+The operator keeps context JSON-serializable and injects live services through actor bindings.
+The operator stores functions, tool executors, and request hooks outside context.
+
+## Event validation
+
+The operator checks proposed events with `snapshot.check(event)`.
+Code exposes rejection diagnostics rather than treating rejected events as successful transitions.
+Code returns the native check result through `DurableRunner.send(...).checkResult`.
+The operator inspects those diagnostics when a machine rejects an event.
+
+## Local graph analysis
+
+The operator uses `@statelyai/graph` for structural graph export and path analysis.
+Code reads inspection events through in-process XState callbacks.
+Code never imports `@statelyai/sdk` or sends run data to Stately cloud services.

@@ -1,4 +1,5 @@
 import { assertJsonSerializable } from '@zf/kit';
+import { createReadOnlyTools } from '@zf/tools';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   appendUserPrompt,
@@ -6,82 +7,54 @@ import {
   consumeQueuedSteering,
   createInitialAgentContext,
   estimateContextChars,
+  normalizeAgentTools,
   queueSteeringPrompt,
   resetAgentHistory,
 } from './helpers.ts';
 
-const BASE_MODEL = { provider: 'fake', id: 'chat' };
-
-describe('agent context initialization and prompt helpers', () => {
-  test('createInitialAgentContext yields JSON-serializable state with defaults', () => {
-    const ctx = createInitialAgentContext({ model: BASE_MODEL });
-    assertJsonSerializable(ctx, 'agentContext');
-    expect(ctx.thinking).toBe('off');
-    expect(ctx.tools).toEqual(['coding']);
-    expect(ctx.maxSteps).toBe(12);
-    expect(ctx.turnStep).toBe(0);
-    expect(ctx.toolCallsExecuted).toBe(0);
-    expect(ctx.pendingToolCalls).toEqual([]);
+describe('agent context helpers', () => {
+  test('keeps real tools out of serializable context and consumes a nonempty initial prompt', () => {
+    const tools = createReadOnlyTools('.');
+    const ctx = createInitialAgentContext({ tools, prompt: 'Inspect' });
+    assertJsonSerializable(ctx);
+    expect(ctx.toolSpecs).toEqual(normalizeAgentTools(tools));
+    expect(ctx.toolSpecs[0]?.parameters).toEqual(tools[0]?.inputSchema);
+    expect(ctx.messages).toMatchObject([{ role: 'user', content: 'Inspect' }]);
+    expect(ctx.initialPrompt).toBe('Inspect');
+    expect(createInitialAgentContext({ prompt: '  ' }).initialPrompt).toBeNull();
+    expect(createInitialAgentContext().maxTokens).toBeNull();
   });
-
-  test('createInitialAgentContext supports string model references', () => {
-    const ctx = createInitialAgentContext({ model: 'fake/chat-str', maxSteps: 5 });
-    expect(ctx.model).toBe('fake/chat-str');
-    expect(ctx.maxSteps).toBe(5);
+  test('appends prompts, queues steering and resets all conversation counters', () => {
+    const ctx = createInitialAgentContext();
+    expect(appendUserPrompt(ctx, 'Hello').messages).toMatchObject([{ content: 'Hello' }]);
+    const patch = queueSteeringPrompt(ctx, 'Refine');
+    expect(consumeQueuedSteering([], patch.queuedSteering ?? [])).toMatchObject([
+      { content: 'Refine' },
+    ]);
+    expect(resetAgentHistory()).toMatchObject({
+      messages: [],
+      pendingToolCalls: [],
+      queuedSteering: [],
+      modelCalls: 0,
+      turnCount: 0,
+      toolCallsExecuted: 0,
+      lastReply: '',
+      lastError: null,
+      usage: { totalTokens: 0, costUsd: 0 },
+    });
   });
-
-  test('appendUserPrompt appends message and resets turn fields', () => {
-    const ctx = {
-      ...createInitialAgentContext({ model: BASE_MODEL }),
-      turnStep: 3,
-      pendingToolCalls: [{ id: 'tc-1', name: 'read', arguments: {} }],
-      lastError: 'old error',
-    };
-    const patch = appendUserPrompt(ctx, 'Explain this file');
-    expect(patch.lastError).toBeNull();
-    expect(patch.turnStep).toBe(0);
-    expect(patch.pendingToolCalls).toEqual([]);
-    expect(patch.messages?.[0]).toMatchObject({ role: 'user', content: 'Explain this file' });
-  });
-
-  test('queueSteeringPrompt and consumeQueuedSteering preserve steering order', () => {
-    const ctx = createInitialAgentContext({ model: BASE_MODEL });
-    const patch = queueSteeringPrompt(ctx, 'Also check edge cases');
-    expect(patch.queuedSteering).toEqual(['Also check edge cases']);
-    const merged = consumeQueuedSteering(ctx.messages, patch.queuedSteering ?? []);
-    expect(merged).toHaveLength(1);
-    expect(merged[0]?.content).toBe('Also check edge cases');
-  });
-});
-
-describe('agent compaction and reset helpers', () => {
-  test('estimateContextChars and compactAgentHistory trim older messages', () => {
+  test('compacts older history while preserving recent messages', () => {
     const ctx = createInitialAgentContext({
-      model: BASE_MODEL,
-      maxContextChars: 50,
+      compactionThresholdChars: 50,
       messages: [
-        { role: 'user', content: 'Older message one with plenty of characters', timestamp: 1 },
-        { role: 'assistant', content: 'Older reply one with plenty of characters', timestamp: 2 },
+        { role: 'user', content: 'Older message with plenty of characters', timestamp: 1 },
+        { role: 'assistant', content: 'Older reply with plenty of characters', timestamp: 2 },
         { role: 'user', content: 'Latest', timestamp: 3 },
         { role: 'assistant', content: 'Done', timestamp: 4 },
       ],
     });
     expect(estimateContextChars(ctx.messages)).toBeGreaterThan(50);
-    const patch = compactAgentHistory(ctx);
-    expect(patch.messages?.length).toBeLessThan(ctx.messages.length);
-    expect(patch.messages?.some((m) => m.content === 'Latest')).toBe(true);
-  });
-
-  test('resetAgentHistory clears messages, pending calls, counters, and errors', () => {
-    expect(resetAgentHistory()).toEqual({
-      messages: [],
-      pendingToolCalls: [],
-      queuedSteering: [],
-      turnStep: 0,
-      turnCount: 0,
-      toolCallsExecuted: 0,
-      lastReply: '',
-      lastError: null,
-    });
+    expect(compactAgentHistory(ctx).messages?.length).toBeLessThan(4);
+    expect(compactAgentHistory(ctx).messages?.slice(-2)).toEqual(ctx.messages.slice(-2));
   });
 });

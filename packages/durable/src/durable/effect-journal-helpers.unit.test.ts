@@ -2,13 +2,18 @@ import { describe, expect, test } from 'vite-plus/test';
 import type { EffectJournalEntry } from '../backends/contract.ts';
 import { createPartialFlusher, resolveOccurrenceKey } from './effect-journal-helpers.ts';
 
-const makeEntry = (key: string, status: EffectJournalEntry['status']): EffectJournalEntry => ({
+const makeEntry = (
+  key: string,
+  status: EffectJournalEntry['status'],
+  overrides: Partial<EffectJournalEntry> = {},
+): EffectJournalEntry => ({
   key,
   status,
   recordedPolicy: 'safe',
   attempts: 1,
   partialOutput: '',
   updatedAt: '2026-11-30T00:00:00.000Z',
+  ...overrides,
 });
 
 describe('effect-journal-helpers', () => {

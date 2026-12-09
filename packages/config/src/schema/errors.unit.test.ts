@@ -15,10 +15,10 @@ describe('schema/errors', () => {
         message: 'Required',
         code: 'invalid_type',
         scope: 'project',
-        file: '.zedflow/settings.zf.json',
+        file: 'zedflow.config.ts',
       },
     ]);
-    expect(formatted).toContain('[project:.zedflow/settings.zf.json]');
+    expect(formatted).toContain('[project:zedflow.config.ts]');
     expect(formatted).toContain('model.provider: Required (invalid_type)');
   });
 
@@ -32,12 +32,12 @@ describe('schema/errors', () => {
     const parsed = schema.safeParse({ retries: -2 });
     expect(parsed.success).toBe(false);
     if (!parsed.success) {
-      const issues = toConfigIssues(parsed.error, { scope: 'global', file: 'settings.zf.json' });
+      const issues = toConfigIssues(parsed.error, { scope: 'global', file: 'zedflow.config.ts' });
       expect(issues).toHaveLength(1);
       expect(issues[0]).toMatchObject({
         path: 'retries',
         scope: 'global',
-        file: 'settings.zf.json',
+        file: 'zedflow.config.ts',
       });
     }
   });

@@ -174,7 +174,7 @@ describe('durable execution lifecycle on real disk', () => {
   test('tracks parent and child runs in RunIndex and writes redacted trace.jsonl', async () => {
     const dir = await makeTempDir();
     const layout = new RunLayout(dir);
-    const index = new RunIndex({ filePath: layout.indexFile() });
+    const index = new RunIndex({ runsDir: layout.runsDir });
     const runner = new DurableRunner({
       backend: new FsCheckpointBackend({ layout }),
       index,
@@ -207,7 +207,7 @@ describe('durable execution lifecycle on real disk', () => {
     await runner.start({ runId: 'child-run', parentRunId: 'parent-run', logic: secretMachine });
     await runner.send('child-run', secretMachine, { type: 'RUN', token: 'tok-secret-123' });
 
-    const children = await new RunIndex({ filePath: layout.indexFile() }).childrenOf('parent-run');
+    const children = await new RunIndex({ runsDir: layout.runsDir }).childrenOf('parent-run');
     expect(children.map((entry) => entry.runId)).toEqual(['child-run']);
     expect(children[0]?.status).toBe('done');
     expect(children[0]?.checkpointCount).toBe(2);

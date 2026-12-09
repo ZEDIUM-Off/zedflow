@@ -46,12 +46,12 @@ export interface ModelCallActorEvent {
 }
 
 const toModelUsage = (usage: Usage): ModelUsage => ({
-  input: usage.input,
-  output: usage.output,
+  inputTokens: usage.input,
+  outputTokens: usage.output,
   cacheRead: usage.cacheRead,
   cacheWrite: usage.cacheWrite,
   totalTokens: usage.totalTokens,
-  totalCost: usage.cost.total,
+  costUsd: usage.cost.total,
 });
 
 const sanitizeText = (text: string, credentials: CredentialBarrier | undefined): string => {

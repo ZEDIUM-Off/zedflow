@@ -1,11 +1,16 @@
-import type { ToolExecuteOptions, ToolExecutor } from '../actors/tool-call.ts';
+import type { ZedflowTool } from '@zf/tools';
+import {
+  DirectToolExecutor,
+  type ToolExecuteOptions,
+  type ToolExecutor,
+} from '../actors/tool-call.ts';
 import type { ToolCallInput, ToolCallOutcome, ToolCallResult } from '../actors/types.ts';
 
 export interface ScriptedToolOutcome {
   readonly ok?: boolean;
   readonly outcome?: ToolCallOutcome;
   readonly text?: string;
-  readonly details?: unknown;
+  readonly output?: unknown;
   readonly error?: string;
   readonly durationMs?: number;
 }
@@ -34,7 +39,7 @@ const toResult = (input: ToolCallInput, outcome: ScriptedToolOutcome): ToolCallR
     ok,
     outcome: resolvedOutcome,
     text: outcome.text ?? '',
-    ...(outcome.details !== undefined ? { details: outcome.details } : {}),
+    ...(outcome.output !== undefined ? { output: outcome.output } : {}),
     ...(outcome.error !== undefined ? { error: outcome.error } : {}),
     durationMs: outcome.durationMs ?? 0,
   };
@@ -43,8 +48,13 @@ const toResult = (input: ToolCallInput, outcome: ScriptedToolOutcome): ToolCallR
 export class ScriptedToolExecutor implements ToolExecutor {
   readonly #handlers = new Map<string, ScriptedToolHandler>();
   readonly #calls: ToolCallInput[] = [];
+  readonly #fallback: DirectToolExecutor;
 
-  public constructor(handlers: Readonly<Record<string, ScriptedToolHandler>> = {}) {
+  public constructor(
+    handlers: Readonly<Record<string, ScriptedToolHandler>> = {},
+    tools: readonly ZedflowTool[] = [],
+  ) {
+    this.#fallback = new DirectToolExecutor({ tools });
     for (const [name, handler] of Object.entries(handlers)) {
       this.#handlers.set(name, handler);
     }
@@ -72,7 +82,7 @@ export class ScriptedToolExecutor implements ToolExecutor {
     }
     const handler = this.#handlers.get(input.name);
     if (handler === undefined) {
-      return toResult(input, { ok: false, error: `Unknown tool "${input.name}"` });
+      return this.#fallback.execute(input, options);
     }
     try {
       const outcome = await handler(input, options);

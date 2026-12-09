@@ -1,6 +1,7 @@
 import type { AnyActorLogic, Snapshot } from 'xstate';
 import type { DurableCheckpoint, DurableExecution, DurableSnapshot } from 'xstate/durable';
 import type { CheckpointBackend, StoredCheckpoint } from '../backends/contract.ts';
+import { extractSelfUsage } from './usage-extract.ts';
 import type { RunIndex, RunIndexEntry, RunStatus } from '../trace/run-index.ts';
 
 export interface DurableRunStoreOptions {
@@ -14,6 +15,7 @@ export interface RunIdentity {
   readonly machineId: string;
   readonly machineVersion?: string;
   readonly parentRunId?: string;
+  readonly childActorId?: string;
 }
 
 export const readSnapshotStatus = (snapshot: Snapshot<unknown>): Snapshot<unknown>['status'] =>
@@ -38,11 +40,13 @@ const assertMatchingIdentity = (stored: StoredCheckpoint, identity: RunIdentity)
 const optionalIdentityFields = (
   identity: RunIdentity,
   existing?: RunIndexEntry,
-): { readonly machineVersion?: string; readonly parentRunId?: string } => {
+): Pick<RunIndexEntry, 'machineVersion' | 'parentRunId' | 'childActorId'> => {
   const parentRunId = existing?.parentRunId ?? identity.parentRunId;
+  const childActorId = existing?.childActorId ?? identity.childActorId;
   return {
     ...(identity.machineVersion !== undefined ? { machineVersion: identity.machineVersion } : {}),
     ...(parentRunId !== undefined ? { parentRunId } : {}),
+    ...(childActorId !== undefined ? { childActorId } : {}),
   };
 };
 
@@ -50,11 +54,13 @@ export const toRunIdentity = <TLogic extends AnyActorLogic>(
   runId: string,
   durable: DurableExecution<TLogic>,
   parentRunId?: string,
+  childActorId?: string,
 ): RunIdentity => ({
   runId,
   machineId: durable.machineId,
   ...(durable.machineVersion !== undefined ? { machineVersion: durable.machineVersion } : {}),
   ...(parentRunId !== undefined ? { parentRunId } : {}),
+  ...(childActorId !== undefined ? { childActorId } : {}),
 });
 
 export class DurableRunStore {
@@ -72,8 +78,8 @@ export class DurableRunStore {
     identity: RunIdentity,
     durable: DurableExecution<TLogic>,
     snapshot: DurableSnapshot<TLogic>,
+    checkpoint = durable.checkpoint(snapshot, { embedChildren: true }),
   ): Promise<DurableCheckpoint> {
-    const checkpoint = durable.checkpoint(snapshot);
     const record: StoredCheckpoint = {
       runId: identity.runId,
       machineId: identity.machineId,
@@ -82,7 +88,12 @@ export class DurableRunStore {
       checkpoint,
     };
     await this.backend.save(record);
-    await this.#upsertIndex(identity, resolveActiveStatus(readSnapshotStatus(snapshot)), 1);
+    await this.#upsertIndex(
+      identity,
+      resolveActiveStatus(readSnapshotStatus(snapshot)),
+      1,
+      extractSelfUsage(snapshot),
+    );
     return checkpoint;
   }
 
@@ -99,13 +110,20 @@ export class DurableRunStore {
     await this.#upsertIndex(identity, status, 0);
   }
 
-  async #upsertIndex(identity: RunIdentity, status: RunStatus, delta: number): Promise<void> {
+  async #upsertIndex(
+    identity: RunIdentity,
+    status: RunStatus,
+    delta: number,
+    selfUsage?: RunIndexEntry['selfUsage'],
+  ): Promise<void> {
     const nowIso = new Date(this.#now()).toISOString();
     const existing = await this.index.get(identity.runId);
+    const usage = selfUsage ?? existing?.selfUsage;
     const entry: RunIndexEntry = {
       runId: identity.runId,
       machineId: identity.machineId,
       ...optionalIdentityFields(identity, existing),
+      ...(usage !== undefined ? { selfUsage: usage } : {}),
       status,
       createdAt: existing?.createdAt ?? nowIso,
       updatedAt: nowIso,

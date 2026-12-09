@@ -1,3 +1,5 @@
+import { defineTool } from '@zf/tools';
+import { z } from 'zod';
 import { describe, expect, test } from 'vite-plus/test';
 import { ScriptedToolExecutor } from './scripted-tool-executor.ts';
 
@@ -58,5 +60,64 @@ describe('ScriptedToolExecutor', () => {
 
     const limited = await executor.execute({ toolCallId: '2', name: 'retry', arguments: {} });
     expect(limited).toMatchObject({ ok: false, outcome: 'restart_limit' });
+  });
+});
+
+describe('ScriptedToolExecutor real tools', () => {
+  test('passes through to real tools, forwards execution context, and prefers scripts', async () => {
+    const tool = defineTool({
+      name: 'echo',
+      description: 'Echo a message',
+      replay: 'safe',
+      input: z.object({ message: z.string() }),
+      output: z.string(),
+      run: async ({ message }, ctx) => {
+        ctx.output(ctx.idempotencyKey);
+        return ctx.memo('message', () => message);
+      },
+    });
+    const executor = new ScriptedToolExecutor({}, [tool]);
+    const chunks: string[] = [];
+    const input = { toolCallId: '1', name: 'echo', arguments: { message: 'real' } };
+    const result = await executor.execute(input, {
+      idempotencyKey: 'key',
+      onOutput: (chunk) => chunks.push(chunk),
+    });
+    expect(result).toMatchObject({ ok: true, output: 'real', text: 'real' });
+    expect(chunks).toEqual(['key']);
+    executor.register('echo', () => ({ text: 'script', output: { source: 'script' } }));
+    expect(await executor.execute(input)).toMatchObject({
+      text: 'script',
+      output: { source: 'script' },
+    });
+    expect(await executor.execute({ ...input, arguments: {} })).toMatchObject({ ok: true });
+    expect(await executor.execute({ ...input, allowlist: [] })).toMatchObject({ ok: false });
+    expect(executor.calls).toHaveLength(4);
+  });
+
+  test('preserves real tool validation failures and aborts', async () => {
+    const tool = defineTool({
+      name: 'validate',
+      description: 'Validate arguments',
+      replay: 'safe',
+      input: z.object({ message: z.string() }),
+      output: z.string(),
+      run: ({ message }, ctx) => {
+        ctx.signal?.throwIfAborted();
+        return message;
+      },
+    });
+    const executor = new ScriptedToolExecutor({}, [tool]);
+    expect(
+      await executor.execute({ toolCallId: '1', name: 'validate', arguments: {} }),
+    ).toMatchObject({ ok: false, outcome: 'failed' });
+    expect(
+      await executor.execute(
+        { toolCallId: '2', name: 'validate', arguments: { message: 'x' } },
+        {
+          signal: AbortSignal.abort(),
+        },
+      ),
+    ).toMatchObject({ ok: false, outcome: 'failed' });
   });
 });

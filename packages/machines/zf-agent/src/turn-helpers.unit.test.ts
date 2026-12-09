@@ -1,3 +1,4 @@
+import { createReadOnlyTools } from '@zf/tools';
 import type { ModelCallResult, ToolCallResult } from '@zf/kit';
 import { describe, expect, test } from 'vite-plus/test';
 import { createInitialAgentContext } from './helpers.ts';
@@ -6,39 +7,27 @@ import {
   appendToolResultMessage,
   buildAgentModelCallInput,
   formatToolResultContent,
-  resolveToolNames,
   selectNextAgentToolCall,
 } from './turn-helpers.ts';
 
 const BASE_MODEL = { provider: 'fake', id: 'chat' };
 
 const EMPTY_USAGE = {
-  input: 1,
-  output: 1,
+  inputTokens: 1,
+  outputTokens: 1,
   cacheRead: 0,
   cacheWrite: 0,
   totalTokens: 2,
-  totalCost: 0,
+  costUsd: 0,
 };
 
 describe('agent tool resolution and input builders', () => {
-  test('resolveToolNames expands builtin presets and deduplicates entries', () => {
-    expect(resolveToolNames(['readonly', 'read', 'custom_tool'])).toEqual([
-      'read',
-      'grep',
-      'find',
-      'ls',
-      'custom_tool',
-    ]);
-    expect(resolveToolNames(['coding'])).toEqual(['read', 'bash', 'edit', 'write']);
-  });
-
   test('buildAgentModelCallInput assembles system prompt, tool specs, and history', () => {
     const ctx = createInitialAgentContext({
       model: BASE_MODEL,
       thinking: 'medium',
       systemPrompt: 'Help carefully',
-      tools: ['readonly'],
+      tools: createReadOnlyTools('.'),
       messages: [{ role: 'user', content: 'Hello', timestamp: 1 }],
     });
     const input = buildAgentModelCallInput(ctx);
@@ -47,11 +36,14 @@ describe('agent tool resolution and input builders', () => {
     expect(input.request.systemPrompt).toContain('Help carefully');
     expect(input.request.tools.map((tool) => tool.name)).toEqual(['read', 'grep', 'find', 'ls']);
     expect(input.request.messages).toHaveLength(1);
+    expect(input.request.tools[0]?.parameters).toEqual(createReadOnlyTools('.')[0]?.inputSchema);
+    const custom = { ...input.request, systemPrompt: 'Override' };
+    expect(buildAgentModelCallInput(ctx, () => custom).request).toBe(custom);
   });
 
   test('selectNextAgentToolCall returns first pending call with allowlist', () => {
     const ctx = {
-      ...createInitialAgentContext({ model: BASE_MODEL, tools: ['readonly'] }),
+      ...createInitialAgentContext({ model: BASE_MODEL, tools: createReadOnlyTools('.') }),
       pendingToolCalls: [
         { id: 'tc-1', name: 'read', arguments: { path: 'a.ts' } },
         { id: 'tc-2', name: 'grep', arguments: { pattern: 'foo' } },

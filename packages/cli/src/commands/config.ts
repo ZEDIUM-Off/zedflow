@@ -1,7 +1,7 @@
 import { type ProvenanceEntry, redactSensitive } from '@zf/config';
 import type { ParsedCliArgs } from '../args/parser.ts';
-import { SettingsDocumentStore } from './config-store.ts';
-import { type CliContext, parseScopeOption } from './context.ts';
+import { ConfigDocumentStore } from './config-store.ts';
+import { type CliContext } from './context.ts';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -47,7 +47,7 @@ const formatInspectHuman = (
 };
 
 export class ConfigCommand {
-  readonly #store = new SettingsDocumentStore();
+  readonly #store = new ConfigDocumentStore();
 
   public async execute(ctx: CliContext, parsed: ParsedCliArgs): Promise<number> {
     const action = parsed.subargs[0];
@@ -57,12 +57,10 @@ export class ConfigCommand {
     if (action === 'get') {
       return this.#get(ctx, parsed);
     }
-    if (action === 'set') {
-      return this.#set(ctx, parsed);
+    if (action === 'validate') {
+      return this.#validate(ctx, parsed);
     }
-    ctx.presenter.error(
-      'Usage: zf config <inspect|get <key>|set <key=value>> [--machine <id>] [--scope global|project]',
-    );
+    ctx.presenter.error('Usage: zf config <validate|inspect|get <key>> [--machine <id>]');
     return 1;
   }
 
@@ -104,22 +102,13 @@ export class ConfigCommand {
     return 0;
   }
 
-  async #set(ctx: CliContext, parsed: ParsedCliArgs): Promise<number> {
-    const assignment = parsed.subargs[1];
-    if (assignment === undefined || !assignment.includes('=')) {
-      ctx.presenter.error(
-        'Usage: zf config set <key=value> [--machine <id>] [--scope global|project]',
-      );
-      return 1;
-    }
-    const scope = parseScopeOption(parsed.flags.scope, 'project');
-    const machineId = parseMachineFlag(parsed.flags.machine);
-    const written = await this.#store.applySetting(ctx, scope, assignment, machineId);
-    const target = machineId !== undefined ? ` for machine "${machineId}"` : '';
+  async #validate(ctx: CliContext, parsed: ParsedCliArgs): Promise<number> {
+    const issues = await this.#store.validateAll(ctx, parseMachineFlag(parsed.flags.machine));
+    const valid = issues.length === 0;
     ctx.presenter.data(
-      { ok: true, ...written, ...(machineId !== undefined ? { machine: machineId } : {}) },
-      `Updated ${written.key}${target} in ${written.scope} settings (${written.file})`,
+      { valid, issues },
+      valid ? 'Configuration valid.' : JSON.stringify(issues, null, 2),
     );
-    return 0;
+    return valid ? 0 : 1;
   }
 }

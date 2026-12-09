@@ -1,221 +1,101 @@
 import { ConfigValidationError } from '@zf/config';
 import { describe, expect, test } from 'vite-plus/test';
 import { z } from 'zod';
-import { defineTool } from './define-tool.ts';
+import { defineTool, type ZedflowTool } from './define-tool.ts';
+import { createToolRunContext } from './run-context.ts';
+
+const ctx = createToolRunContext('test');
 
 describe('defineTool', () => {
-  test('creates a Zod-backed tool with JSON schema parameters and defaults', async () => {
+  test('extracts exact schemas through Vite and validates both directions', async () => {
     const tool = defineTool({
-      name: 'sum_numbers',
-      description: 'Adds two integers together',
-      schema: z.object({ a: z.number(), b: z.number() }).strict(),
-      readOnly: true,
-      tags: ['math'],
-      run: ({ a, b }) => ({ sum: a + b }),
-    });
-    expect(tool.name).toBe('sum_numbers');
-    expect(tool.label).toBe('sum_numbers');
-    expect(tool.readOnly).toBe(true);
-    expect(tool.replay).toBe('unsafe');
-    expect(tool.tags).toEqual(['math']);
-    expect(tool.parameters['type']).toBe('object');
-    expect(tool.parameters['properties']).toMatchObject({
-      a: { type: 'number' },
-      b: { type: 'number' },
-    });
-
-    const result = await tool.execute('call-1', { a: 3, b: 4 });
-    expect(result.details).toEqual({ sum: 7 });
-    expect(result.structuredContent).toEqual({ sum: 7 });
-    expect(result.content).toEqual([{ type: 'text', text: '{\n  "sum": 7\n}' }]);
-  });
-
-  test('supports explicit replay policy and defaults idempotencyKey to toolCallId', async () => {
-    const seenKeys: string[] = [];
-    const tool = defineTool({
-      name: 'fetch_status',
-      description: 'Reads current status',
-      schema: z.object({}),
+      name: 'double',
+      description: 'Double x',
       replay: 'safe',
-      run: (_input, context) => {
-        seenKeys.push(context.idempotencyKey);
-        return context.idempotencyKey;
-      },
+      run: async (input: { x: number }) => ({ y: input.x * 2 }),
+      format: (output) => `y=${output.y}`,
     });
-    expect(tool.replay).toBe('safe');
-
-    const first = await tool.execute('call-status-1', {});
-    const second = await tool.execute('call-status-2', {}, undefined, {
-      idempotencyKey: 'idem-override-99',
+    expect(tool.inputSchema).toEqual({
+      type: 'object',
+      properties: { x: { type: 'number' } },
+      required: ['x'],
+      additionalProperties: false,
     });
-    expect(first.details).toBe('call-status-1');
-    expect(second.details).toBe('idem-override-99');
-    expect(seenKeys).toEqual(['call-status-1', 'idem-override-99']);
+    expect(tool.outputSchema).toEqual({
+      type: 'object',
+      properties: { y: { type: 'number' } },
+      required: ['y'],
+      additionalProperties: false,
+    });
+    expect(await tool.execute({ x: 2 }, ctx)).toEqual({ output: { y: 4 }, text: 'y=4' });
+    await expect(tool.execute({ x: 'bad' }, ctx)).rejects.toThrow(ConfigValidationError);
+    await expect(tool.execute({ x: Number.MAX_VALUE }, ctx)).rejects.toThrow(ConfigValidationError);
   });
 
-  test('passes toolCallId and AbortSignal into run context and formats string output directly', async () => {
-    const controller = new AbortController();
-    let seenId = '';
-    let seenAborted: boolean | undefined;
+  test('honors Zod overrides including output validation and default formatting', async () => {
     const tool = defineTool({
-      name: 'echo_text',
-      label: 'Echo Text',
-      description: 'Echoes text back',
-      schema: z.object({ text: z.string().min(1) }),
-      run: ({ text }, context) => {
-        seenId = context.toolCallId;
-        seenAborted = context.signal?.aborted;
-        return `echo:${text}`;
-      },
+      name: 'positive',
+      description: 'Positive',
+      replay: 'unsafe',
+      input: z.number(),
+      output: z.number().positive(),
+      run: (value) => value,
     });
-    const result = await tool.execute('call-echo-42', { text: 'ok' }, controller.signal);
-    expect(tool.label).toBe('Echo Text');
-    expect(seenId).toBe('call-echo-42');
-    expect(seenAborted).toBe(false);
-    expect(result.content).toEqual([{ type: 'text', text: 'echo:ok' }]);
-    expect(result.details).toBe('echo:ok');
+    await expect(tool.execute(-1, ctx)).rejects.toThrow(ConfigValidationError);
+    expect(await tool.execute(2, ctx)).toEqual({ output: 2, text: '2' });
+    const echo = defineTool({
+      name: 'echo',
+      description: 'Echo',
+      replay: 'safe',
+      run: (text: string) => text,
+    });
+    expect((await echo.execute('hi', ctx)).text).toBe('hi');
   });
 
-  test('provides standalone first-write-wins memo per execution', async () => {
-    let factoryCalls = 0;
+  test('advertises defaulted Zod input fields as optional and output fields as required', async () => {
+    const schema = z.object({ count: z.number().default(3) });
     const tool = defineTool({
-      name: 'memo_standalone',
-      description: 'Uses standalone memo',
-      schema: z.object({}),
-      run: async (_input, context) => {
-        const first = await context.memo('token', async () => {
-          factoryCalls += 1;
-          return `tok-${factoryCalls}`;
-        });
-        const second = await context.memo('token', () => {
-          factoryCalls += 1;
-          return 'should-not-overwrite';
-        });
-        const directFirst = await context.memo('label', 'alpha');
-        const directSecond = await context.memo('label', 'beta');
-        return { first, second, directFirst, directSecond };
-      },
+      name: 'defaults',
+      description: 'Defaulted input',
+      replay: 'safe',
+      input: schema,
+      output: schema,
+      run: (input) => input,
     });
-    const result = await tool.execute('call-memo-1', {});
-    expect(result.details).toEqual({
-      first: 'tok-1',
-      second: 'tok-1',
-      directFirst: 'alpha',
-      directSecond: 'alpha',
-    });
-    expect(factoryCalls).toBe(1);
+    expect(tool.inputSchema['required'] ?? []).not.toContain('count');
+    expect(tool.outputSchema['required']).toContain('count');
+    expect(await tool.execute({}, ctx)).toEqual({ output: { count: 3 }, text: '{"count":3}' });
   });
 
-  test('delegates context.memo to hooks.memo when provided', async () => {
-    const seenMemoKeys: string[] = [];
-    const customMemo = async <T>(
-      key: string,
-      valueOrFn: T | (() => Promise<T> | T),
-    ): Promise<T> => {
-      seenMemoKeys.push(key);
-      if (key === 'cached') {
-        return 'from-hook' as T;
-      }
-      return typeof valueOrFn === 'function'
-        ? await (valueOrFn as () => Promise<T> | T)()
-        : valueOrFn;
+  test('exposes covariant typed validation and safely formats unknown output', async () => {
+    const typed = defineTool({
+      name: 'typed',
+      description: 'Typed',
+      replay: 'safe',
+      run: (input: { x: number }) => ({ y: input.x }),
+      format: (output) => `y=${output.y}`,
+    });
+    const tools: readonly ZedflowTool[] = [typed];
+    expect(typed.validateInput({ x: 2 }).x).toBe(2);
+    expect(() => typed.validateInput({ x: 'bad' })).toThrow(ConfigValidationError);
+    expect(tools[0]?.format({ y: 2 })).toBe('y=2');
+    expect(() => tools[0]?.format({ y: 'bad' })).toThrow(ConfigValidationError);
+    expect((await typed.execute({ x: 2 }, ctx)).output.y).toBe(2);
+  });
+
+  test('fails loudly without transform or overrides and validates metadata', () => {
+    const config = {
+      name: 'missing',
+      description: 'Missing',
+      replay: 'safe' as const,
+      run: (x: string) => x,
     };
-    const tool = defineTool({
-      name: 'memo_hook',
-      description: 'Uses hook memo',
-      schema: z.object({}),
-      run: async (_input, context) => {
-        const cached = await context.memo('cached', () => 'ignored');
-        const computed = await context.memo('fresh', () => 'computed');
-        return { cached, computed };
-      },
-    });
-    const result = await tool.execute('call-memo-hook', {}, undefined, { memo: customMemo });
-    expect(seenMemoKeys).toEqual(['cached', 'fresh']);
-    expect(result.details).toEqual({ cached: 'from-hook', computed: 'computed' });
-  });
-
-  test('forwards context.output chunks to hooks.onOutput and uses them as result text when run returns undefined', async () => {
-    const streamed: string[] = [];
-    const streamOnlyTool = defineTool({
-      name: 'stream_logs',
-      description: 'Streams chunks without returning a value',
-      schema: z.object({}),
-      run: (_input, context) => {
-        context.output('line 1\n');
-        context.output('line 2');
-        return undefined;
-      },
-    });
-    const streamResult = await streamOnlyTool.execute('call-stream-1', {}, undefined, {
-      onOutput: (chunk) => streamed.push(chunk),
-    });
-    expect(streamed).toEqual(['line 1\n', 'line 2']);
-    expect(streamResult.content).toEqual([{ type: 'text', text: 'line 1\nline 2' }]);
-    expect('structuredContent' in streamResult).toBe(false);
-
-    const streamedWithReturn: string[] = [];
-    const returningTool = defineTool({
-      name: 'stream_and_return',
-      description: 'Streams progress and returns structured output',
-      schema: z.object({}),
-      run: (_input, context) => {
-        context.output('working...');
-        return 'final-result';
-      },
-    });
-    const returnedResult = await returningTool.execute('call-stream-2', {}, undefined, {
-      onOutput: (chunk) => streamedWithReturn.push(chunk),
-    });
-    expect(streamedWithReturn).toEqual(['working...']);
-    expect(returnedResult.content).toEqual([{ type: 'text', text: 'final-result' }]);
-    expect(returnedResult.details).toBe('final-result');
-  });
-
-  test('omits structuredContent when run returns undefined', async () => {
-    const tool = defineTool({
-      name: 'noop_tool',
-      description: 'Performs a no-op',
-      schema: z.object({}),
-      run: () => undefined,
-    });
-    const result = await tool.execute('call-noop', {});
-    expect(result.content).toEqual([{ type: 'text', text: '' }]);
-    expect('structuredContent' in result).toBe(false);
-  });
-
-  test('throws ConfigValidationError on invalid tool name or empty description', () => {
+    expect(() => defineTool(config)).toThrow('Missing tool schema');
     expect(() =>
-      defineTool({
-        name: '123-invalid',
-        description: 'Bad name',
-        schema: z.object({}),
-        run: () => 'ok',
-      }),
-    ).toThrowError(ConfigValidationError);
-
+      defineTool({ ...config, name: '123-invalid', input: z.string(), output: z.string() }),
+    ).toThrow(ConfigValidationError);
     expect(() =>
-      defineTool({
-        name: 'valid_name',
-        description: '   ',
-        schema: z.object({}),
-        run: () => 'ok',
-      }),
-    ).toThrowError(ConfigValidationError);
-  });
-
-  test('throws ConfigValidationError when runtime params fail Zod validation', async () => {
-    const tool = defineTool({
-      name: 'strict_tool',
-      description: 'Requires positive count',
-      schema: z.object({ count: z.number().int().positive() }).strict(),
-      run: ({ count }) => count,
-    });
-    await expect(tool.execute('call-bad-1', { count: -5 })).rejects.toThrowError(
-      ConfigValidationError,
-    );
-    await expect(tool.execute('call-bad-2', { count: 1, extra: true })).rejects.toThrowError(
-      ConfigValidationError,
-    );
+      defineTool({ ...config, description: ' ', input: z.string(), output: z.string() }),
+    ).toThrow(ConfigValidationError);
   });
 });

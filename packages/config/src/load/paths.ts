@@ -3,13 +3,9 @@ import { join, resolve } from 'node:path';
 
 export type DiskScope = 'global' | 'project';
 
-export type PackageCategory = 'machines' | 'tools' | 'actors';
-
-export const PACKAGE_CATEGORIES: readonly PackageCategory[] = ['machines', 'tools', 'actors'];
-
 export interface ScopePathsOptions {
-  readonly cwd?: string;
-  readonly globalDir?: string;
+  readonly cwd?: string | undefined;
+  readonly globalDir?: string | undefined;
 }
 
 export class ScopePaths {
@@ -27,8 +23,14 @@ export class ScopePaths {
     return scope === 'global' ? this.globalDir : this.projectDir;
   }
 
-  public settingsFile(scope: DiskScope): string {
-    return join(this.rootDir(scope), 'settings.zf.json');
+  public configFile(scope: DiskScope): string {
+    return scope === 'global'
+      ? join(this.globalDir, 'zedflow.config.ts')
+      : join(this.cwd, 'zedflow.config.ts');
+  }
+
+  public cacheDir(scope: DiskScope): string {
+    return join(this.rootDir(scope), 'cache');
   }
 
   public authFile(scope: DiskScope): string {
@@ -39,39 +41,7 @@ export class ScopePaths {
     return join(this.rootDir(scope), 'models.json');
   }
 
-  public machinesDir(scope: DiskScope): string {
-    return join(this.rootDir(scope), 'machines');
-  }
-
-  public toolsDir(scope: DiskScope): string {
-    return join(this.rootDir(scope), 'tools');
-  }
-
-  public actorsDir(scope: DiskScope): string {
-    return join(this.rootDir(scope), 'actors');
-  }
-
   public runsDir(scope: DiskScope): string {
     return join(this.rootDir(scope), 'runs');
   }
-
-  public npmPackagesDir(scope: DiskScope, category: PackageCategory = 'machines'): string {
-    return join(this.rootDir(scope), category, 'npm');
-  }
-
-  public gitPackagesDir(scope: DiskScope, category: PackageCategory = 'machines'): string {
-    return join(this.rootDir(scope), category, 'git');
-  }
 }
-
-export const categoryDir = (
-  paths: ScopePaths,
-  scope: DiskScope,
-  category: PackageCategory,
-): string => join(paths.rootDir(scope), category);
-
-export const pnpmWorkspaceFile = (paths: ScopePaths, scope: DiskScope): string =>
-  join(paths.rootDir(scope), 'pnpm-workspace.yaml');
-
-export const scopePackageJsonFile = (paths: ScopePaths, scope: DiskScope): string =>
-  join(paths.rootDir(scope), 'package.json');

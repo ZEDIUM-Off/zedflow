@@ -5,18 +5,27 @@ import { createEmptyRequestDraft } from './request-element.ts';
 import { ToolListElement } from './tool-list-element.ts';
 
 describe('ToolListElement', () => {
-  test('normalizes ZedflowTool and RequestToolSpec entries and deduplicates by name', () => {
+  test('normalizes ZedflowTool schemas and deduplicates by name', () => {
     const customTool = defineTool({
       name: 'lookup',
       description: 'Lookup key',
-      schema: z.object({ key: z.string() }),
+      input: z.object({ key: z.string() }),
+      output: z.string(),
+      replay: 'safe',
       run: ({ key }) => key,
     });
     const first = new ToolListElement([customTool], 'tools-a');
     const second = new ToolListElement(
       [
-        { name: 'lookup', description: 'Duplicate', parameters: {} },
-        { name: 'write_note', description: 'Write note', parameters: { type: 'object' } },
+        customTool,
+        defineTool({
+          name: 'write_note',
+          description: 'Write note',
+          replay: 'safe',
+          input: z.object({}),
+          output: z.string(),
+          run: () => 'ok',
+        }),
       ],
       'tools-b',
     );
@@ -25,5 +34,6 @@ describe('ToolListElement', () => {
 
     expect(afterSecond.tools.map((tool) => tool.name)).toEqual(['lookup', 'write_note']);
     expect(afterSecond.tools[0]?.description).toBe('Lookup key');
+    expect(afterSecond.tools[0]?.parameters).toEqual(customTool.inputSchema);
   });
 });

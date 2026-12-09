@@ -271,14 +271,16 @@ describe('durable effect journal, policies, and admission on real disk', () => {
       list: () => base.list(),
       delete: (id) => base.delete(id),
       loadEffects: (id) => base.loadEffects(id),
-      saveEffects: async (id, state) => {
-        await base.saveEffects(id, state);
-        if (Object.values(state.entries).some((entry) => entry.status === 'committed')) {
+      repairEffects: (id) => base.repairEffects(id),
+      appendEffectEvent: async (id, event) => {
+        await base.appendEffectEvent(id, event);
+        if (event.kind === 'entry' && event.entry.status === 'committed') {
           controller.abort();
         }
       },
       loadRequest: (key) => base.loadRequest(key),
-      saveRequest: (key, rec) => base.saveRequest(key, rec),
+      admitRequest: (key, rec) => base.admitRequest(key, rec),
+      acquireRunLock: (id) => base.acquireRunLock(id),
     };
 
     let executions = 0;

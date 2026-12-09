@@ -1,5 +1,7 @@
-import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { access, readdir, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ScopePaths } from '@zf/config';
 import { createFakeKitActors } from '@zf/kit';
@@ -11,7 +13,7 @@ import { RunCommand } from './run.ts';
 const dirs: string[] = [];
 
 const createHarness = async (replies: readonly string[]) => {
-  const root = await mkdtemp(join(tmpdir(), 'zf-run-cmd-'));
+  const root = await mkdtemp(join(process.cwd(), '.artifacts', 'zf-run-cmd-'));
   dirs.push(root);
   const cwd = join(root, 'proj');
   const globalDir = join(root, 'global');
@@ -153,21 +155,135 @@ describe('RunCommand', () => {
     expect(fake.modelCaller.calls).toHaveLength(2);
   });
 
-  test('applies durable.dir and durable.restartLimit from settings.zf.json', async () => {
+  test('applies durable.dir and durable.restartLimit from zedflow.config.ts', async () => {
     const { paths, runCmd } = await createHarness(['Configured reply']);
     const customDir = join(paths.cwd, 'alt-runs');
     await mkdir(join(paths.cwd, '.zedflow'), { recursive: true });
     await writeFile(
-      paths.settingsFile('project'),
-      JSON.stringify({ durable: { mode: 'durable', dir: customDir, restartLimit: 3 } }),
+      paths.configFile('project'),
+      'export default ' +
+        JSON.stringify({ durable: { mode: 'durable', dir: customDir, restartLimit: 3 } }),
       'utf8',
     );
 
     const res = await runCmd(['run', 'agent', '--prompt', 'Hello', '--json']);
     expect(res.code).toBe(0);
-    const data = JSON.parse(res.stdout) as { durable: boolean; traceFile: string };
+    const data = JSON.parse(res.stdout) as {
+      durable: boolean;
+      traceFile: string;
+      status: string;
+      lastReply: string;
+    };
+    expect(data.status).toBe('waiting');
+    expect(data.lastReply).toBe('Configured reply');
     expect(data.durable).toBe(true);
     expect(data.traceFile.startsWith(customDir)).toBe(true);
     await expect(access(data.traceFile)).resolves.toBeUndefined();
+  });
+  test('runs the agent with durable and auth profile harness settings without leaking them into input', async () => {
+    const { paths, runCmd } = await createHarness(['Configured reply']);
+    await writeFile(
+      paths.configFile('project'),
+      `export default {
+      durable: { mode: 'durable' }, authProfile: 'work', auth: { openai: 'work' },
+    };`,
+    );
+    const result = await runCmd(['run', 'agent', '--prompt', 'Hello', '--json']);
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe('');
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      status: 'waiting',
+      lastReply: 'Configured reply',
+      durable: true,
+    });
+  });
+
+  test('filters root model and thinking for strict custom machine and package schemas', async () => {
+    const { paths, runCmd } = await createHarness([]);
+    await writeFile(
+      paths.configFile('project'),
+      `
+import { createMachine } from 'xstate';
+import { z } from 'zod';
+import { defineConfig } from '@zf/config';
+import { defineMachinePackage } from '@zf/kit';
+const configSchema = z.object({ count: z.number().default(7) }).strict();
+const custom = Object.assign(createMachine({ id: 'custom', context: ({ input }) => {
+  const { tools, prompt, ...config } = input;
+  return configSchema.parse(config);
+}, initial: 'done', states: { done: { type: 'final', output: ({ context }) => context } } }), { configSchema });
+const packaged = defineMachinePackage({ id: 'packaged', description: 'Strict package',
+  config: defineConfig({ schema: configSchema }), createLogic: () => custom });
+export default { model: 'openai/test', thinking: 'high', machines: { custom, packaged } };`,
+    );
+    for (const id of ['custom', 'packaged']) {
+      const result = await runCmd(['run', id, '--json']);
+      expect(result.code).toBe(0);
+      expect(result.stderr).toBe('');
+      expect(JSON.parse(result.stdout)).toMatchObject({ status: 'done', output: { count: 7 } });
+    }
+  });
+
+  test('returns exit 1 and a clean summary when a machine settles in error', async () => {
+    const { paths, runCmd } = await createHarness([]);
+    await writeFile(
+      join(paths.cwd, 'broken.ts'),
+      `import { createMachine } from 'xstate';
+export default createMachine({ id: 'broken', context: () => { throw new Error('Bad machine input'); } });`,
+    );
+    for (const json of [false, true]) {
+      const result = await runCmd(['run', './broken.ts', ...(json ? ['--json'] : [])]);
+      expect(result.code).toBe(1);
+      expect(result.stderr).toContain('Bad machine input');
+      expect(result.stderr).not.toContain('at ');
+      if (json) {
+        expect(JSON.parse(result.stdout)).toMatchObject({ status: 'error' });
+        expect(JSON.parse(result.stderr)).toMatchObject({
+          ok: false,
+          error: 'Machine "./broken.ts" failed: Bad machine input',
+        });
+      } else {
+        expect(result.stdout).toContain('status: error');
+      }
+    }
+  });
+
+  test('runs a direct TS machine with inline inferred tools durably and no manifests', async () => {
+    const { paths } = await createHarness([]);
+    await writeFile(
+      join(paths.cwd, 'direct.ts'),
+      `
+import { createMachine } from 'xstate';
+import { toolCall } from '@zf/kit';
+import { defineTool } from '@zf/tools';
+const echo = defineTool({ name: 'echo', description: 'Echo', replay: 'safe',
+run: async (input: { text: string }): Promise<{ text: string }> => ({ text: input.text }) });
+const machine = createMachine({ id: 'direct', context: { result: null }, initial: 'working', states: {
+working: { invoke: { src: 'toolCall', input: { toolCallId: 'echo-1', name: 'echo', arguments: { text: 'loaded' } }, onDone: ({ output }) => ({ target: 'done', context: { result: output } }) } },
+done: { type: 'final', output: ({ context }) => context.result } } }).provide({ actors: { toolCall } });
+export default Object.assign(machine, { tools: [echo] });`,
+    );
+    const { stdout } = await promisify(execFile)(
+      process.execPath,
+      [
+        fileURLToPath(new URL('../../bin/zf.ts', import.meta.url)),
+        'run',
+        './direct.ts',
+        '--cwd',
+        paths.cwd,
+        '--global-dir',
+        paths.globalDir,
+        '--json',
+      ],
+      { cwd: paths.globalDir },
+    );
+    expect(await readdir(join(paths.cacheDir('project'), 'tool-schemas'))).not.toHaveLength(0);
+    await expect(access(join(paths.globalDir, '.zedflow', 'cache'))).rejects.toThrow();
+    expect(JSON.parse(stdout)).toMatchObject({
+      status: 'done',
+      state: 'done',
+      durable: true,
+      output: { ok: true, name: 'echo', output: { text: 'loaded' } },
+    });
   });
 });

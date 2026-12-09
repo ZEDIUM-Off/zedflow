@@ -60,7 +60,7 @@ describe('parseCliArgs', () => {
     expect(inline.flags).toMatchObject({ requestId: 'req-456', restartLimit: 7 });
   });
 
-  test('parses --machine, --profile, --status, --oauth, --local/-l, and --limit flags', () => {
+  test('parses --machine, --profile, --status, --oauth, --flat, and --limit flags', () => {
     const parsed = parseCliArgs([
       'auth',
       'login',
@@ -71,7 +71,7 @@ describe('parseCliArgs', () => {
       '--status',
       'waiting',
       '--oauth',
-      '--local',
+      '--flat',
       '--limit',
       '25',
     ]);
@@ -80,20 +80,13 @@ describe('parseCliArgs', () => {
       profile: 'work',
       status: 'waiting',
       oauth: true,
-      local: true,
+      flat: true,
       limit: 25,
     });
 
-    const shortLocal = parseCliArgs([
-      'packages',
-      'install',
-      'pkg',
-      '-l',
-      '--kind',
-      'tools',
-      '--limit=5',
-    ]);
-    expect(shortLocal.flags).toMatchObject({ local: true, kind: 'tools', limit: 5, oauth: false });
+    for (const flag of ['--local', '-l', '--template', '--kind']) {
+      expect(() => parseCliArgs(['run', flag])).toThrow(/Unknown flag/);
+    }
   });
 
   test('rejects unknown flags, missing flag values, and invalid integer flags', () => {

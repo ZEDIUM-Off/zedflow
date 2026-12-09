@@ -1,3 +1,5 @@
+import { defineTool } from '@zf/tools';
+import { z } from 'zod';
 import { describe, expect, test } from 'vite-plus/test';
 import { createActor, toPromise } from 'xstate';
 import { RequestAssembler } from '../request/assemble.ts';
@@ -38,4 +40,35 @@ describe('createFakeKitActors', () => {
     expect(imageRes.text).toBe('vision-ok');
     expect(toolRes.text).toBe('pong');
   });
+});
+
+test('createFakeKitActors accepts real tools and gives scripts precedence', async () => {
+  const tools = [
+    defineTool({
+      name: 'ping',
+      description: 'Ping',
+      replay: 'safe',
+      input: z.object({}),
+      output: z.string(),
+      run: () => 'real pong',
+    }),
+  ];
+  const real = createFakeKitActors({ tools });
+  const scripted = createFakeKitActors({
+    tools,
+    toolHandlers: { ping: () => ({ text: 'scripted pong', output: 'scripted' }) },
+  });
+  const input = { toolCallId: 'ping-1', name: 'ping', arguments: {} };
+  expect(await toPromise(createActor(real.actors.toolCall, { input }).start())).toMatchObject({
+    ok: true,
+    text: 'real pong',
+    output: 'real pong',
+  });
+  expect(await toPromise(createActor(scripted.actors.toolCall, { input }).start())).toMatchObject({
+    ok: true,
+    text: 'scripted pong',
+    output: 'scripted',
+  });
+  expect(real.toolExecutor.calls).toEqual([input]);
+  expect(scripted.toolExecutor.calls).toEqual([input]);
 });

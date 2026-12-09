@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import type { EffectJournalState, StoredCheckpoint } from './contract.ts';
+import type { RequestAdmissionRecord, StoredCheckpoint } from './contract.ts';
 import { MemoryCheckpointBackend, openMemoryBackend } from './memory-backend.ts';
 
 const makeCheckpoint = (runId: string, nextTransitionIndex = 1): StoredCheckpoint => ({
@@ -53,28 +53,66 @@ describe('MemoryCheckpointBackend', () => {
     const backend = new MemoryCheckpointBackend();
     await expect(backend.load('../escape')).rejects.toThrow(/Invalid runId/);
     await expect(backend.delete('../escape')).rejects.toThrow(/Invalid runId/);
+    await expect(backend.acquireRunLock('../escape')).rejects.toThrow(/Invalid runId/);
+    await expect(backend.repairEffects('../escape')).rejects.toThrow(/Invalid runId/);
   });
 
-  test('clones effect journal state and request admissions via openMemoryBackend', async () => {
+  test('appends and clones effect journal events and admits requests atomically', async () => {
     const backend = openMemoryBackend();
     expect(await backend.loadEffects('run-1')).toBeUndefined();
     expect(await backend.loadRequest('start:req-1')).toBeUndefined();
+    await expect(backend.loadRequest('')).rejects.toThrow(/scopeKey/);
 
-    const state: EffectJournalState = {
-      version: 1,
-      entries: {},
-      steps: { stepA: { value: 1 } },
-    };
-    await backend.saveEffects('run-1', state);
-    (state.steps['stepA'] as { value: number }).value = 999;
+    const stepValue = { value: 1 };
+    await backend.appendEffectEvent('run-1', { kind: 'step', key: 'stepA', value: stepValue });
+    stepValue.value = 999;
+    await backend.repairEffects('run-1');
     expect((await backend.loadEffects('run-1'))?.steps['stepA']).toEqual({ value: 1 });
 
-    await backend.saveRequest('start:req-1', {
-      requestId: 'req-1',
-      runId: 'run-1',
-      kind: 'start',
-      admittedAt: '2026-11-27T00:00:00.000Z',
+    const contenders: RequestAdmissionRecord[] = [
+      { requestId: 'req-1', runId: 'run-a', kind: 'start', admittedAt: '2026-11-27T00:00:00.000Z' },
+      { requestId: 'req-1', runId: 'run-b', kind: 'start', admittedAt: '2026-11-27T00:00:01.000Z' },
+      { requestId: 'req-1', runId: 'run-c', kind: 'start', admittedAt: '2026-11-27T00:00:02.000Z' },
+    ];
+    const results = await Promise.all(
+      contenders.map((record) => backend.admitRequest('start:req-1', record)),
+    );
+    expect(results.filter((res) => res.admitted)).toHaveLength(1);
+    expect(results[0]?.admitted).toBe(true);
+    expect(results[1]).toEqual({ admitted: false, record: contenders[0] });
+    expect(results[2]).toEqual({ admitted: false, record: contenders[0] });
+    expect(await backend.loadRequest('start:req-1')).toEqual(contenders[0]);
+  });
+
+  test('serializes concurrent acquireRunLock holders per runId without cross-run blocking', async () => {
+    const backend = openMemoryBackend();
+    const order: string[] = [];
+
+    const releaseFirst = await backend.acquireRunLock('run-1');
+    order.push('first-acquired');
+
+    const releaseOther = await backend.acquireRunLock('run-2');
+    order.push('other-acquired');
+    await releaseOther();
+
+    const secondPromise = backend.acquireRunLock('run-1').then(async (releaseSecond) => {
+      order.push('second-acquired');
+      await releaseSecond();
+      await releaseSecond();
     });
-    expect((await backend.loadRequest('start:req-1'))?.runId).toBe('run-1');
+
+    await Promise.resolve();
+    expect(order).toEqual(['first-acquired', 'other-acquired']);
+
+    order.push('first-releasing');
+    await releaseFirst();
+    await releaseFirst();
+    await secondPromise;
+    expect(order).toEqual([
+      'first-acquired',
+      'other-acquired',
+      'first-releasing',
+      'second-acquired',
+    ]);
   });
 });

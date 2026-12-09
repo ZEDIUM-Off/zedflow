@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 import { z } from 'zod';
 import { defineTool } from '../custom/define-tool.ts';
-import { CodeModeHost, toCodemodeTool } from './codemode.ts';
+import { CodeModeHost } from './codemode.ts';
 
 const activeHosts: CodeModeHost[] = [];
 
@@ -19,13 +19,11 @@ describe('CodeModeHost and toCodemodeTool', () => {
     const multiply = defineTool({
       name: 'multiply',
       description: 'Multiplies two numbers',
-      schema: z.object({ a: z.number(), b: z.number() }).strict(),
-      readOnly: true,
+      input: z.object({ a: z.number(), b: z.number() }).strict(),
+      replay: 'safe',
       run: ({ a, b }) => ({ product: a * b }),
     });
-    const host = trackHost(
-      new CodeModeHost({ tools: [toCodemodeTool(multiply)], timeoutMs: 5000 }),
-    );
+    const host = trackHost(new CodeModeHost({ tools: [multiply], timeoutMs: 5000 }));
     expect(host.listTools().map((tool) => tool.name)).toEqual(['multiply']);
 
     const result = await host.execute(
@@ -43,11 +41,12 @@ describe('CodeModeHost and toCodemodeTool', () => {
   test('surfaces Zod validation errors as script errors without crashing host', async () => {
     const strictTool = defineTool({
       name: 'require_text',
+      replay: 'safe',
       description: 'Requires non-empty string',
-      schema: z.object({ text: z.string().min(1) }).strict(),
+      input: z.object({ text: z.string().min(1) }).strict(),
       run: ({ text }) => text.toUpperCase(),
     });
-    const host = trackHost(new CodeModeHost({ tools: [toCodemodeTool(strictTool)] }));
+    const host = trackHost(new CodeModeHost({ tools: [strictTool] }));
     const result = await host.execute('return await tools.require_text({ text: "" });');
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -58,11 +57,14 @@ describe('CodeModeHost and toCodemodeTool', () => {
 
   test('supports dynamic registerTool and unregisterTool before disposal', async () => {
     const host = trackHost(new CodeModeHost());
-    host.registerTool({
-      name: 'ping',
-      description: 'Returns pong',
-      execute: () => 'pong',
-    });
+    host.registerTool(
+      defineTool({
+        name: 'ping',
+        replay: 'safe',
+        description: 'Returns pong',
+        run: (_input: Record<string, unknown>) => 'pong',
+      }),
+    );
     expect(host.listTools().map((tool) => tool.name)).toEqual(['ping']);
 
     const result = await host.execute('return await tools.ping({});');

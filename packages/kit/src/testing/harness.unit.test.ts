@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { createAsyncLogic, setup, types } from 'xstate';
+import { classifyCall } from '../paradigm/bind-kit-actors.ts';
+import { createFakeKitActors } from './fakes.ts';
 import { MachineTestHarness } from './harness.ts';
 
 describe('MachineTestHarness', () => {
@@ -122,4 +124,33 @@ describe('MachineTestHarness', () => {
     expect(aborted).toBe(true);
     harness.stop();
   });
+});
+
+test('MachineTestHarness binds fake kit actors recursively for real children', async () => {
+  const child = setup({ actors: { classifyCall } }).createMachine({
+    initial: 'calling',
+    states: {
+      calling: {
+        invoke: {
+          src: 'classifyCall',
+          input: { modelRef: 'fake/model', prompt: '?', labels: ['yes'] },
+          onDone: { target: 'done' },
+        },
+      },
+      done: { type: 'final' },
+    },
+  });
+  const parent = setup({ actors: { child } }).createMachine({
+    initial: 'running',
+    states: {
+      running: { invoke: { src: 'child', onDone: { target: 'done' } } },
+      done: { type: 'final', output: 'complete' },
+    },
+  });
+  const fake = createFakeKitActors({ classifyResponses: [{ label: 'yes' }] });
+  const harness = new MachineTestHarness(parent, { actors: fake.actors }).start();
+  await expect(harness.waitForDone()).resolves.toBe('complete');
+  expect(fake.classifyCaller.calls).toHaveLength(1);
+  expect(child.sources.actors['classifyCall']).toBe(classifyCall);
+  harness.stop();
 });

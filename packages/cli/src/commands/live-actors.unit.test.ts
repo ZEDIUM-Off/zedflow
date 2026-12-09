@@ -1,9 +1,8 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AuthFileStorage } from '@zf/ai';
 import { ScopePaths } from '@zf/config';
-import { createAllTools, ToolRegistry } from '@zf/tools';
+import { createAllTools } from '@zf/tools';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 import { CliPresenter } from '../output/presenter.ts';
 import { LiveActorFactory } from './live-actors.ts';
@@ -21,7 +20,7 @@ afterEach(async () => {
 
 describe('LiveActorFactory', () => {
   test('wires modelCall, classifyCall, imageCall, and toolCall actors with machine auth context', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'zf-live-actors-'));
+    const root = await mkdtemp(join(process.cwd(), '.artifacts', 'zf-live-actors-'));
     dirs.push(root);
     const cwd = join(root, 'proj');
     const globalDir = join(root, 'global');
@@ -34,8 +33,7 @@ describe('LiveActorFactory', () => {
       key: 'sk-work-live',
     });
 
-    const tools = new ToolRegistry();
-    tools.registerMany(createAllTools(cwd), 'builtin');
+    const tools = createAllTools(cwd);
 
     const actors = await new LiveActorFactory().build(
       { paths, presenter: new CliPresenter(), env: {} },

@@ -27,7 +27,7 @@ describe('JsonConfigLoader', () => {
 
   test('reads and validates JSON against a Zod schema', async () => {
     const dir = await makeDir();
-    const file = join(dir, 'settings.zf.json');
+    const file = join(dir, 'models.json');
     await writeFile(file, JSON.stringify({ count: 3 }));
     const loader = new JsonConfigLoader();
     const value = await loader.readOptionalSchema(

@@ -1,31 +1,17 @@
 import {
-  AtomicConfigWriter,
   ConfigResolver,
-  type DiskScope,
-  JsonConfigLoader,
-  mergeRecords,
+  ConfigValidationError,
+  type ConfigIssue,
   parseEnvOverrides,
-  parseSetFlags,
-  parseSettingsFile,
   type ProvenanceEntry,
-  type SettingsFile,
 } from '@zf/config';
 import { z } from 'zod';
-import type { ParsedCliArgs } from '../args/parser.ts';
-import { MachineCatalog } from '../discovery/catalog.ts';
+import { parseCliArgs, type ParsedCliArgs } from '../args/parser.ts';
+import { type DiscoveredMachine, MachineCatalog } from '../discovery/catalog.ts';
+import { TsModuleLoader } from '../loader/ts-loader.ts';
 import type { CliContext } from './context.ts';
-
-const SETTINGS_TOP_KEYS = new Set([
-  'model',
-  'thinking',
-  'tools',
-  'durable',
-  'authProfile',
-  'auth',
-  'packages',
-  'defaults',
-  'machines',
-]);
+import { parseMachineConfig, readMachineConfigContract } from './machine-config.ts';
+import { buildCliOverrides } from './run-options.ts';
 
 const resolvedConfigSchema = z.record(z.string(), z.unknown());
 
@@ -34,59 +20,41 @@ export interface ResolvedConfigResult {
   readonly provenance: Readonly<Record<string, ProvenanceEntry>>;
 }
 
-export interface SettingWriteResult {
-  readonly scope: DiskScope;
-  readonly file: string;
-  readonly key: string;
-}
+const collectIssues = (error: unknown, file?: string): readonly ConfigIssue[] =>
+  error instanceof ConfigValidationError
+    ? error.issues
+    : [
+        {
+          path: '',
+          message: error instanceof Error ? error.message : String(error),
+          code: 'load_error',
+          ...(file !== undefined ? { file } : {}),
+        },
+      ];
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const normalizeModelShorthand = (patch: Record<string, unknown>): Record<string, unknown> => {
-  const rawModel = patch['model'];
-  if (typeof rawModel !== 'string' || !rawModel.includes('/')) {
-    return patch;
-  }
-  const slash = rawModel.indexOf('/');
-  return {
-    ...patch,
-    model: { provider: rawModel.slice(0, slash).trim(), id: rawModel.slice(slash + 1).trim() },
-  };
-};
-
-const normalizeSettingsPatch = (patch: Record<string, unknown>): Record<string, unknown> => {
-  const normalized = normalizeModelShorthand(patch);
-  const output: Record<string, unknown> = {};
-  const extraDefaults: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(normalized)) {
-    if (SETTINGS_TOP_KEYS.has(key)) {
-      output[key] = value;
-    } else {
-      extraDefaults[key] = value;
+const validateMachineResult = (
+  entry: DiscoveredMachine,
+  resolved: ResolvedConfigResult,
+): ResolvedConfigResult => {
+  try {
+    return {
+      ...resolved,
+      value: { ...resolved.value, ...parseMachineConfig(entry, resolved.value) },
+    };
+  } catch (error: unknown) {
+    if (!(error instanceof ConfigValidationError)) {
+      throw error;
     }
+    const issues = error.issues.map((issue) => {
+      const origin = resolved.provenance[issue.path];
+      return origin === undefined ? issue : { ...issue, file: origin.source, scope: origin.scope };
+    });
+    throw new ConfigValidationError(issues);
   }
-  if (Object.keys(extraDefaults).length > 0) {
-    const existing = isRecord(output['defaults']) ? output['defaults'] : {};
-    output['defaults'] = mergeRecords(existing, extraDefaults);
-  }
-  return output;
 };
 
-export const buildSettingsPatch = (
-  assignment: string,
-  machineId: string | undefined,
-): Record<string, unknown> => {
-  const parsed = parseSetFlags([assignment]);
-  if (machineId !== undefined) {
-    return { machines: { [machineId]: normalizeModelShorthand(parsed) } };
-  }
-  return normalizeSettingsPatch(parsed);
-};
-
-export class SettingsDocumentStore {
-  readonly #loader = new JsonConfigLoader();
-  readonly #writer = new AtomicConfigWriter();
+export class ConfigDocumentStore {
+  readonly #loader = new TsModuleLoader(true);
   readonly #resolver = new ConfigResolver();
 
   public async resolveCurrent(
@@ -94,42 +62,87 @@ export class SettingsDocumentStore {
     parsed: ParsedCliArgs,
     machineId: string | undefined,
   ): Promise<ResolvedConfigResult> {
-    const globalFile = ctx.paths.settingsFile('global');
-    const projectFile = ctx.paths.settingsFile('project');
-    const globalSettings = await this.#readSettings(globalFile, 'global');
-    const projectSettings = await this.#readSettings(projectFile, 'project');
-    const discovered =
-      machineId !== undefined ? await new MachineCatalog(ctx.paths).get(machineId) : undefined;
-    const cliOverrides = mergeRecords(parseEnvOverrides(ctx.env), parseSetFlags(parsed.flags.sets));
-    return this.#resolver.resolve({
-      schema: resolvedConfigSchema,
-      machineId,
-      machineDefaults: discovered?.manifest?.defaults,
-      globalSettings,
-      globalSource: globalFile,
-      projectSettings,
-      projectSource: projectFile,
-      cliOverrides: Object.keys(cliOverrides).length > 0 ? cliOverrides : undefined,
-    });
+    const entry =
+      machineId === undefined ? undefined : await new MachineCatalog(ctx.paths).get(machineId);
+    if (machineId !== undefined && entry === undefined) {
+      throw new Error(`Machine "${machineId}" not found`);
+    }
+    return this.resolveEntry(ctx, parsed, entry);
   }
 
-  public async applySetting(
+  public async resolveEntry(
     ctx: CliContext,
-    scope: DiskScope,
-    assignment: string,
-    machineId: string | undefined,
-  ): Promise<SettingWriteResult> {
-    const file = ctx.paths.settingsFile(scope);
-    const existing = (await this.#readSettings(file, scope)) ?? {};
-    const patch = buildSettingsPatch(assignment, machineId);
-    const next = parseSettingsFile(mergeRecords(existing, patch), { file, scope });
-    await this.#writer.writeJson(file, next);
-    const key = assignment.slice(0, assignment.indexOf('=')).trim();
-    return { scope, file, key };
+    parsed: ParsedCliArgs,
+    entry: DiscoveredMachine | undefined,
+  ): Promise<ResolvedConfigResult> {
+    const globalSource = ctx.paths.configFile('global');
+    const projectSource = ctx.paths.configFile('project');
+    const globalConfig = await this.#loader.loadZedflowConfig(
+      globalSource,
+      'global',
+      ctx.paths.cacheDir('project'),
+    );
+    const projectConfig = await this.#loader.loadZedflowConfig(
+      projectSource,
+      'project',
+      ctx.paths.cacheDir('project'),
+    );
+    const resolved = this.#resolver.resolve({
+      schema: resolvedConfigSchema,
+      machineId: entry?.id,
+      schemaDefaults: readMachineConfigContract(entry)?.defaults,
+      globalConfig,
+      globalSource,
+      projectConfig,
+      projectSource,
+      envOverrides: parseEnvOverrides(ctx.env),
+      cliOverrides: buildCliOverrides(parsed.flags),
+    });
+    return entry === undefined ? resolved : validateMachineResult(entry, resolved);
   }
 
-  async #readSettings(file: string, scope: DiskScope): Promise<SettingsFile | undefined> {
-    const raw = await this.#loader.readOptionalJson(file, scope);
-    return raw !== undefined ? parseSettingsFile(raw, { file, scope }) : undefined;
+  public async validateAll(ctx: CliContext, machineId?: string): Promise<readonly ConfigIssue[]> {
+    const issues: ConfigIssue[] = [];
+    await this.#validateRoots(ctx, issues);
+    if (issues.length > 0) {
+      return issues;
+    }
+    try {
+      const catalog = new MachineCatalog(ctx.paths);
+      const entries =
+        machineId === undefined ? await catalog.list() : [await catalog.get(machineId)];
+      await this.#validateEntries(ctx, entries, issues);
+    } catch (error: unknown) {
+      issues.push(...collectIssues(error));
+    }
+    return issues;
+  }
+
+  async #validateRoots(ctx: CliContext, issues: ConfigIssue[]): Promise<void> {
+    for (const scope of ['global', 'project'] as const) {
+      const file = ctx.paths.configFile(scope);
+      try {
+        await this.#loader.loadZedflowConfig(file, scope, ctx.paths.cacheDir('project'));
+      } catch (error: unknown) {
+        issues.push(...collectIssues(error, file));
+      }
+    }
+  }
+
+  async #validateEntries(
+    ctx: CliContext,
+    entries: readonly (DiscoveredMachine | undefined)[],
+    issues: ConfigIssue[],
+  ): Promise<void> {
+    for (const entry of entries) {
+      try {
+        if (entry === undefined) {
+          throw new Error('Requested machine not found');
+        }
+        await this.resolveEntry(ctx, parseCliArgs(['config', 'validate']), entry);
+      } catch (error: unknown) {
+        issues.push(...collectIssues(error, entry?.source));
+      }
+    }
   }
 }

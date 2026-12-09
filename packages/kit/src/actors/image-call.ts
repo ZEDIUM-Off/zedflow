@@ -39,12 +39,12 @@ const toUsage = (usage: Usage | undefined): ModelUsage | undefined => {
     return undefined;
   }
   return {
-    input: usage.input,
-    output: usage.output,
+    inputTokens: usage.input,
+    outputTokens: usage.output,
     cacheRead: usage.cacheRead,
     cacheWrite: usage.cacheWrite,
     totalTokens: usage.totalTokens,
-    totalCost: usage.cost.total,
+    costUsd: usage.cost.total,
   };
 };
 

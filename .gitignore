@@ -22,6 +22,7 @@ node_modules
 
 # Run transcripts and optional project-local credential storage are never product sources.
 /.zedflow/runs/
+/.zedflow/cache/
 /.zedflow/auth.json
 /.zedflow/device-id
 

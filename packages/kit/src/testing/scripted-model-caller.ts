@@ -18,12 +18,12 @@ export type ScriptedModelStep =
     ) => ScriptedModelResponse | Promise<ScriptedModelResponse>);
 
 const DEFAULT_USAGE: ModelUsage = {
-  input: 10,
-  output: 5,
+  inputTokens: 10,
+  outputTokens: 5,
   cacheRead: 0,
   cacheWrite: 0,
   totalTokens: 15,
-  totalCost: 0,
+  costUsd: 0,
 };
 
 const formatModelRef = (ref: ModelCallInput['modelRef']): string =>

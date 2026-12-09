@@ -1,136 +1,62 @@
 import { randomUUID } from 'node:crypto';
-import type { AnyActorLogic, EventFromLogic, InputFrom, InspectionEvent, Snapshot } from 'xstate';
-import type { DurableCheckpoint, DurableSnapshot } from 'xstate/durable';
-import type { CheckpointBackend } from '../backends/contract.ts';
-import { type RunLayout, assertValidRunId } from '../backends/layout.ts';
-import type { JsonlTraceSink } from '../trace/jsonl-sink.ts';
-import type { RunIndex, RunStatus } from '../trace/run-index.ts';
-import {
-  type EffectPolicyResolver,
-  admitRequest,
-  createDefaultIndex,
-  openRunContext,
-  resolveBackendLayout,
-  resolveTraceSink,
-} from './open-context.ts';
+import type { AnyActorLogic, AnyEventObject, EventFromLogic, Snapshot } from 'xstate';
+import type { DurableSnapshot } from 'xstate/durable';
+import { assertValidRunId } from '../backends/layout.ts';
+import { childRunOptions, type ChildRunRequest } from './child-session.ts';
+import { admitRequest } from './run-resources.ts';
 import type { DurableRunContext, RunStepState } from './run-context.ts';
-import { DurableRunStore, readSnapshotStatus } from './run-store.ts';
-
-export interface DurableRunnerOptions {
-  readonly backend: CheckpointBackend;
-  readonly index?: RunIndex;
-  readonly layout?: RunLayout;
-  readonly now?: () => number;
-  readonly liveTimers?: boolean;
-  readonly inspect?: (event: InspectionEvent) => void;
-  readonly restartLimit?: number;
-  readonly persistWithinMs?: number;
-  readonly resolveEffectPolicy?: EffectPolicyResolver;
-}
-
-export interface RunExecutionOptions {
-  readonly waitForTimers?: boolean;
-  readonly signal?: AbortSignal;
-  readonly traceSink?: JsonlTraceSink;
-  readonly requestId?: string;
-}
-
-export interface StartRunOptions<TLogic extends AnyActorLogic> extends RunExecutionOptions {
-  readonly logic: TLogic;
-  readonly runId?: string;
-  readonly input?: InputFrom<TLogic>;
-  readonly parentRunId?: string;
-}
-
-export interface DurableRunResult<TLogic extends AnyActorLogic> {
-  readonly runId: string;
-  readonly snapshot: DurableSnapshot<TLogic>;
-  readonly checkpoint: DurableCheckpoint;
-  readonly status: RunStatus;
-}
-
-const resolveSettledStatus = (status: Snapshot<unknown>['status']): RunStatus =>
-  status === 'active' ? 'waiting' : status;
-
-const assertActiveRun = (runId: string, snapshot: Snapshot<unknown>): void => {
-  const status = readSnapshotStatus(snapshot);
-  if (status !== 'active') {
-    throw new Error(`Cannot send event to non-active run "${runId}" (${status})`);
-  }
-};
-
-const finishAborted = async <TLogic extends AnyActorLogic>(
-  context: DurableRunContext<TLogic>,
-  current: RunStepState<TLogic>,
-): Promise<DurableRunResult<TLogic>> => {
-  await context.markAborted(current.snapshot);
-  return { runId: context.identity.runId, ...current, status: 'stopped' };
-};
-
-type RunnerOpenDefaults = Pick<
+import { RunDriver, assertActiveRun } from './run-driver.ts';
+import type {
+  DurableRunResult,
   DurableRunnerOptions,
-  'inspect' | 'restartLimit' | 'persistWithinMs' | 'resolveEffectPolicy'
->;
+  RunExecutionOptions,
+  StartRunOptions,
+} from './runner-contract.ts';
+import { RunnerSession } from './runner-session.ts';
+
+export type {
+  DurableRunResult,
+  DurableRunnerOptions,
+  RunExecutionOptions,
+  StartRunOptions,
+} from './runner-contract.ts';
 
 export class DurableRunner {
-  public readonly backend: CheckpointBackend;
-  public readonly index: RunIndex;
-  readonly #store: DurableRunStore;
-  readonly #layout: RunLayout | undefined;
-  readonly #now: () => number;
-  readonly #liveTimers: boolean;
-  readonly #defaults: RunnerOpenDefaults;
+  public readonly backend: RunnerSession['backend'];
+  public readonly index: RunnerSession['index'];
+  readonly #session: RunnerSession;
+  readonly #driver: RunDriver;
 
   public constructor(options: DurableRunnerOptions) {
-    this.backend = options.backend;
-    this.#layout = resolveBackendLayout(options.backend, options.layout);
-    this.index = createDefaultIndex(options.backend, options.index, this.#layout);
-    this.#now = options.now ?? Date.now;
-    this.#store = new DurableRunStore({ backend: this.backend, index: this.index, now: this.#now });
-    this.#liveTimers = options.liveTimers ?? true;
-    this.#defaults = {
-      ...(options.inspect !== undefined ? { inspect: options.inspect } : {}),
-      ...(options.restartLimit !== undefined ? { restartLimit: options.restartLimit } : {}),
-      ...(options.persistWithinMs !== undefined
-        ? { persistWithinMs: options.persistWithinMs }
-        : {}),
-      ...(options.resolveEffectPolicy !== undefined
-        ? { resolveEffectPolicy: options.resolveEffectPolicy }
-        : {}),
-    };
+    this.#session = new RunnerSession(options, (request) => this.#runChild(request));
+    this.backend = this.#session.backend;
+    this.index = this.#session.index;
+    this.#driver = new RunDriver(this.#session.store, this.#session.now);
   }
 
   public static open(
-    backend: CheckpointBackend,
+    backend: DurableRunnerOptions['backend'],
     options: Omit<DurableRunnerOptions, 'backend'> = {},
   ): Promise<DurableRunner> {
-    const layout = resolveBackendLayout(backend, options.layout);
-    return Promise.resolve(
-      new DurableRunner({ ...options, backend, ...(layout !== undefined ? { layout } : {}) }),
-    );
+    return Promise.resolve(new DurableRunner({ ...options, backend }));
   }
 
   public async start<TLogic extends AnyActorLogic>(
     options: StartRunOptions<TLogic>,
   ): Promise<DurableRunResult<TLogic>> {
-    const existing =
-      options.requestId !== undefined
-        ? await this.backend.loadRequest?.(`start:${options.requestId}`)
-        : undefined;
-    if (existing !== undefined) {
-      return this.resume(existing.runId, options.logic, options);
-    }
-    const runId = assertValidRunId(options.runId ?? `run-${randomUUID()}`);
+    const candidateRunId = assertValidRunId(options.runId ?? `run-${randomUUID()}`);
     if (options.parentRunId !== undefined) {
       assertValidRunId(options.parentRunId);
     }
-    if (options.requestId !== undefined) {
-      const meta = { requestId: options.requestId, runId, kind: 'start' as const };
-      await admitRequest(this.backend, `start:${options.requestId}`, meta, this.#now);
-    }
-    return this.#runWithContext(runId, options, async (context) =>
-      this.stepUntilSettled(context, await context.initialize(options.input)),
-    );
+    const admission = await this.#admitStart(candidateRunId, options.requestId);
+    const runId = admission.admitted ? candidateRunId : admission.record.runId;
+    return this.#session.run(runId, options, async (context) => {
+      const initial =
+        admission.admitted || (await this.backend.load(runId)) === undefined
+          ? await context.initialize(options.input)
+          : await context.restore();
+      return this.stepUntilSettled(context, initial);
+    });
   }
 
   public async send<TLogic extends AnyActorLogic>(
@@ -139,20 +65,25 @@ export class DurableRunner {
     event: EventFromLogic<TLogic>,
     options: RunExecutionOptions = {},
   ): Promise<DurableRunResult<TLogic>> {
-    const validRunId = assertValidRunId(runId);
-    const scopeKey =
-      options.requestId !== undefined ? `send:${validRunId}:${options.requestId}` : undefined;
-    if (scopeKey !== undefined && (await this.backend.loadRequest?.(scopeKey)) !== undefined) {
-      return this.resume(validRunId, logic, options);
-    }
-    return this.#runWithContext(validRunId, { ...options, logic }, async (context) => {
+    return this.#session.run(assertValidRunId(runId), { ...options, logic }, async (context) => {
       const restored = await context.restore();
-      assertActiveRun(runId, restored.snapshot);
-      if (scopeKey !== undefined && options.requestId !== undefined) {
-        const meta = { requestId: options.requestId, runId: validRunId, kind: 'send' as const };
-        await admitRequest(this.backend, scopeKey, meta, this.#now);
+      const existing =
+        options.requestId === undefined
+          ? undefined
+          : await this.backend.loadRequest?.(`send:${runId}:${options.requestId}`);
+      if (existing !== undefined) {
+        return this.stepUntilSettled(context, restored);
       }
-      return this.stepUntilSettled(context, await context.applyEvent(restored.snapshot, event));
+      assertActiveRun(runId, restored.snapshot);
+      const checkResult = context.checkEvent(restored.snapshot, event);
+      if (checkResult?.status === 'rejected') {
+        return { runId, ...restored, status: 'waiting', checkResult };
+      }
+      if (!(await this.#admitSend(runId, options.requestId))) {
+        return this.stepUntilSettled(context, restored);
+      }
+      const result = await this.#applyExternal(context, restored, event);
+      return { ...result, ...(checkResult !== undefined ? { checkResult } : {}) };
     });
   }
 
@@ -161,7 +92,7 @@ export class DurableRunner {
     logic: TLogic,
     options: RunExecutionOptions = {},
   ): Promise<DurableRunResult<TLogic>> {
-    return this.#runWithContext(assertValidRunId(runId), { ...options, logic }, async (context) =>
+    return this.#session.run(assertValidRunId(runId), { ...options, logic }, async (context) =>
       this.stepUntilSettled(context, await context.restore()),
     );
   }
@@ -169,48 +100,70 @@ export class DurableRunner {
   public async stepUntilSettled<TLogic extends AnyActorLogic>(
     context: DurableRunContext<TLogic>,
     initial: RunStepState<TLogic>,
+    onSnapshot?: (snapshot: DurableSnapshot<TLogic>) => void,
+    onPark?: () => void,
   ): Promise<DurableRunResult<TLogic>> {
-    let current = initial;
-    while (readSnapshotStatus(current.snapshot) === 'active') {
-      context.adapter.timers.advanceTo(this.#now());
-      if (!context.shouldContinue(current.checkpoint)) {
-        break;
-      }
-      const nextEvent = await context.awaitNextEvent();
-      if (nextEvent === undefined) {
-        return finishAborted(context, current);
-      }
-      current = await context.applyEvent(current.snapshot, nextEvent);
-    }
-    const status = resolveSettledStatus(readSnapshotStatus(current.snapshot));
-    await this.#store.markStatus(context.identity, status);
-    return { runId: context.identity.runId, ...current, status };
+    return this.#driver.drive(context, initial, onSnapshot, onPark);
   }
 
-  async #runWithContext<TLogic extends AnyActorLogic>(
-    runId: string,
-    options: StartRunOptions<TLogic>,
-    run: (context: DurableRunContext<TLogic>) => Promise<DurableRunResult<TLogic>>,
+  async #applyExternal<TLogic extends AnyActorLogic>(
+    context: DurableRunContext<TLogic>,
+    restored: RunStepState<TLogic>,
+    event: EventFromLogic<TLogic>,
   ): Promise<DurableRunResult<TLogic>> {
-    const traceSink =
-      options.traceSink ?? resolveTraceSink(runId, this.backend, this.#now, this.#layout);
-    const context = openRunContext({
+    assertActiveRun(context.identity.runId, restored.snapshot);
+    return this.stepUntilSettled(context, await context.applyEvent(restored.snapshot, event));
+  }
+
+  async #admitStart(runId: string, requestId?: string): ReturnType<typeof admitRequest> {
+    const meta = {
+      requestId: requestId ?? '',
       runId,
-      logic: options.logic,
-      backend: this.backend,
-      store: this.#store,
-      traceSink,
-      now: this.#now,
-      liveTimers: this.#liveTimers,
-      waitForTimers: options.waitForTimers ?? false,
-      ...this.#defaults,
-      ...(options.parentRunId !== undefined ? { parentRunId: options.parentRunId } : {}),
-      ...(options.signal !== undefined ? { signal: options.signal } : {}),
-    });
-    try {
-      return await run(context);
-    } finally {
-      await context.dispose();
+      kind: 'start' as const,
+      admittedAt: new Date(this.#session.now()).toISOString(),
+    };
+    return requestId === undefined
+      ? { admitted: true, record: meta }
+      : admitRequest(this.backend, `start:${requestId}`, meta, this.#session.now);
+  }
+
+  async #admitSend(runId: string, requestId?: string): Promise<boolean> {
+    if (requestId !== undefined) {
+      return (
+        await admitRequest(
+          this.backend,
+          `send:${runId}:${requestId}`,
+          { requestId, runId, kind: 'send' },
+          this.#session.now,
+        )
+      ).admitted;
     }
+    return true;
+  }
+
+  async #runChild(request: ChildRunRequest): Promise<void> {
+    const runId = request.descriptor.childRunId;
+    const options = childRunOptions(request);
+    await this.#session.run(runId, options, async (context) => {
+      request.onReady((event: AnyEventObject) => context.adapter.events.push(event));
+      let initial =
+        (await this.backend.load(runId)) === undefined
+          ? await context.initialize(request.input)
+          : await context.restore();
+      if (request.stop === true) {
+        await context.markAborted(initial.snapshot as Snapshot<unknown>);
+        return { runId, ...initial, status: 'stopped' };
+      }
+      if (request.event !== undefined) {
+        assertActiveRun(runId, initial.snapshot as Snapshot<unknown>);
+        initial = await context.applyEvent(initial.snapshot, request.event);
+      }
+      return this.stepUntilSettled(
+        context,
+        initial,
+        (snapshot) => request.onSnapshot(snapshot as Snapshot<unknown>),
+        request.onPark,
+      );
+    });
   }
 }

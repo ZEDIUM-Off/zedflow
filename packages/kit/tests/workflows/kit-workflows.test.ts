@@ -7,13 +7,15 @@ import {
   fauxToolCall,
   ModelRegistry,
 } from '@zf/ai';
-import { defineConfig, parseMachineManifest } from '@zf/config';
+import { defineConfig } from '@zf/config';
 import {
   ActivityCorrelator,
   type AssembledRequest,
   compactMessages,
-  createFakeKitActors,
-  createKitActorPlaceholders,
+  fakeMachine,
+  modelCall,
+  classifyCall,
+  toolCall,
   createKitActors,
   CustomSectionElement,
   defineMachinePackage,
@@ -25,15 +27,14 @@ import {
   type ModelCallResult,
   type ModelToolCall,
   PiModelCaller,
-  RegistryToolExecutor,
-  renderMachineTemplate,
+  DirectToolExecutor,
   RequestAssembler,
   type RequestMessage,
   SystemPromptElement,
   type ToolCallResult,
   ToolListElement,
 } from '@zf/kit';
-import { defineTool, ToolRegistry } from '@zf/tools';
+import { defineTool } from '@zf/tools';
 import { describe, expect, test } from 'vite-plus/test';
 import { createActor, setup, toPromise, types } from 'xstate';
 import { z } from 'zod';
@@ -53,7 +54,16 @@ const assembleAgentRequest = (context: AgentContext): AssembledRequest => {
     new SystemPromptElement('You are a native XState v6 agent.', 'sys'),
     new CustomSectionElement('Route', context.route, 'route'),
     new ToolListElement(
-      [{ name: 'read_status', description: 'Reads system status', parameters: {} }],
+      [
+        defineTool({
+          name: 'read_status',
+          description: 'Reads system status',
+          replay: 'safe',
+          input: z.object({ svc: z.string() }),
+          output: z.string(),
+          run: ({ svc }) => `${svc}:green`,
+        }),
+      ],
       'tools',
     ),
     new HistoryElement(compacted.messages, 'history'),
@@ -139,7 +149,7 @@ const buildAgenticMachine = () =>
       context: types<AgentContext>(),
       output: types<{ route: string; answer: string; provenanceCount: number }>(),
     },
-    actors: createKitActorPlaceholders(),
+    actors: { modelCall, classifyCall, toolCall },
   }).createMachine({
     id: 'agentic-router',
     context: ({ input }) => createInitialAgentContext(input),
@@ -228,7 +238,8 @@ describe('@zf/kit end-to-end workflows', () => {
       createLogic: () => buildAgenticMachine(),
     });
     const deltas: ModelCallDelta[] = [];
-    const fake = createFakeKitActors({
+    const resolvedConfig = config.parse({});
+    const { machine: wiredMachine, fakes: fake } = fakeMachine(pkg.createLogic(resolvedConfig), {
       classifyResponses: [{ label: 'research', confidence: 0.98 }],
       modelResponses: [
         { text: '', toolCalls: [{ id: 'tc-1', name: 'read_status', arguments: { svc: 'api' } }] },
@@ -239,8 +250,6 @@ describe('@zf/kit end-to-end workflows', () => {
       },
       onModelDelta: (delta) => deltas.push(delta),
     });
-    const resolvedConfig = config.parse({});
-    const wiredMachine = pkg.createLogic(resolvedConfig).provide({ actors: fake.actors });
     const harness = new MachineTestHarness(wiredMachine, {
       input: { prompt: 'Check API status', modelRef: resolvedConfig.defaultModel },
       runId: 'wf-run-1',
@@ -267,7 +276,7 @@ describe('@zf/kit end-to-end workflows', () => {
     expect(harness.correlator.toJsonl().split('\n').length).toBeGreaterThanOrEqual(4);
   });
 
-  test('integrates PiModelCaller, RegistryToolExecutor, CredentialBarrier, and ActivityCorrelator with real @zf/ai and @zf/tools', async () => {
+  test('integrates PiModelCaller, DirectToolExecutor, CredentialBarrier, and ActivityCorrelator with real @zf/ai and @zf/tools', async () => {
     const faux = fauxProvider({ provider: 'faux', models: [{ id: 'chat-a' }] });
     faux.setResponses([
       fauxAssistantMessage([fauxToolCall('inspect_env', { key: 'mode' }, { id: 'tc-9' })]),
@@ -276,20 +285,20 @@ describe('@zf/kit end-to-end workflows', () => {
     const credentials = new CredentialBarrier();
     credentials.seal('faux', 'sk-secret-abc');
     const modelRegistry = new ModelRegistry({ includeBuiltins: false, providers: [faux.provider] });
-    const toolRegistry = new ToolRegistry();
-    toolRegistry.register(
+    const tools = [
       defineTool({
         name: 'inspect_env',
         description: 'Inspects environment key',
-        schema: z.object({ key: z.string() }),
+        input: z.object({ key: z.string() }),
+        output: z.object({ key: z.string(), value: z.string() }),
+        replay: 'safe',
         run: ({ key }) => ({ key, value: 'prod-sk-secret-abc' }),
       }),
-      'project',
-    );
+    ];
     const kitActors = createKitActors({
       modelCaller: new PiModelCaller({ registry: modelRegistry, credentials }),
-      toolExecutor: new RegistryToolExecutor({
-        registry: toolRegistry,
+      toolExecutor: new DirectToolExecutor({
+        tools,
         credentials,
         allowlist: ['inspect_env'],
       }),
@@ -300,7 +309,7 @@ describe('@zf/kit end-to-end workflows', () => {
     const request = new RequestAssembler([
       new SystemPromptElement('Report inspected status.'),
       new HistoryElement(fromPiAgentMessages(priorAgentMessages)),
-      new ToolListElement(toolRegistry.list()),
+      new ToolListElement(tools),
     ]).assemble();
     const correlator = new ActivityCorrelator({
       runId: 'bridge-1',
@@ -315,20 +324,5 @@ describe('@zf/kit end-to-end workflows', () => {
     expect(result.toolOut).toContain('[REDACTED]');
     expect(result.final).toBe('Done using key [REDACTED]');
     expect(correlator.toJsonl()).not.toContain('sk-secret-abc');
-  });
-
-  test('scaffolds all three native XState v6 machine templates with valid manifests', () => {
-    const basic = renderMachineTemplate('basic-workflow', { id: 'daily-digest' });
-    const agent = renderMachineTemplate('agent-machine', { id: 'repo-assistant' });
-    const router = renderMachineTemplate('classifier-router', { id: 'inbox-router' });
-
-    for (const rendered of [basic, agent, router]) {
-      const manifest = parseMachineManifest(JSON.parse(rendered.files['machine.zf.json'] ?? '{}'));
-      expect(manifest.id).toBe(rendered.id);
-      expect(rendered.files['src/machine.ts']).toContain('setup({');
-      expect(rendered.files['src/machine.ts']).toContain('.createMachine({');
-      expect(rendered.files['src/index.ts']).toContain('defineMachinePackage');
-      expect(rendered.files['tests/machine.test.ts']).toContain('MachineTestHarness');
-    }
   });
 });

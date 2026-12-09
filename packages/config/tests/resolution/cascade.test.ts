@@ -4,20 +4,21 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 import { z } from 'zod';
 import {
-  AtomicConfigWriter,
   authProfileMapSchema,
   ConfigResolver,
   ConfigValidationError,
   defineConfig,
+  defineZedflowConfig,
   durableSettingsSchema,
-  JsonConfigLoader,
   parseEnvOverrides,
-  parseMachineManifest,
   parseSetFlags,
-  parseToolManifest,
+  parseZedflowConfig,
+  readActorReplayPolicy,
   redactSensitive,
   ScopePaths,
-  settingsFileSchema,
+  tagActorReplayPolicy,
+  toolNameSchema,
+  toolReplayPolicySchema,
 } from '@zf/config';
 
 const tempDirs: string[] = [];
@@ -45,59 +46,47 @@ const agentConfig = defineConfig({
       token: z.string().optional(),
     })
     .strict(),
-  defaults: { thinking: 'off', tools: ['read', 'grep'], maxTurns: 6 },
+  defaults: { thinking: 'off', tools: ['read', 'grep', 'bash'], maxTurns: 6 },
 });
 
-const seedScopeSettings = async (paths: ScopePaths) => {
-  const writer = new AtomicConfigWriter();
-  await writer.writeJson(paths.settingsFile('global'), {
-    model: { provider: 'anthropic', id: 'claude-sonnet-4' },
-    thinking: 'low',
-    durable: { mode: 'durable', restartLimit: 4 },
-    authProfile: 'default',
-    auth: { anthropic: 'work' },
-    packages: ['npm:@acme/global-tools@1.0.0'],
-    machines: { agent: { maxTurns: 10 } },
-  });
-  await writer.writeJson(paths.settingsFile('project'), {
-    tools: ['+edit', '-grep'],
-    auth: { openai: 'team' },
-    packages: [{ source: 'git:github.com/acme/project-kit', machines: ['agent'] }],
-    machines: { agent: { thinking: 'medium', durable: { mode: 'ephemeral' } } },
-  });
-};
+const createScopeConfigs = (paths: ScopePaths) => ({
+  globalConfig: parseZedflowConfig(
+    defineZedflowConfig({
+      model: { provider: 'anthropic', id: 'claude-sonnet-4' },
+      thinking: 'low',
+      durable: { mode: 'durable', restartLimit: 4 },
+      authProfile: 'default',
+      auth: { anthropic: 'work' },
+      machines: { agent: { id: 'agent' } },
+      machineConfigs: { agent: { maxTurns: 10 } },
+    }),
+    { file: paths.configFile('global'), scope: 'global' },
+  ),
+  projectConfig: parseZedflowConfig(
+    defineZedflowConfig({
+      defaults: { tools: ['+edit', '-grep'] },
+      auth: { openai: 'team' },
+      machineConfigs: { agent: { thinking: 'medium', durable: { mode: 'ephemeral' } } },
+    }),
+    { file: paths.configFile('project'), scope: 'project' },
+  ),
+});
 
-describe('Config end-to-end 7-level cascade', () => {
-  test('loads global and project settings, applies env and CLI flags, and preserves provenance', async () => {
+describe('Config end-to-end 4-level cascade', () => {
+  test('resolves global and project ZedflowConfig, applies env and CLI flags, and preserves provenance', async () => {
     const paths = await makeWorkspace();
-    await seedScopeSettings(paths);
-    const loader = new JsonConfigLoader();
-    const manifest = parseMachineManifest({
-      id: 'agent',
-      entry: './src/machine.ts',
-      defaults: { tools: ['read', 'grep', 'bash'] },
-    });
-    const globalSettings = await loader.readOptionalSchema(
-      paths.settingsFile('global'),
-      settingsFileSchema,
-      'global',
-    );
-    const projectSettings = await loader.readOptionalSchema(
-      paths.settingsFile('project'),
-      settingsFileSchema,
-      'project',
-    );
+    const { globalConfig, projectConfig } = createScopeConfigs(paths);
     const envOverrides = parseEnvOverrides({ ZF_CONFIG_TOKEN: 'sk-live-secret' });
     const resolved = new ConfigResolver().resolve({
       schema: agentConfig.schema,
-      machineId: manifest.id,
+      machineId: 'agent',
       schemaDefaults: agentConfig.defaults,
-      machineDefaults: manifest.defaults,
-      globalSettings,
-      globalSource: paths.settingsFile('global'),
-      projectSettings,
-      projectSource: paths.settingsFile('project'),
-      cliOverrides: { ...envOverrides, ...parseSetFlags(['maxTurns=20']) },
+      globalConfig,
+      globalSource: paths.configFile('global'),
+      projectConfig,
+      projectSource: paths.configFile('project'),
+      envOverrides,
+      cliOverrides: parseSetFlags(['maxTurns=20']),
     });
     expect(resolved.value).toEqual({
       model: { provider: 'anthropic', id: 'claude-sonnet-4' },
@@ -110,31 +99,28 @@ describe('Config end-to-end 7-level cascade', () => {
       token: 'sk-live-secret',
     });
     expect(resolved.provenance['model.id']?.scope).toBe('global');
-    expect(resolved.provenance['thinking']?.level).toBe('project-machine');
-    expect(resolved.provenance['durable.mode']?.level).toBe('project-machine');
-    expect(resolved.provenance['durable.restartLimit']?.level).toBe('global-settings');
-    expect(resolved.provenance['auth.openai']?.level).toBe('project-settings');
-    expect(resolved.provenance['maxTurns']?.level).toBe('cli-override');
+    expect(resolved.provenance['thinking']?.level).toBe('project');
+    expect(resolved.provenance['durable.mode']?.level).toBe('project');
+    expect(resolved.provenance['durable.restartLimit']?.level).toBe('global');
+    expect(resolved.provenance['auth.openai']?.level).toBe('project');
+    expect(resolved.provenance['token']?.scope).toBe('env');
+    expect(resolved.provenance['maxTurns']?.level).toBe('cli');
     expect(redactSensitive(resolved.value)).toMatchObject({ token: '[REDACTED]' });
   });
 
-  test('resolves package storage paths and validates tool manifest replay defaults', async () => {
+  test('resolves config/cache scope paths and validates tool replay policies', async () => {
     const paths = await makeWorkspace();
-    expect(paths.npmPackagesDir('global', 'machines')).toBe(
-      join(paths.globalDir, 'machines', 'npm'),
-    );
-    expect(paths.npmPackagesDir('project', 'tools')).toBe(join(paths.projectDir, 'tools', 'npm'));
-    expect(paths.gitPackagesDir('global', 'actors')).toBe(join(paths.globalDir, 'actors', 'git'));
-    expect(paths.gitPackagesDir('project', 'machines')).toBe(
-      join(paths.projectDir, 'machines', 'git'),
-    );
-    expect(parseToolManifest({ name: 'read', description: 'Read file' }).replay).toBe('unsafe');
-    expect(
-      parseToolManifest({ name: 'read', description: 'Read file', replay: 'safe' }).replay,
-    ).toBe('safe');
+    expect(paths.configFile('global')).toBe(join(paths.globalDir, 'zedflow.config.ts'));
+    expect(paths.configFile('project')).toBe(join(paths.cwd, 'zedflow.config.ts'));
+    expect(paths.cacheDir('global')).toBe(join(paths.globalDir, 'cache'));
+    expect(paths.cacheDir('project')).toBe(join(paths.projectDir, 'cache'));
+    expect(toolNameSchema.parse('readFile')).toBe('readFile');
+    expect(toolReplayPolicySchema.parse('safe')).toBe('safe');
+    const tagged = tagActorReplayPolicy({ id: 'toolCall' }, 'unsafe');
+    expect(readActorReplayPolicy(tagged)).toBe('unsafe');
   });
 
-  test('fails with explicit error when no model is supplied across all 7 levels', () => {
+  test('fails with explicit error when no model is supplied across all 4 levels', () => {
     const resolver = new ConfigResolver();
     expect(() =>
       resolver.resolve({

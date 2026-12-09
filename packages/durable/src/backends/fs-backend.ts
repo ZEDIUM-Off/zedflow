@@ -1,14 +1,21 @@
-import { access, mkdir, readdir, unlink } from 'node:fs/promises';
+import { appendFile, mkdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { AtomicConfigWriter, JsonConfigLoader } from '@zf/config';
 import { type LockOptions, lock } from 'proper-lockfile';
+import { serializeEffectEvent } from '../durable/effect-journal-codec.ts';
 import {
   type CheckpointBackend,
+  type EffectJournalEvent,
   type EffectJournalState,
   type RequestAdmissionRecord,
+  type RequestAdmissionResult,
+  type RunLockHandle,
   type StoredCheckpoint,
   isStoredCheckpoint,
 } from './contract.ts';
+import { loadFsEffects, repairFsEffects } from './fs-effects.ts';
+import { hasErrorCode, hasFile, readRunsDir } from './fs-files.ts';
+import { FsRequestStore } from './fs-request-store.ts';
 import { RunLayout, assertValidRunId, isValidRunId } from './layout.ts';
 
 export interface FsCheckpointBackendOptions {
@@ -22,88 +29,18 @@ const lockRetryOptions: LockOptions = {
   retries: { retries: 10, minTimeout: 10, maxTimeout: 100 },
 };
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const isNotFoundError = (error: unknown): boolean =>
-  typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT';
-
-const hasFile = async (filePath: string): Promise<boolean> => {
-  try {
-    await access(filePath);
-    return true;
-  } catch (error) {
-    if (isNotFoundError(error)) {
-      return false;
-    }
-    throw error;
-  }
-};
-
-const readRunsDir = async (
-  runsDir: string,
-): Promise<readonly { readonly name: string; readonly isDirectory: () => boolean }[]> => {
-  try {
-    return await readdir(runsDir, { withFileTypes: true });
-  } catch (error) {
-    if (isNotFoundError(error)) {
-      return [];
-    }
-    throw error;
-  }
-};
-
-const withFileLock = async <TResult>(
-  runsDir: string,
-  target: string,
-  lockName: string,
-  operation: () => Promise<TResult>,
-): Promise<TResult> => {
-  await mkdir(runsDir, { recursive: true });
-  const lockfilePath = join(runsDir, lockName);
-  const release = await lock(target, { ...lockRetryOptions, lockfilePath });
-  try {
-    return await operation();
-  } finally {
-    await release();
-  }
-};
-
-const parseEffectsState = (parsed: unknown, file: string): EffectJournalState => {
-  if (
-    !isRecord(parsed) ||
-    parsed['version'] !== 1 ||
-    !isRecord(parsed['entries']) ||
-    !isRecord(parsed['steps'])
-  ) {
-    throw new Error(`Invalid effect journal state in "${file}"`);
-  }
-  return parsed as unknown as EffectJournalState;
-};
-
-const parseRequestsMap = (
-  parsed: unknown,
-  file: string,
-): Record<string, RequestAdmissionRecord> => {
-  if (parsed === undefined) {
-    return {};
-  }
-  if (!isRecord(parsed)) {
-    throw new Error(`Invalid request admission table in "${file}"`);
-  }
-  return parsed as Record<string, RequestAdmissionRecord>;
-};
-
 export class FsCheckpointBackend implements CheckpointBackend {
   public readonly kind = 'fs' as const;
   public readonly layout: RunLayout;
   readonly #writer: AtomicConfigWriter;
   readonly #loader: JsonConfigLoader;
+  readonly #requests: FsRequestStore;
 
   public constructor(options: FsCheckpointBackendOptions) {
     this.layout = options.layout;
     this.#writer = options.writer ?? new AtomicConfigWriter();
     this.#loader = options.loader ?? new JsonConfigLoader();
+    this.#requests = new FsRequestStore(this.layout, this.#loader);
   }
 
   public async load(runId: string): Promise<StoredCheckpoint | undefined> {
@@ -120,67 +57,77 @@ export class FsCheckpointBackend implements CheckpointBackend {
 
   public async save(record: StoredCheckpoint): Promise<void> {
     const validId = assertValidRunId(record.runId);
-    const file = this.layout.checkpointFile(validId);
-    await withFileLock(this.layout.runsDir, file, `.${validId}.checkpoint.lock`, async () => {
-      await this.#writer.writeJson(file, record);
-    });
+    await this.#writer.writeJson(this.layout.checkpointFile(validId), record);
   }
 
   public async list(): Promise<readonly string[]> {
     const entries = await readRunsDir(this.layout.runsDir);
-    const runIds: string[] = [];
-    for (const entry of entries) {
-      if (entry.isDirectory() && isValidRunId(entry.name)) {
-        if (await hasFile(this.layout.checkpointFile(entry.name))) {
-          runIds.push(entry.name);
-        }
-      }
-    }
-    return runIds.sort();
+    const candidates = entries
+      .filter(
+        (entry) => entry.isDirectory() && entry.name !== '_requests' && isValidRunId(entry.name),
+      )
+      .map((entry) => entry.name);
+    const checks = await Promise.all(
+      candidates.map(async (name) =>
+        (await hasFile(this.layout.checkpointFile(name))) ? name : '',
+      ),
+    );
+    return checks.filter((name) => name.length > 0).sort();
   }
 
   public async delete(runId: string): Promise<boolean> {
-    const validId = assertValidRunId(runId);
-    const file = this.layout.checkpointFile(validId);
-    return withFileLock(this.layout.runsDir, file, `.${validId}.checkpoint.lock`, async () => {
-      try {
-        await unlink(file);
-        return true;
-      } catch (error) {
-        if (isNotFoundError(error)) {
-          return false;
-        }
-        throw error;
+    const file = this.layout.checkpointFile(assertValidRunId(runId));
+    try {
+      await unlink(file);
+      return true;
+    } catch (error) {
+      if (hasErrorCode(error, 'ENOENT')) {
+        return false;
       }
-    });
+      throw error;
+    }
   }
 
   public async loadEffects(runId: string): Promise<EffectJournalState | undefined> {
-    const file = this.layout.effectsFile(assertValidRunId(runId));
-    const parsed = await this.#loader.readOptionalJson(file);
-    return parsed === undefined ? undefined : parseEffectsState(parsed, file);
+    return loadFsEffects(this.layout.effectsFile(runId));
   }
 
-  public async saveEffects(runId: string, state: EffectJournalState): Promise<void> {
+  public async repairEffects(runId: string): Promise<void> {
+    await repairFsEffects(this.layout.effectsFile(runId));
+  }
+
+  public async appendEffectEvent(runId: string, event: EffectJournalEvent): Promise<void> {
     const validId = assertValidRunId(runId);
-    const file = this.layout.effectsFile(validId);
-    await withFileLock(this.layout.runsDir, file, `.${validId}.effects.lock`, async () => {
-      await this.#writer.writeJson(file, state);
-    });
+    await mkdir(this.layout.runDir(validId), { recursive: true });
+    await appendFile(this.layout.effectsFile(validId), serializeEffectEvent(event), 'utf8');
   }
 
   public async loadRequest(scopeKey: string): Promise<RequestAdmissionRecord | undefined> {
-    const file = this.layout.requestsFile();
-    const table = parseRequestsMap(await this.#loader.readOptionalJson(file), file);
-    return table[scopeKey];
+    return this.#requests.loadRequest(scopeKey);
   }
 
-  public async saveRequest(scopeKey: string, record: RequestAdmissionRecord): Promise<void> {
-    const file = this.layout.requestsFile();
-    await withFileLock(this.layout.runsDir, file, '.requests.lock', async () => {
-      const table = parseRequestsMap(await this.#loader.readOptionalJson(file), file);
-      await this.#writer.writeJson(file, { ...table, [scopeKey]: record });
+  public async admitRequest(
+    scopeKey: string,
+    record: RequestAdmissionRecord,
+  ): Promise<RequestAdmissionResult> {
+    return this.#requests.admitRequest(scopeKey, record);
+  }
+
+  public async acquireRunLock(runId: string): Promise<RunLockHandle> {
+    const validId = assertValidRunId(runId);
+    const target = this.layout.runLockTarget(validId);
+    await mkdir(target, { recursive: true });
+    const release = await lock(target, {
+      ...lockRetryOptions,
+      lockfilePath: join(target, '.run.lock'),
     });
+    let released = false;
+    return async () => {
+      if (!released) {
+        released = true;
+        await release();
+      }
+    };
   }
 }
 

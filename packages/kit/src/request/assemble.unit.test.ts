@@ -1,3 +1,5 @@
+import { defineTool } from '@zf/tools';
+import { z } from 'zod';
 import { describe, expect, test } from 'vite-plus/test';
 import { RequestAssembler } from './assemble.ts';
 import {
@@ -12,7 +14,19 @@ describe('RequestAssembler', () => {
     const assembler = new RequestAssembler([new SystemPromptElement('Base prompt', 'sys-base')])
       .use(new CustomSectionElement('Policy', 'No secrets.', 'policy-sec'))
       .use(
-        new ToolListElement([{ name: 'read', description: 'Read file', parameters: {} }], 'tools'),
+        new ToolListElement(
+          [
+            defineTool({
+              name: 'read',
+              description: 'Read file',
+              replay: 'safe',
+              __compiledInputSchema: {},
+              output: z.string(),
+              run: () => 'ok',
+            }),
+          ],
+          'tools',
+        ),
       );
 
     const result = assembler.assemble([

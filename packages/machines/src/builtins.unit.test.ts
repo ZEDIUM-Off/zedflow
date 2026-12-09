@@ -20,6 +20,8 @@ describe('built-in machine catalog', () => {
     expect(agent?.packageName).toBe('@zf/machines/zf-agent');
     expect(agent?.version).toBe('0.1.0');
     expect(agent?.machinePackage.id).toBe('agent');
+    expect(agent?.machine.id).toBe('agent');
+    expect(agent?.machine.configure({ autoStop: true }).agentConfig.autoStop).toBe(true);
   });
 
   test('returns undefined for removed or unknown built-in machine ids', () => {

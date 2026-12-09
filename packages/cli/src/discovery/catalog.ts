@@ -1,15 +1,14 @@
-import { readdir } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { basename, isAbsolute, resolve } from 'node:path';
+import type { DiskScope, ScopePaths } from '@zf/config';
+import { listBuiltinMachines } from '@zf/machines';
+import type { AnyActorLogic } from 'xstate';
 import {
-  type DiskScope,
-  JsonConfigLoader,
-  type MachineManifest,
-  parseMachineManifest,
-  type ScopePaths,
-} from '@zf/config';
-import { type BuiltinMachineDescriptor, listBuiltinMachines } from '@zf/machines';
-import { PackageManager } from '../packages/manager.ts';
-import { discoverPackageManifests } from '../packages/manifest.ts';
+  isActorLogic,
+  isMachinePackage,
+  isRecord,
+  type LoadedMachinePackage,
+  TsModuleLoader,
+} from '../loader/ts-loader.ts';
 import { fingerprintFile } from './fingerprint.ts';
 
 export type MachineScope = 'builtin' | 'global' | 'project';
@@ -21,123 +20,94 @@ export interface DiscoveredMachine {
   readonly scope: MachineScope;
   readonly tags: readonly string[];
   readonly source: string;
-  readonly packageSource?: string;
   readonly entryPath?: string;
-  readonly manifestPath?: string;
   readonly fingerprint?: string;
-  readonly manifest?: MachineManifest;
-  readonly builtin?: BuiltinMachineDescriptor;
+  readonly logic?: AnyActorLogic;
+  readonly machinePackage?: LoadedMachinePackage;
 }
 
-const RESERVED_PACKAGE_DIRS = new Set(['npm', 'git']);
+const readText = (value: unknown, fallback: string): string =>
+  typeof value === 'string' && value.trim().length > 0 ? value.trim() : fallback;
 
-const isNotFound = (error: unknown): boolean =>
-  typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT';
-
-const listSubdirectories = async (dir: string): Promise<readonly string[]> => {
-  try {
-    const entries = await readdir(dir, { withFileTypes: true });
-    return entries
-      .filter((entry) => entry.isDirectory() && !RESERVED_PACKAGE_DIRS.has(entry.name))
-      .map((entry) => join(dir, entry.name))
-      .sort((left, right) => left.localeCompare(right));
-  } catch (error: unknown) {
-    if (isNotFound(error)) {
-      return [];
-    }
-    throw error;
+const describeMachine = (
+  id: string,
+  value: unknown,
+  scope: MachineScope,
+  source: string,
+): DiscoveredMachine => {
+  if (!isActorLogic(value) && !isMachinePackage(value)) {
+    throw new Error(`Machine "${id}" in ${source} must be an XState machine or machine package`);
   }
-};
-
-const toBuiltinMachine = (entry: BuiltinMachineDescriptor): DiscoveredMachine => ({
-  id: entry.id,
-  version: entry.version,
-  description: entry.description,
-  scope: 'builtin',
-  tags: entry.machinePackage.tags,
-  source: entry.packageName,
-  builtin: entry,
-});
-
-const toDiskMachine = async (
-  manifest: MachineManifest,
-  scope: DiskScope,
-  manifestPath: string,
-  packageSource?: string,
-): Promise<DiscoveredMachine> => {
-  const dir = dirname(manifestPath);
-  const entryPath = resolve(dir, manifest.entry);
-  const fingerprint = await fingerprintFile(manifestPath);
+  const metadata: Record<string, unknown> = isRecord(value) ? value : {};
   return {
-    id: manifest.id,
-    version: manifest.version,
-    description: manifest.description ?? '',
+    id,
+    version: readText(metadata['version'], '0.0.0'),
+    description: readText(metadata['description'], ''),
+    tags: isMachinePackage(value) ? value.tags : [],
     scope,
-    tags: manifest.tags ?? [],
-    source: dir,
-    ...(packageSource !== undefined ? { packageSource } : {}),
-    entryPath,
-    manifestPath,
-    fingerprint,
-    manifest,
+    source,
+    ...(isMachinePackage(value) ? { machinePackage: value } : { logic: value }),
   };
 };
 
+const isDirectPath = (target: string): boolean =>
+  target.startsWith('.') || isAbsolute(target) || target.endsWith('.ts');
+
 export class MachineCatalog {
   readonly #paths: ScopePaths;
-  readonly #loader = new JsonConfigLoader();
-  readonly #packages: PackageManager;
+  readonly #loader = new TsModuleLoader(true);
 
   public constructor(paths: ScopePaths) {
     this.#paths = paths;
-    this.#packages = new PackageManager({ paths });
   }
 
   public async list(): Promise<readonly DiscoveredMachine[]> {
     const byId = new Map<string, DiscoveredMachine>();
-    for (const builtin of listBuiltinMachines()) {
-      byId.set(builtin.id, toBuiltinMachine(builtin));
+    for (const entry of listBuiltinMachines()) {
+      byId.set(
+        entry.id,
+        describeMachine(entry.id, entry.machinePackage, 'builtin', entry.packageName),
+      );
     }
-    await this.#scanPackages('global', byId);
-    await this.#scanScope('global', byId);
-    await this.#scanPackages('project', byId);
-    await this.#scanScope('project', byId);
+    await this.#loadScope('global', byId);
+    await this.#loadScope('project', byId);
     return [...byId.values()].sort((left, right) => left.id.localeCompare(right.id));
   }
 
-  public async get(id: string): Promise<DiscoveredMachine | undefined> {
-    const machines = await this.list();
-    return machines.find((entry) => entry.id === id);
+  public async get(target: string): Promise<DiscoveredMachine | undefined> {
+    if (isDirectPath(target)) {
+      return this.#loadPath(target);
+    }
+    return (await this.list()).find((entry) => entry.id === target);
   }
 
-  async #scanScope(scope: DiskScope, target: Map<string, DiscoveredMachine>): Promise<void> {
-    const dirs = await listSubdirectories(this.#paths.machinesDir(scope));
-    for (const dir of dirs) {
-      await this.#loadManifest(join(dir, 'machine.zf.json'), scope, target);
+  async #loadScope(scope: DiskScope, target: Map<string, DiscoveredMachine>): Promise<void> {
+    const file = this.#paths.configFile(scope);
+    const config = await this.#loader.loadZedflowConfig(
+      file,
+      scope,
+      this.#paths.cacheDir('project'),
+    );
+    for (const [id, machine] of Object.entries(config?.machines ?? {})) {
+      target.set(id, describeMachine(id, machine, scope, file));
     }
   }
 
-  async #scanPackages(scope: DiskScope, target: Map<string, DiscoveredMachine>): Promise<void> {
-    const roots = await this.#packages.resolvePackageRoots(scope);
-    for (const root of roots) {
-      const discovery = await discoverPackageManifests(root.rootDir, root.filter);
-      for (const manifestPath of discovery.machineManifests) {
-        await this.#loadManifest(manifestPath, scope, target, root.source);
-      }
-    }
-  }
-
-  async #loadManifest(
-    manifestPath: string,
-    scope: DiskScope,
-    target: Map<string, DiscoveredMachine>,
-    packageSource?: string,
-  ): Promise<void> {
-    const raw = await this.#loader.readOptionalJson(manifestPath, scope);
-    if (raw === undefined) {
-      return;
-    }
-    const manifest = parseMachineManifest(raw, { file: manifestPath, scope });
-    target.set(manifest.id, await toDiskMachine(manifest, scope, manifestPath, packageSource));
+  async #loadPath(target: string): Promise<DiscoveredMachine> {
+    const entryPath = resolve(this.#paths.cwd, target);
+    const mod = await this.#loader.loadModule(entryPath, this.#paths.cacheDir('project'));
+    const candidates = [
+      mod['machinePackage'],
+      mod['machine'],
+      mod['default'],
+      ...Object.values(mod),
+    ];
+    const value = candidates.find(isMachinePackage) ?? candidates.find(isActorLogic);
+    const id = isRecord(value) ? readText(value['id'], basename(entryPath, '.ts')) : target;
+    return {
+      ...describeMachine(id, value, 'project', entryPath),
+      entryPath,
+      fingerprint: await fingerprintFile(entryPath),
+    };
   }
 }

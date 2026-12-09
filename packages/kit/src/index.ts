@@ -1,14 +1,3 @@
-export { createAgentTurnLogic } from './actors/agent-turn.ts';
-export type {
-  AgentTurnCancelledOutput,
-  AgentTurnContext,
-  AgentTurnDoneOutput,
-  AgentTurnEvent,
-  AgentTurnFailedOutput,
-  AgentTurnInput,
-  AgentTurnLogic,
-  AgentTurnOutput,
-} from './actors/agent-turn.ts';
 export { createClassifyCallActor, ModelClassifyCaller } from './actors/classify-call.ts';
 export type {
   ClassifyActorOptions,
@@ -34,9 +23,9 @@ export type {
 } from './actors/model-call.ts';
 export { PiClassifyCaller } from './actors/pi-classify-call.ts';
 export type { PiClassifyCallerOptions } from './actors/pi-classify-call.ts';
-export { createToolCallActor, RegistryToolExecutor } from './actors/tool-call.ts';
+export { createToolCallActor, DirectToolExecutor } from './actors/tool-call.ts';
 export type {
-  RegistryToolExecutorOptions,
+  DirectToolExecutorOptions,
   ToolCallActorEvent,
   ToolExecuteOptions,
   ToolExecutor,
@@ -64,7 +53,15 @@ export type {
   TraceRecord,
   TraceRecordKind,
 } from './inspect/activity.ts';
-export { createKitActorPlaceholders, createKitActors } from './paradigm/kit-services.ts';
+export {
+  bindKitActors,
+  KIT_ACTOR_PLACEHOLDER,
+  modelCall,
+  classifyCall,
+  imageCall,
+  toolCall,
+} from './paradigm/bind-kit-actors.ts';
+export { createKitActors } from './paradigm/kit-services.ts';
 export type { CreateKitActorsInput, KitActors } from './paradigm/kit-services.ts';
 export { defineMachinePackage } from './paradigm/machine-package.ts';
 export type {
@@ -93,12 +90,6 @@ export type {
   ToolResultRequestMessage,
   UserRequestMessage,
 } from './request/pi-primitives.ts';
-export { renderMachineTemplate } from './templates/scaffold.ts';
-export type {
-  MachineTemplateKind,
-  MachineTemplateOptions,
-  RenderedTemplate,
-} from './templates/scaffold.ts';
 export {
   createFakeKitActors,
   ScriptedClassifyCaller,
@@ -120,3 +111,10 @@ export type {
 } from './testing/fakes.ts';
 export { MachineTestHarness } from './testing/harness.ts';
 export type { MachineHarnessOptions, UnhandledEventRecord } from './testing/harness.ts';
+
+export { fakeMachine } from './testing/fake-machine.ts';
+export type {
+  ChildMachineOverride,
+  FakeMachineOverrides,
+  FakeMachineResult,
+} from './testing/fake-machine.ts';

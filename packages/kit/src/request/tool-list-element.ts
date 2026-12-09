@@ -1,20 +1,14 @@
-import type { RegistryTool } from '@zf/tools';
+import type { ZedflowTool } from '@zf/tools';
 import type { RequestToolSpec } from './pi-primitives.ts';
 import type { RequestDraft, RequestElement } from './request-element.ts';
 
-export type ToolSpecSource = RequestToolSpec | RegistryTool;
+export type ToolSpecSource = ZedflowTool;
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const normalizeToolSpec = (tool: ToolSpecSource): RequestToolSpec => {
-  const rawParams: unknown = tool.parameters;
-  return {
-    name: tool.name,
-    description: tool.description,
-    parameters: isRecord(rawParams) ? { ...rawParams } : {},
-  };
-};
+const normalizeToolSpec = (tool: ZedflowTool): RequestToolSpec => ({
+  name: tool.name,
+  description: tool.description,
+  parameters: { ...tool.inputSchema },
+});
 
 export class ToolListElement implements RequestElement {
   public readonly id: string;

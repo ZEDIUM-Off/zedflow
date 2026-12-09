@@ -212,6 +212,9 @@ test('lint has no debt, disable directives or per-file exceptions', async () => 
   await expect(lstat('scripts/lint/debt')).rejects.toMatchObject({ code: 'ENOENT' });
   const tracked = await run('git', [
     'ls-files',
+    '--cached',
+    '--others',
+    '--exclude-standard',
     '-z',
     '--',
     'packages/',
@@ -219,7 +222,10 @@ test('lint has no debt, disable directives or per-file exceptions', async () => 
     'scripts/',
     'tests/',
   ]);
-  const files = tracked.stdout.split('\0').filter((file) => file.endsWith('.ts'));
+  const deleted = new Set((await run('git', ['ls-files', '--deleted', '-z'])).stdout.split('\0'));
+  const files = tracked.stdout
+    .split('\0')
+    .filter((file) => file.endsWith('.ts') && !deleted.has(file));
   expect(files.length).toBeGreaterThan(0);
   const directive = new RegExp(`(?:${['oxlint', 'eslint'].join('|')})-${'disable'}`);
   for (const file of files) {

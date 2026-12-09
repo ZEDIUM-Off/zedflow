@@ -1,99 +1,76 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ScopePaths } from '@zf/config';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 import { MachineCatalog } from './catalog.ts';
 
 const dirs: string[] = [];
-
 const makeWorkspace = async () => {
-  const root = await mkdtemp(join(tmpdir(), 'zf-catalog-'));
+  const root = await mkdtemp(join(process.cwd(), '.artifacts', 'zf-catalog-'));
   dirs.push(root);
-  const cwd = join(root, 'project');
-  const globalDir = join(root, 'global');
-  await mkdir(cwd, { recursive: true });
-  await mkdir(globalDir, { recursive: true });
-  return new ScopePaths({ cwd, globalDir });
+  const paths = new ScopePaths({ cwd: join(root, 'project'), globalDir: join(root, 'global') });
+  await mkdir(paths.cwd, { recursive: true });
+  await mkdir(paths.globalDir, { recursive: true });
+  return paths;
 };
-
-const writeMachine = async (dir: string, id: string, version: string, description: string) => {
-  await mkdir(dir, { recursive: true });
-  await writeFile(
-    join(dir, 'machine.zf.json'),
-    JSON.stringify({ id, version, entry: './src/index.ts', description }),
-    'utf8',
-  );
-};
-
-const seedLayeredCatalog = async (paths: ScopePaths) => {
-  const globalPkg = join(paths.npmPackagesDir('global'), 'node_modules', '@acme', 'global-pack');
-  const projectPkg = join(paths.cwd, 'local-pkg');
-  const fixtures: readonly (readonly [string, string, string, string])[] = [
-    [globalPkg, 'layered', '1.0.0', 'Global pkg'],
-    [join(globalPkg, 'machines', 'pkg-only'), 'pkg-only', '1.0.0', 'Global pkg only'],
-    [join(globalPkg, 'machines', 'global-win'), 'global-win', '1.0.0', 'Global pkg loses'],
-    [join(paths.machinesDir('global'), 'layered'), 'layered', '2.0.0', 'Global local'],
-    [join(paths.machinesDir('global'), 'global-win'), 'global-win', '2.0.0', 'Global local wins'],
-    [projectPkg, 'layered', '3.0.0', 'Project pkg'],
-    [join(projectPkg, 'machines', 'proj-pkg-only'), 'proj-pkg-only', '3.0.0', 'Project pkg wins'],
-    [join(paths.machinesDir('project'), 'layered'), 'layered', '4.0.0', 'Project local'],
-  ];
-  for (const [dir, id, version, desc] of fixtures) {
-    await writeMachine(dir, id, version, desc);
-  }
-  await mkdir(paths.projectDir, { recursive: true });
-  await writeFile(
-    paths.settingsFile('global'),
-    JSON.stringify({ packages: ['npm:@acme/global-pack'] }),
-    'utf8',
-  );
-  await writeFile(
-    paths.settingsFile('project'),
-    JSON.stringify({ packages: ['./local-pkg'] }),
-    'utf8',
-  );
-};
+const configSource = (description: string): string => `
+import { defineMachinePackage } from '@zf/kit';
+import { createMachine } from 'xstate';
+export default { machines: { agent: defineMachinePackage({ id: 'agent', description: '${description}',
+  createLogic: () => createMachine({ id: 'agent', initial: 'idle', states: { idle: {} } }) }) } };`;
 
 afterEach(async () => {
-  while (dirs.length > 0) {
-    const dir = dirs.pop();
-    if (dir !== undefined) {
-      await rm(dir, { recursive: true, force: true });
-    }
-  }
+  await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
 });
 
 describe('MachineCatalog', () => {
-  test('enforces 5-tier precedence: project local > project pkg > global local > global pkg > builtin', async () => {
+  test('resolves builtins and explicit registrations with project > global > builtin precedence', async () => {
     const paths = await makeWorkspace();
-    await seedLayeredCatalog(paths);
-
     const catalog = new MachineCatalog(paths);
-    const list = await catalog.list();
-    expect(list.filter((item) => item.scope === 'builtin').map((item) => item.id)).toEqual([
-      'agent',
-    ]);
-    expect(await catalog.get('pkg-only')).toMatchObject({
-      scope: 'global',
-      version: '1.0.0',
-      packageSource: 'npm:@acme/global-pack',
+    expect(await catalog.get('agent')).toMatchObject({ scope: 'builtin' });
+    await writeFile(paths.configFile('global'), configSource('Global'));
+    expect(await catalog.get('agent')).toMatchObject({ scope: 'global', description: 'Global' });
+    await writeFile(paths.configFile('project'), configSource('Project'));
+    expect(await catalog.get('agent')).toMatchObject({ scope: 'project', description: 'Project' });
+    expect(await catalog.get('missing')).toBeUndefined();
+    expect(await catalog.list()).toHaveLength(1);
+  });
+
+  test.each(['', '   '])(
+    'uses the filename for direct-path machines with blank id %j',
+    async (id) => {
+      const paths = await makeWorkspace();
+      const file = join(paths.cwd, 'unnamed.ts');
+      await writeFile(
+        file,
+        `import { createMachine } from 'xstate';
+export default createMachine({ id: ${JSON.stringify(id)}, initial: 'idle', states: { idle: {} } });`,
+      );
+      expect(await new MachineCatalog(paths).get('./unnamed.ts')).toMatchObject({
+        id: 'unnamed',
+        entryPath: file,
+      });
+    },
+  );
+
+  test('resolves relative and absolute TS paths without scanning directories or JSON manifests', async () => {
+    const paths = await makeWorkspace();
+    const file = join(paths.cwd, 'flow.ts');
+    await writeFile(
+      file,
+      `import { createMachine } from 'xstate';
+export default createMachine({ id: 'direct', initial: 'idle', states: { idle: {} } });`,
+    );
+    await mkdir(join(paths.projectDir, 'machines', 'ignored'), { recursive: true });
+    await writeFile(join(paths.projectDir, 'machines', 'ignored', 'machine.zf.json'), '{}');
+    const catalog = new MachineCatalog(paths);
+    expect(await catalog.get('./flow.ts')).toMatchObject({ id: 'direct', entryPath: file });
+    expect(await catalog.get(file)).toMatchObject({
+      id: 'direct',
     });
-    expect(await catalog.get('global-win')).toMatchObject({
-      scope: 'global',
-      version: '2.0.0',
-      description: 'Global local wins',
-    });
-    expect((await catalog.get('global-win'))?.packageSource).toBeUndefined();
-    expect(await catalog.get('proj-pkg-only')).toMatchObject({
-      scope: 'project',
-      version: '3.0.0',
-      packageSource: './local-pkg',
-    });
-    expect(await catalog.get('layered')).toMatchObject({
-      scope: 'project',
-      version: '4.0.0',
-      description: 'Project local',
-    });
+    expect((await catalog.get(file))?.fingerprint).toMatch(/^[a-f0-9]{64}$/);
+    expect((await catalog.list()).map((entry) => entry.id)).toEqual(['agent']);
+    await writeFile(file, 'export default {};');
+    await expect(catalog.get(file)).rejects.toThrow(/must be an XState machine/);
   });
 });

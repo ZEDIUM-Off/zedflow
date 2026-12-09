@@ -7,12 +7,12 @@ export type { ImageAttachment, ModelToolCall };
 export type KitActorKind = 'modelCall' | 'classifyCall' | 'imageCall' | 'toolCall';
 
 export interface ModelUsage {
-  readonly input: number;
-  readonly output: number;
+  readonly inputTokens: number;
+  readonly outputTokens: number;
   readonly cacheRead: number;
   readonly cacheWrite: number;
   readonly totalTokens: number;
-  readonly totalCost: number;
+  readonly costUsd: number;
 }
 
 export type ModelCallDelta =
@@ -92,7 +92,7 @@ export interface ToolCallResult {
   readonly ok: boolean;
   readonly outcome: ToolCallOutcome;
   readonly text: string;
-  readonly details?: unknown;
+  readonly output?: unknown;
   readonly error?: string;
   readonly durationMs: number;
 }

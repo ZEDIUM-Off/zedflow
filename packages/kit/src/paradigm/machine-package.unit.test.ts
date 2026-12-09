@@ -14,7 +14,9 @@ describe('defineMachinePackage', () => {
     const pingTool = defineTool({
       name: 'ping',
       description: 'Ping tool',
-      schema: z.object({}),
+      input: z.object({}),
+      output: z.string(),
+      replay: 'safe',
       run: () => 'pong',
     });
 

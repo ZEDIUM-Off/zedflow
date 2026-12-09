@@ -19,6 +19,14 @@ describe('ScriptedModelCaller', () => {
     const second = await caller.call({ modelRef: { provider: 'fake', id: 'm2' }, request: req });
 
     expect(first.text).toBe('first');
+    expect(first.usage).toEqual({
+      inputTokens: 10,
+      outputTokens: 5,
+      cacheRead: 0,
+      cacheWrite: 0,
+      totalTokens: 15,
+      costUsd: 0,
+    });
     expect(second.text).toBe('second-1');
     expect(deltas).toEqual([{ type: 'text_delta', delta: 'first' }]);
     expect(caller.calls).toHaveLength(2);

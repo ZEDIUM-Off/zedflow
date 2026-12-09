@@ -1,7 +1,13 @@
-import type { RunIndexEntry, RunStatus } from '@zf/durable';
+import {
+  formatFlatHuman,
+  formatTreeHuman,
+  formatInspectHuman,
+  formatTraceHuman,
+} from './runs-format.ts';
+import type { RunStatus } from '@zf/durable';
 import type { ParsedCliArgs } from '../args/parser.ts';
 import type { CliContext } from './context.ts';
-import { type RunInspectPayload, RunStoreReader } from './runs-reader.ts';
+import { RunStoreReader } from './runs-reader.ts';
 
 const VALID_STATUSES = new Set<RunStatus>(['running', 'waiting', 'done', 'error', 'stopped']);
 
@@ -18,45 +24,6 @@ const parseRunStatus = (raw: string | undefined): RunStatus | undefined => {
   );
 };
 
-const formatListHuman = (runs: readonly RunIndexEntry[]): string => {
-  if (runs.length === 0) {
-    return 'No runs found.';
-  }
-  return runs
-    .map(
-      (run) =>
-        `${run.runId}  ${run.machineId}  [${run.status}]  checkpoints=${String(run.checkpointCount)}  updated=${run.updatedAt}`,
-    )
-    .join('\n');
-};
-
-const formatInspectHuman = (payload: RunInspectPayload): string => {
-  const lines = [
-    `runId: ${payload.runId}`,
-    `machine: ${payload.machineId}`,
-    `status: ${payload.status}`,
-    `state: ${JSON.stringify(payload.state)}`,
-    `steps: ${String(payload.steps)}`,
-    `effects: ${String(payload.effects.length)}`,
-  ];
-  for (const effect of payload.effects) {
-    const reason = effect.interruptionReason ? ` reason=${effect.interruptionReason}` : '';
-    lines.push(
-      `  - ${effect.effectKey} [${effect.status}] policy=${effect.replayPolicy} attempts=${String(effect.attempts)}${reason}`,
-    );
-  }
-  lines.push(`children: ${String(payload.children.length)}`);
-  for (const child of payload.children) {
-    lines.push(`  - ${child.runId} (${child.machineId}) [${child.status}]`);
-  }
-  return lines.join('\n');
-};
-
-const formatTraceHuman = (events: readonly unknown[]): string =>
-  events.length === 0
-    ? 'No trace events recorded.'
-    : events.map((event) => JSON.stringify(event)).join('\n');
-
 export class RunsCommand {
   public async execute(ctx: CliContext, parsed: ParsedCliArgs): Promise<number> {
     const action = parsed.subargs[0];
@@ -70,7 +37,7 @@ export class RunsCommand {
       return this.#trace(ctx, parsed);
     }
     ctx.presenter.error(
-      'Usage: zf runs <list|inspect <runId>|trace <runId>> [--dir <runsDir>] [--status <status>] [--machine <id>] [--limit <n>]',
+      'Usage: zf runs <list|inspect <runId>|trace <runId>> [--dir <runsDir>] [--flat] [--json] [--status <status>] [--machine <id>] [--limit <n>]',
     );
     return 1;
   }
@@ -82,15 +49,24 @@ export class RunsCommand {
   async #list(ctx: CliContext, parsed: ParsedCliArgs): Promise<number> {
     const reader = this.#openReader(ctx, parsed);
     const status = parseRunStatus(parsed.flags.status);
-    const runs = await reader.list({
+    const query = {
       ...(status !== undefined ? { status } : {}),
       ...(parsed.flags.machine !== undefined ? { machineId: parsed.flags.machine } : {}),
       ...(parsed.flags.limit !== undefined ? { limit: parsed.flags.limit } : {}),
-    });
-    ctx.presenter.data(
-      { runsDir: reader.runsDir, count: runs.length, runs },
-      formatListHuman(runs),
-    );
+    };
+    if (parsed.flags.flat) {
+      const runs = await reader.listFlat(query);
+      ctx.presenter.data(
+        { runsDir: reader.runsDir, count: runs.length, runs },
+        formatFlatHuman(runs),
+      );
+    } else {
+      const runs = await reader.listTree(query);
+      ctx.presenter.data(
+        { runsDir: reader.runsDir, count: runs.length, runs },
+        formatTreeHuman(runs),
+      );
+    }
     return 0;
   }
 

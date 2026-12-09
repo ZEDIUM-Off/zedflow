@@ -1,0 +1,71 @@
+import { defineConfig } from '@zf/config';
+import { defineMachinePackage } from '@zf/kit';
+import { agentMachine } from '@zf/machines';
+import { createMachine, type AnyActorLogic } from 'xstate';
+import { z } from 'zod';
+import { describe, expect, test } from 'vite-plus/test';
+import { isMachinePackage } from '../loader/ts-loader.ts';
+import type { DiscoveredMachine } from '../discovery/catalog.ts';
+import {
+  instantiateMachine,
+  parseMachineConfig,
+  readMachineConfigContract,
+} from './machine-config.ts';
+
+const entry = (logic: AnyActorLogic = createMachine({ id: 'plain' })): DiscoveredMachine => ({
+  id: 'plain',
+  version: '0.0.0',
+  description: '',
+  scope: 'project',
+  tags: [],
+  source: 'fixture.ts',
+  logic,
+});
+
+describe('machine config contracts', () => {
+  test('reads configured agent defaults and validates machine values, excluding harness sections', () => {
+    const configured = { ...entry(), logic: agentMachine.configure({ maxTurns: 3 }) };
+    expect(readMachineConfigContract(configured)?.defaults['maxTurns']).toBe(3);
+    expect(
+      parseMachineConfig(configured, { maxTurns: 5, durable: { mode: 'durable' } }),
+    ).toMatchObject({ maxTurns: 5 });
+    expect(() => parseMachineConfig(configured, { maxTurns: -1 })).toThrow(/maxTurns/);
+    expect(parseMachineConfig(configured, { unknown: true })).not.toHaveProperty('unknown');
+  });
+
+  test('filters shared and harness keys before validating strict custom config schemas', () => {
+    const schema = z.object({ count: z.number().positive().default(2) }).strict();
+    const custom = entry(Object.assign(createMachine({ id: 'custom' }), { configSchema: schema }));
+    expect(readMachineConfigContract(custom)?.defaults).toEqual({ count: 2 });
+    expect(
+      parseMachineConfig(custom, {
+        count: 4,
+        model: 'openai/test',
+        thinking: 'high',
+        durable: {},
+        auth: {},
+        authProfile: 'work',
+      }),
+    ).toEqual({ count: 4 });
+    expect(() => parseMachineConfig(custom, { count: -1 })).toThrow(/count/);
+  });
+
+  test('instantiates packages with validated config and leaves raw machines untouched', () => {
+    const machine = createMachine({ id: 'pkg' });
+    const pkg = defineMachinePackage({
+      id: 'pkg',
+      description: 'Test',
+      config: defineConfig({ schema: z.object({ count: z.number().default(2) }) }),
+      createLogic: () => machine,
+    });
+    if (!isMachinePackage(pkg)) {
+      throw new Error('Expected machine package');
+    }
+    expect(instantiateMachine({ ...entry(), machinePackage: pkg }, {})).toBe(machine);
+    expect(instantiateMachine(entry(machine), {})).toBe(machine);
+    expect(parseMachineConfig(entry(machine), { count: 1 })).toEqual({ count: 1 });
+    expect(readMachineConfigContract(undefined)).toBeUndefined();
+    const { logic: _logic, ...missing } = entry();
+    expect(() => instantiateMachine(missing, {})).toThrow(/no logic/);
+  });
+});

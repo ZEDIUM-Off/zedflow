@@ -1,5 +1,8 @@
-import { describe, expect, test } from 'vite-plus/test';
+import { appendFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { afterEach, describe, expect, test } from 'vite-plus/test';
 import type { AnyActor } from 'xstate';
+import type { EffectJournalEvent } from '../backends/contract.ts';
+import { openFsBackend } from '../backends/fs-backend.ts';
 import { MemoryCheckpointBackend } from '../backends/memory-backend.ts';
 import { DurableEffectInterruptedError, DurableEffectJournal } from './effect-journal.ts';
 
@@ -42,7 +45,34 @@ const inFlightEntry = (
   updatedAt: '2026-11-27T00:00:00.000Z',
 });
 
+const directories: string[] = [];
+afterEach(async () => {
+  await Promise.all(directories.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+});
+
 describe('DurableEffectJournal', () => {
+  test('load repairs a torn journal under the session lock before later appends', async () => {
+    await mkdir('.artifacts', { recursive: true });
+    const dir = await mkdtemp('.artifacts/journal-repair-');
+    directories.push(dir);
+    const backend = openFsBackend(dir);
+    const release = await backend.acquireRunLock('repair');
+    try {
+      await backend.appendEffectEvent('repair', { kind: 'step', key: 'before', value: '你好' });
+      const file = backend.layout.effectsFile('repair');
+      const valid = await readFile(file, 'utf8');
+      await appendFile(file, '{"kind":"step","key":"torn');
+      const journal = new DurableEffectJournal({ runId: 'repair', backend });
+      await journal.load();
+      expect(await readFile(file, 'utf8')).toBe(valid);
+      expect(journal.snapshot().steps).toEqual({ before: '你好' });
+      await journal.runStep('after', () => 42);
+      expect((await backend.loadEffects('repair'))?.steps).toEqual({ before: '你好', after: 42 });
+    } finally {
+      await release();
+    }
+  });
+
   test('persists in_flight before exec, captures partialOutput, commits, and replays cached output', async () => {
     const backend = new MemoryCheckpointBackend();
     const journal = new DurableEffectJournal({ runId: 'run-1', backend });
@@ -77,13 +107,13 @@ describe('DurableEffectJournal', () => {
   test('blocks replay of unsafe in_flight effects and enforces double guard across policy changes', async () => {
     const backend = new MemoryCheckpointBackend();
     const actor = makeEmittingActor('wf/bash:0');
-    await backend.saveEffects('run-guard', {
-      version: 1,
-      entries: {
-        unsafeKey: inFlightEntry('unsafeKey', 'unsafe', 'stdout so far'),
-        downgradedKey: inFlightEntry('downgradedKey', 'safe', 'partial'),
-      },
-      steps: {},
+    await backend.appendEffectEvent('run-guard', {
+      kind: 'entry',
+      entry: inFlightEntry('unsafeKey', 'unsafe', 'stdout so far'),
+    });
+    await backend.appendEffectEvent('run-guard', {
+      kind: 'entry',
+      entry: inFlightEntry('downgradedKey', 'safe', 'partial'),
     });
 
     const journal = new DurableEffectJournal({ runId: 'run-guard', backend });
@@ -115,19 +145,9 @@ describe('DurableEffectJournal', () => {
   test('retries safe in_flight effects up to restartLimit and then surfaces restart_limit', async () => {
     const backend = new MemoryCheckpointBackend();
     const actor = makeEmittingActor('wf/read:0');
-    await backend.saveEffects('run-retry', {
-      version: 1,
-      entries: {
-        safeKey: {
-          key: 'safeKey',
-          status: 'in_flight',
-          recordedPolicy: 'safe',
-          attempts: 1,
-          partialOutput: '',
-          updatedAt: '2026-11-27T00:00:00.000Z',
-        },
-      },
-      steps: {},
+    await backend.appendEffectEvent('run-retry', {
+      kind: 'entry',
+      entry: inFlightEntry('safeKey', 'safe', '', 1),
     });
 
     const journal = new DurableEffectJournal({ runId: 'run-retry', backend, restartLimit: 2 });
@@ -138,19 +158,9 @@ describe('DurableEffectJournal', () => {
     expect(result).toBe('recovered');
     expect((await backend.loadEffects('run-retry'))?.entries['safeKey']?.attempts).toBe(2);
 
-    await backend.saveEffects('run-limit', {
-      version: 1,
-      entries: {
-        safeKey: {
-          key: 'safeKey',
-          status: 'in_flight',
-          recordedPolicy: 'safe',
-          attempts: 2,
-          partialOutput: 'chunk',
-          updatedAt: '2026-11-27T00:00:00.000Z',
-        },
-      },
-      steps: {},
+    await backend.appendEffectEvent('run-limit', {
+      kind: 'entry',
+      entry: inFlightEntry('safeKey', 'safe', 'chunk', 2),
     });
     const capped = new DurableEffectJournal({ runId: 'run-limit', backend, restartLimit: 2 });
     await capped.load();
@@ -212,13 +222,13 @@ describe('DurableEffectJournal', () => {
     expect(journal.resolveLogicKey('logic:wf/poll:0:abc', false)).toBe('logic:wf/poll:0:abc#2');
   });
 
-  test('throttles partialOutput writes with persistWithinMs and flushes all chunks on commit or flush()', async () => {
+  test('emits incremental appendEffectEvent writes, throttles partialOutput, and flushes dirty chunks', async () => {
     const base = new MemoryCheckpointBackend();
-    let saveCount = 0;
+    const appended: EffectJournalEvent[] = [];
     const countingBackend: typeof base = Object.assign(base, {
-      saveEffects: async (runId: string, state: Parameters<typeof base.saveEffects>[1]) => {
-        saveCount += 1;
-        await MemoryCheckpointBackend.prototype.saveEffects.call(base, runId, state);
+      appendEffectEvent: async (runId: string, event: EffectJournalEvent) => {
+        appended.push(event);
+        await MemoryCheckpointBackend.prototype.appendEffectEvent.call(base, runId, event);
       },
     });
     const journal = new DurableEffectJournal({
@@ -231,14 +241,45 @@ describe('DurableEffectJournal', () => {
     const output = await journal.runLogic('k-stream', actor, async () => {
       actor.emitChunk('a');
       actor.emitChunk('b');
+      expect(appended).toHaveLength(1);
+      await journal.flush();
+      expect(appended).toHaveLength(2);
+      expect(appended[1]?.kind === 'entry' && appended[1].entry.partialOutput).toBe('ab');
       actor.emitChunk('c');
-      expect(saveCount).toBe(1);
       return 'done';
     });
     expect(output).toBe('done');
-    expect(saveCount).toBe(2);
+    expect(appended).toHaveLength(3);
+    expect(appended[0]?.kind === 'entry' && appended[0].entry.status).toBe('in_flight');
+    expect(appended[2]?.kind === 'entry' && appended[2].entry.status).toBe('committed');
     expect((await base.loadEffects('run-throttle'))?.entries['k-stream']?.partialOutput).toBe(
       'abc',
     );
+  });
+  test('surfaces background partial append errors from flush without unhandled rejections', async () => {
+    const backend = new MemoryCheckpointBackend();
+    let writes = 0;
+    const append = backend.appendEffectEvent.bind(backend);
+    backend.appendEffectEvent = async (runId, event) => {
+      writes += 1;
+      if (writes === 2) {
+        throw new Error('partial write failed');
+      }
+      await append(runId, event);
+    };
+    const journal = new DurableEffectJournal({
+      runId: 'partial-failure',
+      backend,
+      persistWithinMs: 0,
+    });
+    const actor = makeEmittingActor('wf/tool:0');
+    await expect(
+      journal.runLogic('k', actor, async () => {
+        actor.emitChunk('chunk');
+        await Promise.resolve();
+        return 'done';
+      }),
+    ).rejects.toThrow('partial write failed');
+    await expect(journal.flush()).rejects.toThrow('partial write failed');
   });
 });

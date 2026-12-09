@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { z } from 'zod';
 import { ConfigValidationError } from '../schema/errors.ts';
+import { parseZedflowConfig, zedflowConfigSchema } from '../schema/zedflow-config.ts';
 import { ConfigResolver } from './resolver.ts';
 
 const sampleSchema = z.object({
@@ -11,21 +12,21 @@ const sampleSchema = z.object({
 });
 
 describe('ConfigResolver', () => {
-  test('applies all 7 cascade levels in strict precedence order with provenance', () => {
+  test('applies all 4 cascade levels in strict precedence order with provenance', () => {
     const resolver = new ConfigResolver();
     const resolved = resolver.resolve({
       schema: sampleSchema,
       machineId: 'agent',
-      schemaDefaults: { thinking: 'off', tools: ['read', 'grep'], maxTurns: 4 },
-      machineDefaults: { tools: ['read', 'grep', 'bash'], maxTurns: 8 },
-      globalSettings: {
+      schemaDefaults: { thinking: 'off', tools: ['read', 'grep', 'bash'], maxTurns: 8 },
+      globalConfig: {
         model: { provider: 'openai', id: 'gpt-5' },
         thinking: 'low',
-        machines: { agent: { maxTurns: 12 } },
+        machines: { agent: { id: 'agent' } },
+        machineConfigs: { agent: { maxTurns: 12 } },
       },
-      projectSettings: {
-        tools: ['-bash', '+edit'],
-        machines: { agent: { thinking: 'medium' } },
+      projectConfig: {
+        defaults: { tools: ['-bash', '+edit'] },
+        machineConfigs: { agent: { thinking: 'medium' } },
       },
       cliOverrides: { thinking: 'high' },
     });
@@ -35,10 +36,33 @@ describe('ConfigResolver', () => {
       tools: ['read', 'grep', 'edit'],
       maxTurns: 12,
     });
-    expect(resolved.provenance['model.provider']?.level).toBe('global-settings');
-    expect(resolved.provenance['maxTurns']?.level).toBe('global-machine');
-    expect(resolved.provenance['tools']?.level).toBe('project-settings');
-    expect(resolved.provenance['thinking']?.level).toBe('cli-override');
+    expect(resolved.provenance['model.provider']?.level).toBe('global');
+    expect(resolved.provenance['maxTurns']?.level).toBe('global');
+    expect(resolved.provenance['tools']?.level).toBe('project');
+    expect(resolved.provenance['thinking']?.level).toBe('cli');
+    expect(resolved.provenance['machines']).toBeUndefined();
+  });
+
+  test('preserves global durable mode and provenance when the parsed project only sets dir', () => {
+    const resolved = new ConfigResolver().resolve({
+      schema: zedflowConfigSchema,
+      globalConfig: parseZedflowConfig({ durable: { mode: 'ephemeral' } }),
+      globalSource: '/home/user/.zedflow/zedflow.config.ts',
+      projectConfig: parseZedflowConfig({ durable: { dir: './runs' } }),
+      projectSource: '/repo/zedflow.config.ts',
+    });
+
+    expect(resolved.value.durable).toEqual({ mode: 'ephemeral', dir: './runs' });
+    expect(resolved.provenance['durable.mode']).toMatchObject({
+      level: 'global',
+      scope: 'global',
+      source: '/home/user/.zedflow/zedflow.config.ts',
+    });
+    expect(resolved.provenance['durable.dir']).toMatchObject({
+      level: 'project',
+      scope: 'project',
+      source: '/repo/zedflow.config.ts',
+    });
   });
 
   test('attaches field provenance to ConfigValidationError when a layer provides invalid data', () => {
@@ -47,12 +71,12 @@ describe('ConfigResolver', () => {
       resolver.resolve({
         schema: sampleSchema,
         machineId: 'agent',
-        globalSettings: { model: { provider: 'openai', id: 'gpt-5' }, thinking: 'low' },
-        projectSettings: {
-          tools: ['read'],
-          machines: { agent: { maxTurns: -1 } },
+        globalConfig: { model: { provider: 'openai', id: 'gpt-5' }, thinking: 'low' },
+        projectConfig: {
+          defaults: { tools: ['read'] },
+          machineConfigs: { agent: { maxTurns: -1 } },
         },
-        projectSource: '/repo/.zedflow/settings.zf.json',
+        projectSource: '/repo/zedflow.config.ts',
       });
       expect.unreachable('Expected ConfigValidationError');
     } catch (error) {
@@ -61,12 +85,12 @@ describe('ConfigResolver', () => {
       expect(validation.issues[0]).toMatchObject({
         path: 'maxTurns',
         scope: 'project',
-        file: '/repo/.zedflow/settings.zf.json',
+        file: '/repo/zedflow.config.ts',
       });
     }
   });
 
-  test('resolves durable, authProfile, and auth across all 7 levels including machine overrides', () => {
+  test('resolves durable, authProfile, auth, envOverrides, and machineConfigs across 4 levels', () => {
     const runtimeSchema = z
       .object({
         durable: z.object({
@@ -81,20 +105,23 @@ describe('ConfigResolver', () => {
     const resolved = new ConfigResolver().resolve({
       schema: runtimeSchema,
       machineId: 'agent',
-      schemaDefaults: { durable: { mode: 'durable', dir: '.zedflow/runs', restartLimit: 3 } },
-      machineDefaults: { authProfile: 'default', auth: { openai: 'default' } },
-      globalSettings: {
+      schemaDefaults: {
+        durable: { mode: 'durable', dir: '.zedflow/runs', restartLimit: 3 },
+        authProfile: 'default',
+        auth: { openai: 'default' },
+      },
+      globalConfig: {
         durable: { mode: 'durable', dir: '/var/zf/runs' },
         authProfile: 'personal',
         auth: { anthropic: 'personal' },
-        packages: ['npm:@acme/global-pack'],
-        machines: { agent: { durable: { restartLimit: 6 } } },
+        machines: { agent: { id: 'agent' } },
+        machineConfigs: { agent: { durable: { restartLimit: 6 } } },
       },
-      projectSettings: {
+      projectConfig: {
         auth: { openai: 'work' },
-        packages: [{ source: 'git:github.com/acme/project-pack', tools: ['search'] }],
-        machines: { agent: { authProfile: 'project-agent', durable: { mode: 'ephemeral' } } },
+        machineConfigs: { agent: { authProfile: 'project-agent', durable: { mode: 'ephemeral' } } },
       },
+      envOverrides: { durable: { restartLimit: 8 } },
       cliOverrides: { durable: { restartLimit: 10 } },
     });
     expect(resolved.value).toEqual({
@@ -102,12 +129,13 @@ describe('ConfigResolver', () => {
       authProfile: 'project-agent',
       auth: { openai: 'work', anthropic: 'personal' },
     });
-    expect(resolved.provenance['durable.dir']?.level).toBe('global-settings');
-    expect(resolved.provenance['durable.mode']?.level).toBe('project-machine');
-    expect(resolved.provenance['durable.restartLimit']?.level).toBe('cli-override');
-    expect(resolved.provenance['authProfile']?.level).toBe('project-machine');
-    expect(resolved.provenance['auth.openai']?.level).toBe('project-settings');
-    expect(resolved.provenance['auth.anthropic']?.level).toBe('global-settings');
-    expect(resolved.provenance['packages']).toBeUndefined();
+    expect(resolved.provenance['durable.dir']?.level).toBe('global');
+    expect(resolved.provenance['durable.mode']?.level).toBe('project');
+    expect(resolved.provenance['durable.restartLimit']?.level).toBe('cli');
+    expect(resolved.provenance['durable.restartLimit']?.scope).toBe('cli');
+    expect(resolved.provenance['authProfile']?.level).toBe('project');
+    expect(resolved.provenance['auth.openai']?.level).toBe('project');
+    expect(resolved.provenance['auth.anthropic']?.level).toBe('global');
+    expect(resolved.provenance['machines']).toBeUndefined();
   });
 });

@@ -43,7 +43,7 @@ export interface CreateKitActorsInput {
   readonly modelCaller: ModelCaller;
   readonly classifyCaller?: ClassifyCaller;
   readonly imageCaller?: ImageCaller;
-  readonly toolExecutor: ToolExecutor;
+  readonly toolExecutor?: ToolExecutor;
   readonly onModelDelta?: (delta: ModelCallDelta) => void;
 }
 
@@ -53,11 +53,6 @@ const createUnconfiguredImageCaller = (): ImageCaller => ({
   },
 });
 
-const createMissingActorError = (actorName: string): Promise<never> =>
-  Promise.reject(
-    new Error(`Kit actor "${actorName}" must be provided via machine.provide({ actors })`),
-  );
-
 export const createKitActors = (input: CreateKitActorsInput): KitActors => {
   const modelOptions = input.onModelDelta !== undefined ? { onDelta: input.onModelDelta } : {};
   const classifyCaller = input.classifyCaller ?? new ModelClassifyCaller(input.modelCaller);
@@ -66,21 +61,12 @@ export const createKitActors = (input: CreateKitActorsInput): KitActors => {
     modelCall: createModelCallActor(input.modelCaller, modelOptions),
     classifyCall: createClassifyCallActor(classifyCaller),
     imageCall: createImageCallActor(imageCaller),
-    toolCall: createToolCallActor(input.toolExecutor),
+    toolCall: createToolCallActor(
+      input.toolExecutor ?? {
+        execute: async () => {
+          throw new Error('Tool executor was not configured in createKitActors()');
+        },
+      },
+    ),
   };
 };
-
-export const createKitActorPlaceholders = (): KitActors => ({
-  modelCall: createModelCallActor({
-    call: () => createMissingActorError('modelCall'),
-  }),
-  classifyCall: createClassifyCallActor({
-    classify: () => createMissingActorError('classifyCall'),
-  }),
-  imageCall: createImageCallActor({
-    call: () => createMissingActorError('imageCall'),
-  }),
-  toolCall: createToolCallActor({
-    execute: () => createMissingActorError('toolCall'),
-  }),
-});

@@ -1,5 +1,4 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ScopePaths } from '@zf/config';
 import { openFsBackend, RunIndex } from '@zf/durable';
@@ -13,7 +12,8 @@ import { RunsCommand } from './runs.ts';
 const dirs: string[] = [];
 
 const createHarness = async () => {
-  const root = await mkdtemp(join(tmpdir(), 'zf-runs-cmd-'));
+  await mkdir(join(process.cwd(), 'packages/cli/.artifacts'), { recursive: true });
+  const root = await mkdtemp(join(process.cwd(), 'packages/cli/.artifacts', 'zf-runs-cmd-'));
   dirs.push(root);
   const cwd = join(root, 'proj');
   const globalDir = join(root, 'global');
@@ -41,7 +41,7 @@ const createHarness = async () => {
 };
 
 const seedIndexRuns = async (runsDir: string): Promise<void> => {
-  const index = new RunIndex({ filePath: openFsBackend(runsDir).layout.indexFile() });
+  const index = new RunIndex({ runsDir });
   const base = { createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:01:00.000Z' };
   await index.upsert({
     ...base,
@@ -97,7 +97,7 @@ describe('RunsCommand', () => {
     const customDir = join(paths.cwd, 'my-runs');
     await seedIndexRuns(customDir);
 
-    const allRes = await runCmd(['runs', 'list', '--dir', customDir, '--json']);
+    const allRes = await runCmd(['runs', 'list', '--flat', '--dir', customDir, '--json']);
     expect(allRes.code).toBe(0);
     expect(JSON.parse(allRes.stdout)).toMatchObject({ count: 3 });
 
@@ -106,6 +106,7 @@ describe('RunsCommand', () => {
       'list',
       '--dir',
       customDir,
+      '--flat',
       '--status',
       'active',
       '--json',
@@ -119,6 +120,7 @@ describe('RunsCommand', () => {
       'list',
       '--dir',
       customDir,
+      '--flat',
       '--machine',
       'agent',
       '--limit',
@@ -136,7 +138,7 @@ describe('RunsCommand', () => {
     const { paths, runCmd } = await createHarness();
     const runId = await startAgentRun(paths);
     const backend = openFsBackend(paths.runsDir('project'));
-    const index = new RunIndex({ filePath: backend.layout.indexFile() });
+    const index = new RunIndex({ runsDir: backend.layout.runsDir });
     await index.upsert({
       runId: 'child-run-1',
       machineId: 'helper',
@@ -146,20 +148,17 @@ describe('RunsCommand', () => {
       updatedAt: '2026-01-01T00:06:00.000Z',
       checkpointCount: 1,
     });
-    await backend.saveEffects(runId, {
-      version: 1,
-      entries: {
-        'fx-unsafe': {
-          key: 'fx-unsafe',
-          status: 'committed',
-          recordedPolicy: 'unsafe',
-          attempts: 1,
-          partialOutput: '',
-          output: { outcome: 'interrupted', ok: false },
-          updatedAt: '2026-01-01T00:05:00.000Z',
-        },
+    await backend.appendEffectEvent(runId, {
+      kind: 'entry',
+      entry: {
+        key: 'fx-unsafe',
+        status: 'committed',
+        recordedPolicy: 'unsafe',
+        attempts: 1,
+        partialOutput: '',
+        output: { outcome: 'interrupted', ok: false },
+        updatedAt: '2026-01-01T00:05:00.000Z',
       },
-      steps: {},
     });
 
     const inspected = await runCmd(['runs', 'inspect', runId, '--json']);
@@ -167,10 +166,14 @@ describe('RunsCommand', () => {
     expect(JSON.parse(inspected.stdout)).toMatchObject({
       runId,
       status: 'waiting',
-      effects: [
+      effects: expect.arrayContaining([
         expect.objectContaining({ effectKey: 'fx-unsafe', interruptionReason: 'interrupted' }),
+      ]) as unknown,
+      children: [
+        expect.objectContaining({
+          run: expect.objectContaining({ runId: 'child-run-1' }) as unknown,
+        }),
       ],
-      children: [expect.objectContaining({ runId: 'child-run-1' })],
     });
 
     const missing = await runCmd(['runs', 'inspect', 'no-such-run', '--json']);
@@ -181,7 +184,7 @@ describe('RunsCommand', () => {
   test('reads and slices trace events, handles empty trace, and errors when run is absent', async () => {
     const { paths, runCmd } = await createHarness();
     const backend = openFsBackend(paths.runsDir('project'));
-    const index = new RunIndex({ filePath: backend.layout.indexFile() });
+    const index = new RunIndex({ runsDir: backend.layout.runsDir });
     await index.upsert({
       runId: 'trace-run',
       machineId: 'agent',
@@ -216,5 +219,53 @@ describe('RunsCommand', () => {
     const missing = await runCmd(['runs', 'trace', 'missing-run', '--json']);
     expect(missing.code).toBe(1);
     expect(JSON.parse(missing.stderr)).toEqual({ ok: false, error: 'Run "missing-run" not found' });
+  });
+});
+
+describe('RunsCommand tree mode', () => {
+  test('lists a structured tree by default, switches to chronological flat JSON and limits roots', async () => {
+    const { paths, runCmd } = await createHarness();
+    const index = new RunIndex({ runsDir: paths.runsDir('project') });
+    for (const [runId, parentRunId] of [
+      ['root', undefined],
+      ['child', 'root'],
+      ['leaf', 'child'],
+    ] as const) {
+      await index.upsert({
+        runId,
+        machineId: runId,
+        ...(parentRunId === undefined ? {} : { parentRunId, childActorId: runId }),
+        status: 'done',
+        checkpointCount: 2,
+        createdAt: '2026-01-01',
+        updatedAt: '2026-01-01',
+        selfUsage: { inputTokens: 1, outputTokens: 1, totalTokens: 2, costUsd: 0.125 },
+      });
+    }
+    const tree = await runCmd(['runs', 'list', '--limit', '1', '--json']);
+    expect(tree.code).toBe(0);
+    expect(JSON.parse(tree.stdout)).toMatchObject({
+      count: 1,
+      runs: [
+        {
+          run: { runId: 'root' },
+          usage: { totalUsage: { totalTokens: 6 } },
+          children: [{ run: { runId: 'child' }, children: [{ run: { runId: 'leaf' } }] }],
+        },
+      ],
+    });
+    const human = await runCmd(['runs', 'list']);
+    expect(human.stdout).toContain('   └─ child');
+    expect(human.stdout).toContain('      └─ leaf');
+    const flat = await runCmd(['runs', 'list', '--flat', '--json']);
+    expect(JSON.parse(flat.stdout)).toMatchObject({
+      count: 3,
+      runs: [{ runId: 'child' }, { runId: 'leaf' }, { runId: 'root' }],
+    });
+    const filtered = await runCmd(['runs', 'list', '--machine', 'child', '--json']);
+    expect(JSON.parse(filtered.stdout)).toMatchObject({
+      count: 1,
+      runs: [{ run: { runId: 'child' }, children: [], usage: { totalUsage: { totalTokens: 4 } } }],
+    });
   });
 });

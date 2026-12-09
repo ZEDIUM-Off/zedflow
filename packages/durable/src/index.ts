@@ -2,9 +2,16 @@ export { isStoredCheckpoint } from './backends/contract.ts';
 export type {
   CheckpointBackend,
   EffectJournalEntry,
+  EffectJournalEvent,
+  EffectEntryJournalEvent,
+  EffectStepJournalEvent,
   EffectJournalState,
   EffectReplayPolicy,
   RequestAdmissionRecord,
+  RequestAdmissionResult,
+  RunUsageSummary,
+  RunTreeUsageSummary,
+  RunLockHandle,
   StoredCheckpoint,
 } from './backends/contract.ts';
 export { FsCheckpointBackend, openFsBackend } from './backends/fs-backend.ts';
@@ -50,6 +57,7 @@ export type {
   TraceRecord,
   TraceRecordType,
 } from './trace/jsonl-sink.ts';
+export { aggregateRunTreeUsage } from './trace/run-tree-usage.ts';
 export { RunIndex } from './trace/run-index.ts';
 export type {
   RunIndexEntry,
@@ -57,3 +65,13 @@ export type {
   RunIndexOptions,
   RunStatus,
 } from './trace/run-index.ts';
+export { ChildMachineHost } from './durable/child-host.ts';
+export type { ChildMachineHostOptions } from './durable/child-host.ts';
+export { rewriteHostedChildren } from './durable/checkpoint-rewrite.ts';
+export type {
+  HostedChildDescriptor,
+  RemoteChildSnapshotEntry,
+} from './durable/checkpoint-rewrite.ts';
+export type { HostedCheckpoint, HostedChildInput } from './durable/child-inputs.ts';
+export type { ChildRunExecutor, ChildRunRequest } from './durable/child-session.ts';
+export { extractSelfUsage } from './durable/usage-extract.ts';

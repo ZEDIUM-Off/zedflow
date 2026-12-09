@@ -1,78 +1,99 @@
 ---
-description: Read before writing code, adding tests, or running quality, attestation, and pyramid gates.
+description: Read before you write tests or run quality, attestation, and pyramid gates.
 ---
 
 # QA and testing
 
-Zedflow enforces strict structural quality, OOP discipline, a 3-level test pyramid, and cryptographic test attestations.
-Do not weaken any threshold, lint override, or pyramid invariant to pass a check.
+Code enforces structural quality, isolated tests, and cryptographic attestations.
+Do not weaken thresholds, lint overrides, types, or pyramid invariants to pass validation.
+Read the [code limits guide](code-limits.md) before splitting responsibilities.
 
-## Bootstrap and verification commands
+## Setup and full validation
 
-Use Node.js >=24.16.0 and pnpm >=12.18.0.
-Run commands from the worktree root:
+The operator checks runtime requirements in `package.json`.
+The operator installs dependencies with `bash scripts/install.sh`.
+The operator keeps transient evidence and downloaded dependencies under `.artifacts/`.
+The agent runs `pnpm check` from the repository root before acceptance.
+Code checks formatting, lint, types, and tests through that command.
 
-| Command | Purpose |
+## Test levels
+
+| Level | Contract |
 |---|---|
-| `bash scripts/install.sh` | Install dependencies into `.artifacts/` and link workspace `node_modules`. |
-| `bash scripts/install.sh --update-lockfile` | Update `pnpm-lock.yaml` only when intentionally changing dependencies. |
-| `pnpm format` | Format workspace files with `vp fmt`. |
-| `pnpm lint` | Run `vp check --deny-warnings` (formatting, oxlint, custom `zf` rules, type-aware lint). |
-| `pnpm typecheck` | Run `tsc --noEmit` across all packages and tests. |
-| `pnpm check` | Run `vp check --deny-warnings && tsc --noEmit && vp test run`. |
-| `pnpm test:attest` | Run and attest repository tests into `tests/tests.lock.toon`. |
-| `pnpm test:pyramid` | Verify `unit > business > repository > 0` across committed lockfiles. |
+| Unit | Code tests each production module through its sibling `.unit.test.ts`. |
+| Business | Code tests package behavior using only that package, declared dependencies, Node, and the test runner. |
+| Repository | Code tests cross-package workflows under root `tests/`. |
 
-Keep downloaded dependencies and transient evidence under `.artifacts/`.
+Code keeps quality guardrails separate from repository workflow counts.
+Tests never call real model providers or external services.
+The agent uses source-named tests and preserves package dependency boundaries.
 
-## OOP and code quality rules
+## Machine fakes
 
-- Put stateful behavior in classes with explicit constructors, hard-private `#` fields, `readonly` collaborators, and explicit `public` accessibility.
-- Inject collaborators through small interfaces; prefer composition over inheritance.
-- Keep data records, events, and options as TypeScript interfaces or types.
-- Keep stateless transformations as module arrow functions (`zf/arrow-functions`).
-- Keep XState definitions native (`setup().createMachine(...)`); never wrap XState in custom engine classes.
-- Keep every `index.ts` restricted to re-exports only (`zf/index-exports-only`).
-- Never add `oxlint-disable`, `eslint-disable`, `any`, or non-null assertions (`!`).
-- Read [code-limits.md](code-limits.md) before splitting a module or class.
+The operator creates a fresh `fakeMachine(machine, overrides)` for each execution.
+Code returns the bound machine, top-level fakes, and child-specific fakes.
+Code keeps scripted response queues and call recordings isolated per helper call.
 
-`tests/quality/workflows/` verifies dependency direction, Pi coding-agent isolation, zero disable directives, and every custom lint rule negatively and positively.
+```ts
+import { fakeMachine, MachineTestHarness } from '@zf/kit';
 
-## 3-level test pyramid
-
-Every feature follows three strict test levels:
-
-| Level | Path pattern | Isolation rule |
-|---|---|---|
-| Unit | `packages/<pkg>/src/**/<name>.unit.test.ts` | Placed beside every non-`index.ts` source module; tests one unit directly. |
-| Business | `packages/<pkg>/tests/<feature>/*.test.ts` | Imports ONLY the package itself, its declared `dependencies`/`devDependencies`, `node:*`, and `vite-plus`. |
-| Repository | `tests/<feature>/{workflows,stories}/*.test.ts` | End-to-end cross-package workflows and architectural quality gates. |
-
-Tests never call a real AI provider or send network requests to external services.
-
-## Attestation and pyramid gates
-
-`scripts/testing/attest.py` records a passing, complete run of a scope into `<scope>/tests.lock.toon` with SHA-256 hashes of every source, config, and test input:
-
-```sh
-python3 scripts/testing/attest.py <package>           # Attest one package (e.g. config, machines/agent)
-python3 scripts/testing/attest.py <package> --check   # Verify lockfile without re-running tests
-python3 scripts/testing/attest.py tests               # Attest repository tests
+const fake = fakeMachine(workflow, {
+  children: {
+    worker: {
+      real: true,
+      fakes: { modelResponses: [{ text: 'Result' }] },
+    },
+  },
+});
+const harness = new MachineTestHarness(fake.machine).start();
+await harness.waitForDone();
+harness.stop();
 ```
 
-`scripts/testing/pyramid-gate.py` enforces all invariants for one package or the full repository:
+The operator supplies the registered child source name as the override key.
+The operator supplies actor logic directly to stub a child.
+The operator selects `{ real: true, fakes }` to execute a real child with isolated model and tool fakes.
+Code uses the native in-memory hierarchy for helper-driven child tests.
+The agent uses `DurableRunner` with a filesystem backend for independent child persistence and recovery tests.
+
+## Compile-time tool schemas
+
+Code loads `zedflowToolSchemaPlugin()` through the root Vite configuration before test transformation.
+The operator writes explicit JSON-representable TypeScript signatures for `defineTool` implementations.
+Code derives both input and output schemas without runtime type reflection.
+Code uses Node module hooks through `TsModuleLoader` outside Vite.
+The operator supplies optional Zod overrides when extraction rejects an unsupported type.
+Read the [kit methodology](kit-methodology.md) for runtime validation and formatting contracts.
+
+The agent tests valid execution, invalid input, invalid output, and formatted model-visible results.
+The agent includes filesystem recovery, native snapshot observation, independent traces, and recursive usage in cross-package workflows.
+
+## Attestations
+
+The agent regenerates attestations after the final source, configuration, and test edits.
+Code refuses incomplete, skipped, failed, or changing-input runs.
 
 ```sh
-python3 scripts/testing/pyramid-gate.py <package> --base <ref> [--committed]
-python3 scripts/testing/pyramid-gate.py --repository
+for scope in config ai tools kit durable cli machines machines/zf-agent tests; do
+  python3 scripts/testing/attest.py "$scope" || exit 1
+done
 ```
 
-Each package gate verifies:
-1. Declared dependencies match `<ref>` (no unapproved dependency drift).
-2. Zero foreign imports outside the package and its declared dependencies.
-3. `pnpm typecheck` and `pnpm lint` pass with zero warnings.
-4. Fresh attestation succeeds for `<package>` and `tests`.
-5. Per-package pyramid holds: `unit > business > 0`.
-6. Prints `withoutUnit` listing any non-`index.ts` source module lacking a sibling `.unit.test.ts` for explicit review.
+The agent checks freshness without rerunning tests through `python3 scripts/testing/attest.py <scope> --check`.
+Code includes transitive workspace source inputs in each scope's digest.
 
-The repository gate (`--repository`) requires `unit > business > repository > 0` across all committed `tests.lock.toon` lockfiles.
+## Pyramid gates
+
+The agent runs `pnpm test:pyramid` after refreshing attestations.
+Code requires `unit > business > repository > 0`.
+Code reads committed `HEAD` lockfiles for the repository gate rather than working-tree edits.
+The agent also compares refreshed working-tree counts before handing uncommitted changes to review.
+
+The operator checks package isolation and dependency stability with the package gate:
+
+```sh
+python3 scripts/testing/pyramid-gate.py <package> --base <ref>
+```
+
+The operator selects `--committed` only when acceptance requires a clean working tree.
+Code reports production modules without sibling unit tests for explicit review.

@@ -1,12 +1,7 @@
 import { type CredentialStatusEntry, LayeredCredentialStore } from '@zf/ai';
-import {
-  ConfigResolver,
-  type DiskScope,
-  JsonConfigLoader,
-  parseSettingsFile,
-  type SettingsFile,
-} from '@zf/config';
+import { ConfigResolver } from '@zf/config';
 import { z } from 'zod';
+import { TsModuleLoader } from '../loader/ts-loader.ts';
 import type { CliContext } from './context.ts';
 
 export interface AuthTargetFlags {
@@ -122,7 +117,7 @@ const resolveEffectiveEntries = async (
 };
 
 export class AuthStatusInspector {
-  readonly #loader = new JsonConfigLoader();
+  readonly #loader = new TsModuleLoader(true);
   readonly #resolver = new ConfigResolver();
 
   public async inspect(ctx: CliContext, target: AuthTargetFlags): Promise<AuthStatusReport> {
@@ -159,22 +154,25 @@ export class AuthStatusInspector {
     ctx: CliContext,
     machineId: string,
   ): Promise<Readonly<Record<string, unknown>>> {
-    const globalFile = ctx.paths.settingsFile('global');
-    const projectFile = ctx.paths.settingsFile('project');
-    const globalSettings = await this.#readSettings(globalFile, 'global');
-    const projectSettings = await this.#readSettings(projectFile, 'project');
+    const globalFile = ctx.paths.configFile('global');
+    const projectFile = ctx.paths.configFile('project');
+    const globalConfig = await this.#loader.loadZedflowConfig(
+      globalFile,
+      'global',
+      ctx.paths.cacheDir('project'),
+    );
+    const projectConfig = await this.#loader.loadZedflowConfig(
+      projectFile,
+      'project',
+      ctx.paths.cacheDir('project'),
+    );
     return this.#resolver.resolve({
       schema: looseConfigSchema,
       machineId,
-      globalSettings,
+      globalConfig,
       globalSource: globalFile,
-      projectSettings,
+      projectConfig,
       projectSource: projectFile,
     }).value;
-  }
-
-  async #readSettings(file: string, scope: DiskScope): Promise<SettingsFile | undefined> {
-    const raw = await this.#loader.readOptionalJson(file, scope);
-    return raw !== undefined ? parseSettingsFile(raw, { file, scope }) : undefined;
   }
 }

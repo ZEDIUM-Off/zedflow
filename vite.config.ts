@@ -1,8 +1,10 @@
 import { defineConfig } from 'vite-plus';
+import { zedflowToolSchemaPlugin } from './packages/tools/src/schema/vite-plugin.ts';
 import { limits } from './scripts/lint/limits.ts';
 import { rulesFor, structuralRules } from './scripts/lint/profile.ts';
 
 export default defineConfig({
+  plugins: [zedflowToolSchemaPlugin()],
   fmt: {
     ignorePatterns: ['references/**', 'docs/**', 'AGENTS.md', 'README.md', '**/machine.zf.json'],
     printWidth: 100,

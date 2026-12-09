@@ -1,13 +1,6 @@
 import type { ConfigScope } from '../schema/errors.ts';
 
-export type ConfigLevel =
-  | 'schema-default'
-  | 'machine-default'
-  | 'global-settings'
-  | 'global-machine'
-  | 'project-settings'
-  | 'project-machine'
-  | 'cli-override';
+export type ConfigLevel = 'schema-default' | 'global' | 'project' | 'cli';
 
 export interface ProvenanceOrigin {
   readonly level: ConfigLevel;

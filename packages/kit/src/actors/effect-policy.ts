@@ -1,5 +1,5 @@
 import { readActorReplayPolicy } from '@zf/config';
-import type { ToolRegistry, ToolReplayPolicy } from '@zf/tools';
+import type { ZedflowTool, ToolReplayPolicy } from '@zf/tools';
 import type { AnyActor } from 'xstate';
 import type { ToolCallResult } from './types.ts';
 
@@ -70,16 +70,18 @@ const formatInterruptedToolResult = (
   durationMs: 0,
 });
 
-export const createKitEffectPolicyResolver =
-  (registry?: ToolRegistry): KitEffectPolicyResolver =>
-  (actor: AnyActor): KitEffectPolicyResolution | undefined => {
+export const createKitEffectPolicyResolver = (
+  tools: readonly ZedflowTool[] = [],
+): KitEffectPolicyResolver => {
+  const policies = new Map(tools.map((tool) => [tool.name, tool.replay]));
+  return (actor: AnyActor): KitEffectPolicyResolution | undefined => {
     const declared = readActorReplayPolicy(actor);
     if (declared !== undefined) {
       return { policy: declared };
     }
     if (isToolCallActor(actor)) {
       const meta = extractToolCallMeta(actor);
-      const policy = registry?.getReplayPolicy(meta.name) ?? 'unsafe';
+      const policy = policies.get(meta.name) ?? 'unsafe';
       return {
         policy,
         formatInterrupted: (context): ToolCallResult => formatInterruptedToolResult(meta, context),
@@ -87,3 +89,4 @@ export const createKitEffectPolicyResolver =
     }
     return undefined;
   };
+};

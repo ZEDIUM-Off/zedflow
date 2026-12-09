@@ -1,5 +1,5 @@
 import { type ConfigContract, machineIdSchema, parseWithSchema } from '@zf/config';
-import type { RegistryTool } from '@zf/tools';
+import type { ZedflowTool } from '@zf/tools';
 import type { AnyActorLogic } from 'xstate';
 import { z } from 'zod';
 
@@ -12,7 +12,7 @@ export interface DefineMachinePackageInput<
   readonly version?: string;
   readonly description: string;
   readonly config?: ConfigContract<TConfig, TConfigInput>;
-  readonly tools?: readonly RegistryTool[];
+  readonly tools?: readonly ZedflowTool[];
   readonly tags?: readonly string[];
   readonly createLogic: (config: TConfig) => TLogic;
 }
@@ -26,7 +26,7 @@ export interface MachinePackageDefinition<
   readonly version: string;
   readonly description: string;
   readonly config?: ConfigContract<TConfig, TConfigInput>;
-  readonly tools: readonly RegistryTool[];
+  readonly tools: readonly ZedflowTool[];
   readonly tags: readonly string[];
   readonly createLogic: (config: TConfig) => TLogic;
 }

@@ -1,5 +1,6 @@
+import { createCodingTools, createReadOnlyTools } from '@zf/tools';
 import { createFakeKitActors, MachineTestHarness } from '@zf/kit';
-import { agentPackage, createAgentMachine } from '@zf/zf-agent';
+import { agentPackage, agentMachine, parseAgentConfig } from '@zf/zf-agent';
 import { describe, expect, test } from 'vite-plus/test';
 
 const INITIAL_MODEL = { provider: 'fake', id: 'model-v1' };
@@ -14,8 +15,12 @@ describe('@zf/zf-agent Pi-loop and multi-tool flows', () => {
       ],
       toolHandlers: { read: () => ({ text: 'export const alpha = 1;' }) },
     });
-    const machine = agentPackage.createLogic(undefined).provide({ actors: fake.actors });
-    const harness = new MachineTestHarness(machine, { input: { model: INITIAL_MODEL } }).start();
+    const machine = agentPackage
+      .createLogic(parseAgentConfig({}))
+      .provide({ actors: { modelCall: fake.actors.modelCall, toolCall: fake.actors.toolCall } });
+    const harness = new MachineTestHarness(machine, {
+      input: { model: INITIAL_MODEL, tools: createCodingTools('.') },
+    }).start();
 
     harness.send({ type: 'PROMPT', text: 'Inspect a.ts' });
     await harness.waitForState((s) => s.value === 'idle' && s.context.turnCount === 1);
@@ -44,8 +49,9 @@ describe('@zf/zf-agent Pi-loop and multi-tool flows', () => {
       ],
       toolHandlers: { read: (input) => ({ text: `body:${String(input.arguments['path'])}` }) },
     });
-    const harness = new MachineTestHarness(createAgentMachine(fake.actors), {
-      input: { model: INITIAL_MODEL },
+    const harness = new MachineTestHarness(agentMachine, {
+      actors: fake.actors,
+      input: { model: INITIAL_MODEL, tools: createCodingTools('.') },
     }).start();
 
     harness.send({ type: 'PROMPT', text: 'Read both files' });
@@ -65,8 +71,9 @@ describe('@zf/zf-agent dynamic controls and RESET flows', () => {
     const fake = createFakeKitActors({
       modelResponses: [{ text: 'Reply 1' }, { text: 'Reply 2' }],
     });
-    const harness = new MachineTestHarness(createAgentMachine(fake.actors), {
-      input: { model: INITIAL_MODEL, thinking: 'off', tools: ['coding'] },
+    const harness = new MachineTestHarness(agentMachine, {
+      actors: fake.actors,
+      input: { model: INITIAL_MODEL, thinking: 'off', tools: createCodingTools('.') },
     }).start();
 
     harness.send({ type: 'PROMPT', text: 'Turn 1' });
@@ -74,7 +81,7 @@ describe('@zf/zf-agent dynamic controls and RESET flows', () => {
     harness
       .send({ type: 'SET_MODEL', model: { provider: 'fake', id: 'model-v2' } })
       .send({ type: 'SET_THINKING', thinking: 'high' })
-      .send({ type: 'SET_TOOLS', tools: ['readonly'] })
+      .send({ type: 'SET_TOOLS', tools: createReadOnlyTools('.') })
       .send({ type: 'PROMPT', text: 'Turn 2' });
     await harness.waitForState((s) => s.value === 'idle' && s.context.turnCount === 2);
 
@@ -89,8 +96,9 @@ describe('@zf/zf-agent dynamic controls and RESET flows', () => {
     const fake = createFakeKitActors({
       modelResponses: [{ text: 'First answer' }, { text: 'Fresh session answer' }],
     });
-    const harness = new MachineTestHarness(createAgentMachine(fake.actors), {
-      input: { model: INITIAL_MODEL },
+    const harness = new MachineTestHarness(agentMachine, {
+      actors: fake.actors,
+      input: { model: INITIAL_MODEL, tools: createCodingTools('.') },
     }).start();
 
     harness

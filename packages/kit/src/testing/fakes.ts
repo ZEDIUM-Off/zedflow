@@ -1,3 +1,4 @@
+import type { ZedflowTool } from '@zf/tools';
 import type { ModelCallDelta } from '../actors/types.ts';
 import { createKitActors, type KitActors } from '../paradigm/kit-services.ts';
 import { ScriptedClassifyCaller, type ScriptedClassifyStep } from './scripted-classify-caller.ts';
@@ -15,6 +16,7 @@ export { ScriptedToolExecutor } from './scripted-tool-executor.ts';
 export type { ScriptedToolHandler, ScriptedToolOutcome } from './scripted-tool-executor.ts';
 
 export interface FakeKitActorsOptions {
+  readonly tools?: readonly ZedflowTool[];
   readonly modelResponses?: readonly ScriptedModelStep[];
   readonly classifyResponses?: readonly ScriptedClassifyStep[];
   readonly imageResponses?: readonly ScriptedImageStep[];
@@ -34,7 +36,7 @@ export const createFakeKitActors = (options: FakeKitActorsOptions = {}): FakeKit
   const modelCaller = new ScriptedModelCaller(options.modelResponses ?? []);
   const classifyCaller = new ScriptedClassifyCaller(options.classifyResponses ?? []);
   const imageCaller = new ScriptedImageCaller(options.imageResponses ?? []);
-  const toolExecutor = new ScriptedToolExecutor(options.toolHandlers ?? {});
+  const toolExecutor = new ScriptedToolExecutor(options.toolHandlers ?? {}, options.tools ?? []);
   const actors = createKitActors({
     modelCaller,
     classifyCaller,

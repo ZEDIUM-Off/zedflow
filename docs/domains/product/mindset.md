@@ -15,15 +15,15 @@ Zedflow replaces implicit prompt loops and hidden harness state with explicit XS
 | Runtime ownership | Proprietary agent loop framework. | XState v6 executes the machine; `@zf/kit` supplies AI actors and conventions. |
 | Context assembly | Fixed chat transcript array with hidden truncation rules. | Free TypeScript request builders and composable context-factory machines. |
 | Capabilities | Hardcoded coding agent with plugin hooks. | Standard machine packages (`package.json`) composing explicit tools from `@zf/tools`. |
-| Configuration | Scattered environment variables and ad-hoc defaults. | Strict Zod schemas with a 7-level cascade and explicit provenance; zero default model. |
+| Configuration | Scattered environment variables and ad-hoc defaults. | Code validates TypeScript configuration with provenance through the [configuration cascade](../development/architecture.md#configuration). |
 | Observability | Unstructured console logs or external telemetry relays. | Local in-process XState `inspect()` events written to JSONL traces on disk. |
-| Extensibility | Proprietary extension registry and lifecycle hooks. | Standard pnpm packages installed and discovered across builtin, global, and project scopes. |
+| Extensibility | Proprietary extension registry and lifecycle hooks. | The operator manages ordinary pnpm packages and explicitly registers machines. |
 
 ## Core design principles
 
 1. Keep control explicit. Put decisions, retries, approvals, and cancellation in machine states and transitions.
 2. Keep services out of context. Store serializable state in XState `context` and pass live services through `provide()`.
-3. Keep tools explicit. Select coding, read-only, Code Mode, or custom Zod tools per machine and run.
+3. Keep tools explicit. Select coding, read-only, Code Mode, or [TypeScript tools](../development/kit-methodology.md#tool-contracts) per machine and run.
 4. Keep credentials isolated. Resolve secrets at provider boundaries via `CredentialBarrier`, never inside persisted checkpoints or traces.
 5. Keep policies in machines. Zedflow provides mechanisms; each machine chooses turns, steering, budgets, and compaction.
 6. Keep stateful adapters separate. External stateful agent harnesses (such as ACP) stay outside `@zf/ai` in dedicated packages.

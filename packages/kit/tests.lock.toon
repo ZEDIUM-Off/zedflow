@@ -1,38 +1,33 @@
 schema: 1
 scope: "@zf/kit"
 runtime: v24.16.0/linux/arm64
-inputsSha256: 77dcce46d7c5671287f702b7e8d05da1dd75b8b4d18bdee580187f728105e62b
-files[33]{path,sha256,result,passed}:
-  "packages/kit/src/actors/agent-turn-helpers.unit.test.ts",81df72cc05c2ca6d5e5b59acb52eda408ed77674524634b0e29d49193c131681,passed,3
-  "packages/kit/src/actors/agent-turn.unit.test.ts",c4de67a15ed15872ecd95e263e2939af297bc20def44513b42e0ce737e58c985,passed,5
+inputsSha256: c385a84ff2e87248cc7d602c22e49d5d4bebbf2fda5b8772c71ec528b7020bcd
+files[28]{path,sha256,result,passed}:
   "packages/kit/src/actors/classify-call.unit.test.ts",e83a23d19dc0bcf015a176ecb75f2a63ce8586cb6e7f3ddf15254a1a74c71f5c,passed,3
-  "packages/kit/src/actors/effect-policy.unit.test.ts",59875534c9d6b99b1e40968c95d4ed9d5b3d44c3fd9f972e0ade861e6bfe7b52,passed,5
-  "packages/kit/src/actors/image-call.unit.test.ts",fc3716e9ffe584e1b43279398267178fc079237e8d85cd397ba8afc75d894ee5,passed,2
-  "packages/kit/src/actors/model-call.unit.test.ts",72d9eda9955f78feeebf8575c233a8f70ab92ae3e3676202a41cc6b090d83e6b,passed,2
+  "packages/kit/src/actors/effect-policy.unit.test.ts",b7c5697cec66dc22252290bfa2ba6c1a099e54d058ccc5eff8591a0a296aa344,passed,5
+  "packages/kit/src/actors/image-call.unit.test.ts",1252c8f8e22dc7f6ca70610d672746f54e7cfae466d79835beaa52cbe62b45ed,passed,2
+  "packages/kit/src/actors/model-call.unit.test.ts",6c9e823983f73f5ffe9ac61073573e54079392d438506c274cbf910e42d8a11e,passed,2
   "packages/kit/src/actors/pi-classify-call.unit.test.ts",2943b69e102c7bae7106656fa4b3aaca54cd44d464a7127d13801f5bc3bc42c3,passed,7
-  "packages/kit/src/actors/tool-call.unit.test.ts",68bddf32b4073552a809bac428c451fb0bd24eec42e00d4f2d22a8bff8949084,passed,3
+  "packages/kit/src/actors/tool-call.unit.test.ts",0fd1dc17e0f9813bfd7e7749f438f4973a5b88ceb5cfabfd89f7f2159b0ed2ed,passed,5
   "packages/kit/src/actors/types.unit.test.ts",4685540ce56a87b65855e690610345fe27e11850ef8632faba9aabd7511396e5,passed,3
   "packages/kit/src/inspect/activity.unit.test.ts",547873d4727f4c3aec2c75cd0540f633ba8c56e3e275fe705deb0a6f67be119b,passed,1
-  "packages/kit/src/paradigm/kit-services.unit.test.ts",ad3dfd6ad6aad5df9747251fa2686e1b09cf21fc567f9a3a8d9f024df5c496ab,passed,2
-  "packages/kit/src/paradigm/machine-package.unit.test.ts",d77e54b9241e94b49e0e4288f8bac3205f55ed2ed3f6329106114c170bcf68b0,passed,2
-  "packages/kit/src/request/assemble.unit.test.ts",86c2d2d14243b36835a4711606c3662ac77b327baa8ee9df4590237f2206bcab,passed,1
+  "packages/kit/src/paradigm/bind-kit-actors.unit.test.ts",e74757eef56ecc9c4ba97443577df1e2302ee53223b551f8078eaebc280f4d8c,passed,3
+  "packages/kit/src/paradigm/kit-services.unit.test.ts",0b27dc13942635350aa14dff527088f4e11816f56a3dbcc430a63ef641aeed90,passed,2
+  "packages/kit/src/paradigm/machine-package.unit.test.ts",750bfebed5195d425493732229f60f74dbac37dd93f7b728c3c82932970fec29,passed,2
+  "packages/kit/src/request/assemble.unit.test.ts",6d8241c2a23030bf4079c894f364764941bef0ade118a13e745f5db26e5e33cf,passed,1
   "packages/kit/src/request/compaction.unit.test.ts",c824188b163415a91a842395f099da5fc911774474b5c9e4c6d087d035c446e0,passed,2
   "packages/kit/src/request/custom-section-element.unit.test.ts",bda57a8412246f726a67ee6c0ace3a3bdd96f086aeea1736fee5a9524971234c,passed,1
-  "packages/kit/src/request/elements.unit.test.ts",32732a0b6a7f4ea72e0bb63a049751cb8e8bb48cde2fb963c9021a5fce862099,passed,1
+  "packages/kit/src/request/elements.unit.test.ts",2e632cb586154a34d04ec8ec03e6ef070ed7c4dbd1d3a1e261237f6df64e8d5d,passed,1
   "packages/kit/src/request/history-element.unit.test.ts",750acb953bfe222a54ab31ff6142640cc476b950d3e82dfa723297e3caffde41,passed,1
   "packages/kit/src/request/pi-primitives.unit.test.ts",a6381195b1d9e1199664aedcf1ca4a0eaca1420265d36e97f222ecdfba1c1ccf,passed,2
   "packages/kit/src/request/request-element.unit.test.ts",cf01e738054d42121a0fd6ef1bf3dc6dede1d442e49b6db21031af9b22651917,passed,1
   "packages/kit/src/request/system-prompt-element.unit.test.ts",27a9d57b356e996f8f6cccfbc8be9e862b20c5bb0f0654bbb03bd16355858a20,passed,1
-  "packages/kit/src/request/tool-list-element.unit.test.ts",a99ebdf5cb60e7bb920eaff54b95d5a38e61b380d234de5a66e3319bbe8d2736,passed,1
-  "packages/kit/src/templates/agent-machine.unit.test.ts",383e5d6a4d0494084cd171608490d08c9dac91359a4df0f2b489d7df9026b479,passed,1
-  "packages/kit/src/templates/basic-workflow.unit.test.ts",456136f086f7991fdb578ef7e6408b80bbcc9f21f3b8b0c7f7433520d564bf7c,passed,1
-  "packages/kit/src/templates/classifier-router.unit.test.ts",e10b33a341ad3567ea054d6f12bed5b7ccddf9ca96038bc5fca8a2af296cda25,passed,1
-  "packages/kit/src/templates/scaffold.unit.test.ts",5daa3c3a3afa28675be7f2d5935d07e72d7d507368ca805d6a5b7db5dbc7d605,passed,2
-  "packages/kit/src/testing/fakes.unit.test.ts",87612546a88331b9d5e05442f4b31dd10e419e559b9c6bcd57f4510040c9d379,passed,1
-  "packages/kit/src/testing/harness.unit.test.ts",57a2f4f8482a8961fe244f20def193495d4f6f480556b12160778cf8b1ca691e,passed,3
+  "packages/kit/src/request/tool-list-element.unit.test.ts",7bd84ac6241f52dd76bedd278052446f9130f11c03f8e018520a32082c0225fc,passed,1
+  "packages/kit/src/testing/fake-machine.unit.test.ts",307088e14bed0a62dd83b692a4e6a94adb972f9e6281372a4ca7cd89e1578897,passed,5
+  "packages/kit/src/testing/fakes.unit.test.ts",2e6e8d85a6d6f68c971cefd93788f2583752c4e0e7cd01877adf3f5775c213be,passed,2
+  "packages/kit/src/testing/harness.unit.test.ts",aa50d6c7fee5ca0a5326e5518c429bd4110c189d7c0ba1f3a696005d9a02d730,passed,4
   "packages/kit/src/testing/scripted-classify-caller.unit.test.ts",e876074fb3d231291df834b3b14818241b416b06f34cd1a5d5ffc7b7147a08c8,passed,1
   "packages/kit/src/testing/scripted-image-caller.unit.test.ts",3fa13c78a01410f95e7a8a1dc1de369483c958eb4f949a937bd834af5ee7291f,passed,1
-  "packages/kit/src/testing/scripted-model-caller.unit.test.ts",d4b18cd20def3410cdf86e09e7e190338a1f04870a205482ca97e1ad4aebd787,passed,1
-  "packages/kit/src/testing/scripted-tool-executor.unit.test.ts",a0bab2e2521ee4666e15c1942d089022c9ba7e9563a0a3cd83a2b999928f8b1b,passed,2
-  "packages/kit/tests/workflows/agent-turn-workflow.test.ts",ea7593a62f3f7f35be154e25a2882adc27158b2eb4e9331a7f8031ceaf4424b0,passed,2
-  "packages/kit/tests/workflows/kit-workflows.test.ts",d9b8cc0a197cd415ee6190a7908e035fffe46803fb08f3d6016b24673fa4c911,passed,3
+  "packages/kit/src/testing/scripted-model-caller.unit.test.ts",bc761d4d8d342153bec90e8d69f984d3396c42422d68741977b055a9616d25de,passed,1
+  "packages/kit/src/testing/scripted-tool-executor.unit.test.ts",7b37f14599c731148f018ceace17a4a98462f5f04bf4b324477e06125ce378ea,passed,4
+  "packages/kit/tests/workflows/kit-workflows.test.ts",0138603a597345b29232c8d4e4efe41e46aec31738f822ddb6ddce0d5550f900,passed,2

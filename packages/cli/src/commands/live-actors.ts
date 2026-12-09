@@ -5,9 +5,9 @@ import {
   PiClassifyCaller,
   PiImageCaller,
   PiModelCaller,
-  RegistryToolExecutor,
+  DirectToolExecutor,
 } from '@zf/kit';
-import type { ToolRegistry } from '@zf/tools';
+import type { ZedflowTool } from '@zf/tools';
 import { readAuthBindings } from './auth-status.ts';
 import type { CliContext } from './context.ts';
 
@@ -30,7 +30,7 @@ export class LiveActorFactory {
     ctx: CliContext,
     machineId: string,
     config: Readonly<Record<string, unknown>>,
-    tools: ToolRegistry,
+    tools: readonly ZedflowTool[],
   ): Promise<KitActors> {
     const store = new LayeredCredentialStore({
       paths: ctx.paths,
@@ -46,7 +46,7 @@ export class LiveActorFactory {
       modelCaller: new PiModelCaller({ registry, credentials: barrier }),
       classifyCaller: new PiClassifyCaller({ registry, credentials: barrier }),
       imageCaller: new PiImageCaller({ registry, credentials: barrier }),
-      toolExecutor: new RegistryToolExecutor({ registry: tools, credentials: barrier }),
+      toolExecutor: new DirectToolExecutor({ tools, credentials: barrier }),
     });
   }
 }

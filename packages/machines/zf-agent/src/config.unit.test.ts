@@ -1,56 +1,48 @@
+import { ConfigValidationError } from '@zf/config';
 import { describe, expect, test } from 'vite-plus/test';
-import {
-  agentConfigSchema,
-  agentModelRefSchema,
-  parseAgentConfig,
-  thinkingLevelSchema,
-} from './config.ts';
+import { agentConfigSchema, defaultAgentConfig, parseAgentConfig } from './config.ts';
 
-describe('agent config schema', () => {
-  test('parses valid config with reference defaults', () => {
-    const parsed = parseAgentConfig({ model: { provider: 'openai', id: 'gpt-4o' } });
-    expect(parsed.model).toEqual({ provider: 'openai', id: 'gpt-4o' });
-    expect(parsed.thinking).toBe('off');
-    expect(parsed.tools).toEqual(['coding']);
-    expect(parsed.maxSteps).toBe(12);
-    expect(parsed.maxContextChars).toBe(64_000);
-  });
-
-  test('accepts string ModelReference and validates thinking levels', () => {
-    const parsed = parseAgentConfig({ model: 'openai/gpt-4o', thinking: 'xhigh' });
-    expect(parsed.model).toBe('openai/gpt-4o');
-    expect(agentModelRefSchema.parse('anthropic/claude-sonnet')).toBe('anthropic/claude-sonnet');
-    expect(thinkingLevelSchema.parse('minimal')).toBe('minimal');
-  });
-
-  test('parses explicit thinking, tools, systemPrompt, and limits', () => {
-    const parsed = parseAgentConfig({
-      model: { provider: 'anthropic', id: 'claude-sonnet' },
-      thinking: 'high',
-      systemPrompt: 'Focus on tests.',
-      tools: ['readonly', 'trace_read'],
-      maxSteps: 6,
-      maxContextChars: 16_000,
+describe('agentConfigSchema', () => {
+  test('provides complete defaults and accepts model references', () => {
+    expect(parseAgentConfig({})).toEqual(defaultAgentConfig);
+    expect(defaultAgentConfig).toMatchObject({
+      model: 'anthropic/claude-sonnet-4-5',
+      thinking: 'off',
+      systemPrompt: '',
+      maxTurns: 12,
+      autoStop: false,
+      compactionThresholdChars: 64000,
     });
-    expect(parsed.thinking).toBe('high');
-    expect(parsed.tools).toEqual(['readonly', 'trace_read']);
-    expect(parsed.maxSteps).toBe(6);
-    expect(parsed.maxContextChars).toBe(16_000);
+    expect(
+      parseAgentConfig({
+        model: { provider: 'fake', id: 'chat' },
+        thinking: 'xhigh',
+        systemPrompt: 'Review',
+        maxTurns: 3,
+        maxTokens: 10,
+        maxCostUsd: 0.1,
+        autoStop: true,
+        compactionThresholdChars: 50,
+      }),
+    ).toMatchObject({ maxTokens: 10, autoStop: true });
   });
-
-  test('rejects invalid model refs and non-positive limits', () => {
-    expect(() => parseAgentConfig({ model: '' })).toThrow();
-    expect(() => parseAgentConfig({ model: { provider: '', id: 'm1' } })).toThrow();
-    expect(() => parseAgentConfig({ model: { provider: 'p', id: 'm1' }, maxSteps: 0 })).toThrow();
-    expect(() =>
-      parseAgentConfig({ model: { provider: 'p', id: 'm1' }, maxContextChars: -10 }),
-    ).toThrow();
-  });
-
-  test('rejects unknown top-level keys and unsupported thinking levels', () => {
-    expect(() =>
-      agentConfigSchema.parse({ model: { provider: 'p', id: 'm1' }, unknownKey: 1 }),
-    ).toThrow();
-    expect(() => thinkingLevelSchema.parse('ultra')).toThrow();
+  test('rejects invalid limits, models, thinking and legacy fields with structured errors', () => {
+    for (const config of [
+      { model: '' },
+      { model: { provider: '', id: 'chat' } },
+      { thinking: 'ultra' },
+      { maxTurns: 0 },
+      { maxTurns: 1.5 },
+      { maxTokens: -1 },
+      { maxCostUsd: Infinity },
+      { maxCostUsd: 0 },
+      { compactionThresholdChars: 0 },
+      { tools: ['coding'] },
+      { maxSteps: 3 },
+      { unknown: true },
+    ]) {
+      expect(() => parseAgentConfig(config)).toThrow(ConfigValidationError);
+    }
+    expect(agentConfigSchema.safeParse({ autoStop: 'yes' }).success).toBe(false);
   });
 });

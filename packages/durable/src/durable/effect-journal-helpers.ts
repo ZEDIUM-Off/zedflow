@@ -8,40 +8,73 @@ import {
 } from './effect-policy.ts';
 
 export interface PartialFlusher {
-  readonly schedule: () => void;
-  readonly clear: () => void;
+  readonly schedule: (key?: string) => void;
+  readonly clear: (key?: string) => void;
+  readonly drain: () => readonly string[];
   readonly isDirty: () => boolean;
+}
+
+class PartialFlusherController implements PartialFlusher {
+  readonly #delayMs: number;
+  readonly #flushNow: () => Promise<void>;
+  readonly #dirtyKeys = new Set<string>();
+  #timer: ReturnType<typeof setTimeout> | undefined;
+  #dirty = false;
+
+  public constructor(delayMs: number, flushNow: () => Promise<void>) {
+    this.#delayMs = delayMs;
+    this.#flushNow = flushNow;
+  }
+
+  public isDirty(): boolean {
+    return this.#dirty || this.#dirtyKeys.size > 0;
+  }
+
+  public clear(key?: string): void {
+    if (key !== undefined) {
+      this.#dirtyKeys.delete(key);
+      if (this.#dirtyKeys.size > 0) {
+        return;
+      }
+    } else {
+      this.#dirtyKeys.clear();
+    }
+    if (this.#timer !== undefined) {
+      clearTimeout(this.#timer);
+      this.#timer = undefined;
+    }
+    this.#dirty = false;
+  }
+
+  public drain(): readonly string[] {
+    const keys = [...this.#dirtyKeys];
+    this.clear();
+    return keys;
+  }
+
+  public schedule(key?: string): void {
+    if (key !== undefined) {
+      this.#dirtyKeys.add(key);
+    }
+    if (this.#delayMs <= 0) {
+      void this.#flushNow().catch(() => undefined);
+      return;
+    }
+    this.#dirty = true;
+    this.#timer ??= setTimeout(() => {
+      this.#timer = undefined;
+      if (this.#dirty) {
+        void this.#flushNow().catch(() => undefined);
+      }
+    }, this.#delayMs);
+    this.#timer.unref?.();
+  }
 }
 
 export const createPartialFlusher = (
   delayMs: number,
   flushNow: () => Promise<void>,
-): PartialFlusher => {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let dirty = false;
-  const clear = (): void => {
-    if (timer !== undefined) {
-      clearTimeout(timer);
-      timer = undefined;
-    }
-    dirty = false;
-  };
-  const schedule = (): void => {
-    if (delayMs <= 0) {
-      void flushNow().catch(() => undefined);
-      return;
-    }
-    dirty = true;
-    timer ??= setTimeout(() => {
-      timer = undefined;
-      if (dirty) {
-        void flushNow().catch(() => undefined);
-      }
-    }, delayMs);
-    timer.unref?.();
-  };
-  return { schedule, clear, isDirty: () => dirty };
-};
+): PartialFlusher => new PartialFlusherController(delayMs, flushNow);
 
 const parseOccurrence = (key: string, baseKey: string): number | undefined => {
   if (key === baseKey) {

@@ -8,11 +8,12 @@ import {
   type InlineCodemodeSandboxOptions,
   loadQuickJSWasm,
 } from '@earendil-works/pi-codemode';
+import { createToolRunContext } from '../custom/run-context.ts';
 import type { ZedflowTool } from '../custom/define-tool.ts';
 
 export interface CodeModeHostOptions {
-  readonly tools?: readonly CodemodeTool[];
-  readonly globals?: readonly CodemodeTool[];
+  readonly tools?: readonly ZedflowTool[];
+  readonly globals?: readonly ZedflowTool[];
   readonly timeoutMs?: number;
   readonly memoryLimitBytes?: number;
   readonly interruptBudget?: number;
@@ -21,8 +22,8 @@ export interface CodeModeHostOptions {
 
 const buildSandboxOptions = (options: CodeModeHostOptions): InlineCodemodeSandboxOptions => ({
   wasm: options.wasm ?? loadQuickJSWasm(),
-  ...(options.tools !== undefined ? { tools: [...options.tools] } : {}),
-  ...(options.globals !== undefined ? { globals: [...options.globals] } : {}),
+  ...(options.tools !== undefined ? { tools: options.tools.map(toCodemodeTool) } : {}),
+  ...(options.globals !== undefined ? { globals: options.globals.map(toCodemodeTool) } : {}),
   ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
   ...(options.memoryLimitBytes !== undefined ? { memoryLimitBytes: options.memoryLimitBytes } : {}),
   ...(options.interruptBudget !== undefined ? { interruptBudget: options.interruptBudget } : {}),
@@ -31,11 +32,11 @@ const buildSandboxOptions = (options: CodeModeHostOptions): InlineCodemodeSandbo
 export const toCodemodeTool = (tool: ZedflowTool): CodemodeTool => ({
   name: tool.name,
   description: tool.description,
-  inputSchema: { ...tool.parameters },
+  inputSchema: { ...tool.inputSchema },
   execute: async (args: unknown, context: CodemodeToolContext): Promise<unknown> => {
     const toolCallId = `codemode-${tool.name}-${Date.now()}`;
-    const result = await tool.execute(toolCallId, args, context.signal);
-    return result.structuredContent !== undefined ? result.structuredContent : result.details;
+    const result = await tool.execute(args, createToolRunContext(toolCallId, context.signal));
+    return result.output;
   },
 });
 
@@ -51,9 +52,9 @@ export class CodeModeHost {
     return this.#disposed;
   }
 
-  public registerTool(tool: CodemodeTool): void {
+  public registerTool(tool: ZedflowTool): void {
     this.#assertActive();
-    this.#sandbox.registerTool(tool);
+    this.#sandbox.registerTool(toCodemodeTool(tool));
   }
 
   public unregisterTool(name: string): boolean {

@@ -1,4 +1,4 @@
-import { defineTool, ToolRegistry } from '@zf/tools';
+import { defineTool } from '@zf/tools';
 import { describe, expect, test } from 'vite-plus/test';
 import { createActor, createAsyncLogic } from 'xstate';
 import { z } from 'zod';
@@ -37,30 +37,30 @@ describe('createKitEffectPolicyResolver', () => {
     expect(resolver(imageActor)).toEqual({ policy: 'safe' });
   });
 
-  test('resolves toolCall policy from ToolRegistry and defaults conservatively to unsafe', () => {
-    const registry = new ToolRegistry();
-    registry.register(
+  test('resolves toolCall policy from tool arrays and defaults conservatively to unsafe', () => {
+    const tools = [];
+    tools.push(
       defineTool({
         name: 'read_doc',
         description: 'Reads a doc',
-        schema: z.object({}),
+        input: z.object({}),
+        output: z.string(),
         replay: 'safe',
         run: () => 'ok',
       }),
-      'project',
     );
-    registry.register(
+    tools.push(
       defineTool({
         name: 'deploy_app',
         description: 'Deploys an app',
-        schema: z.object({}),
+        input: z.object({}),
+        output: z.string(),
         replay: 'unsafe',
         run: () => 'deployed',
       }),
-      'project',
     );
 
-    const resolver = createKitEffectPolicyResolver(registry);
+    const resolver = createKitEffectPolicyResolver(tools);
     const toolLogic = createToolCallActor({ execute: () => createNeverSettlingPromise() });
 
     const safeActor = createActor(toolLogic, {

@@ -1,79 +1,79 @@
-import { compactMessages, estimateMessageChars, type RequestMessage } from '@zf/kit';
-import type { AgentContext, AgentInput, ModelReference } from './config.ts';
+import {
+  compactMessages,
+  estimateMessageChars,
+  RequestAssembler,
+  ToolListElement,
+  type RequestMessage,
+  type RequestToolSpec,
+} from '@zf/kit';
+import type { ZedflowTool } from '@zf/tools';
+import { parseAgentConfig, type AgentContext, type AgentInput } from './config.ts';
 
-const DEFAULT_LIMITS = {
-  thinking: 'off' as const,
-  systemPrompt: '',
-  tools: ['coding'] as readonly string[],
-  maxSteps: 12,
-  maxContextChars: 64_000,
-};
+export const normalizeAgentTools = (tools: readonly ZedflowTool[]): readonly RequestToolSpec[] =>
+  new RequestAssembler([new ToolListElement(tools)]).assemble().tools;
 
-const cloneModelRef = (model: ModelReference): ModelReference =>
-  typeof model === 'string' ? model : { provider: model.provider, id: model.id };
-
-export const createInitialAgentContext = (input: AgentInput): AgentContext => ({
-  model: cloneModelRef(input.model),
-  thinking: input.thinking ?? DEFAULT_LIMITS.thinking,
-  systemPrompt: input.systemPrompt ?? DEFAULT_LIMITS.systemPrompt,
-  tools: [...(input.tools ?? DEFAULT_LIMITS.tools)],
-  toolSpecs: [...(input.toolSpecs ?? [])],
-  maxSteps: input.maxSteps ?? DEFAULT_LIMITS.maxSteps,
-  maxContextChars: input.maxContextChars ?? DEFAULT_LIMITS.maxContextChars,
-  messages: [...(input.messages ?? [])],
+export const resetAgentHistory = (): Partial<AgentContext> => ({
+  messages: [],
   pendingToolCalls: [],
   queuedSteering: [],
-  turnStep: 0,
   turnCount: 0,
+  modelCalls: 0,
   toolCallsExecuted: 0,
   lastReply: '',
   lastError: null,
+  stopReason: 'completed',
+  initialPrompt: null,
+  usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, costUsd: 0 },
 });
+
+export const createInitialAgentContext = (input: AgentInput = {}): AgentContext => {
+  const { tools = [], prompt = '', messages = [], ...fields } = input;
+  const config = parseAgentConfig(fields);
+  return {
+    ...config,
+    initialPrompt: prompt.trim() ? prompt : null,
+    maxTokens: config.maxTokens ?? null,
+    maxCostUsd: config.maxCostUsd ?? null,
+    toolSpecs: normalizeAgentTools(tools),
+    messages: consumeQueuedSteering(
+      messages,
+      [prompt].filter((text) => text.trim().length > 0),
+    ),
+    pendingToolCalls: [],
+    queuedSteering: [],
+    turnCount: 0,
+    modelCalls: 0,
+    toolCallsExecuted: 0,
+    lastReply: '',
+    lastError: null,
+    stopReason: 'completed',
+    usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, costUsd: 0 },
+  };
+};
 
 export const appendUserPrompt = (context: AgentContext, text: string): Partial<AgentContext> => ({
   messages: [...context.messages, { role: 'user', content: text, timestamp: Date.now() }],
-  turnStep: 0,
   pendingToolCalls: [],
   lastError: null,
 });
-
 export const queueSteeringPrompt = (
   context: AgentContext,
   text: string,
 ): Partial<AgentContext> => ({
   queuedSteering: [...context.queuedSteering, text],
 });
-
 export const consumeQueuedSteering = (
   messages: readonly RequestMessage[],
   queued: readonly string[],
 ): readonly RequestMessage[] => [
   ...messages,
-  ...queued.map((content) => ({
-    role: 'user' as const,
-    content,
-    timestamp: Date.now(),
-  })),
+  ...queued.map((content) => ({ role: 'user' as const, content, timestamp: Date.now() })),
 ];
-
 export const estimateContextChars = (messages: readonly RequestMessage[]): number =>
   messages.reduce((sum, message) => sum + estimateMessageChars(message), 0);
-
-export const compactAgentHistory = (context: AgentContext): Partial<AgentContext> => {
-  const result = compactMessages(context.messages, {
-    maxChars: context.maxContextChars,
+export const compactAgentHistory = (context: AgentContext): Partial<AgentContext> => ({
+  messages: compactMessages(context.messages, {
+    maxChars: context.compactionThresholdChars,
     preserveRecent: 2,
-  });
-  return { messages: result.messages };
-};
-
-export const resetAgentHistory = (): Partial<AgentContext> => ({
-  messages: [],
-  pendingToolCalls: [],
-  queuedSteering: [],
-  turnStep: 0,
-  turnCount: 0,
-  toolCallsExecuted: 0,
-  lastReply: '',
-  lastError: null,
+  }).messages,
 });

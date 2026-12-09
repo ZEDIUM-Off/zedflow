@@ -10,10 +10,10 @@ import { RunIndex } from '../trace/run-index.ts';
 import {
   admitRequest,
   createDefaultIndex,
-  openRunContext,
   resolveBackendLayout,
   resolveTraceSink,
-} from './open-context.ts';
+} from './run-resources.ts';
+import { openRunContext } from './open-context.ts';
 import { DurableRunStore } from './run-store.ts';
 
 const tempDirs: string[] = [];

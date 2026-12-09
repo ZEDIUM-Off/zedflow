@@ -1,5 +1,5 @@
-import { readFile } from 'node:fs/promises';
 import {
+  aggregateRunTreeUsage,
   type EffectJournalEntry,
   type EffectJournalState,
   type FsCheckpointBackend,
@@ -8,7 +8,16 @@ import {
   type RunIndexEntry,
   type RunStatus,
   type StoredCheckpoint,
+  type RunTreeUsageSummary,
+  type RunUsageSummary,
 } from '@zf/durable';
+import {
+  summarizeEffects,
+  readSnapshotFields,
+  readTraceFile,
+  parseTraceLines,
+} from './runs-details.ts';
+import { buildRunForest, buildRunNode } from './runs-tree.ts';
 
 export interface EffectSummary {
   readonly effectKey: string;
@@ -19,6 +28,12 @@ export interface EffectSummary {
   readonly error?: string;
 }
 
+export interface RunTreeNode {
+  readonly run: RunIndexEntry;
+  readonly usage: RunTreeUsageSummary;
+  readonly children: readonly RunTreeNode[];
+}
+
 export interface RunInspectPayload {
   readonly runId: string;
   readonly machineId: string;
@@ -26,7 +41,11 @@ export interface RunInspectPayload {
   readonly state: unknown;
   readonly steps: number;
   readonly effects: readonly EffectSummary[];
-  readonly children: readonly RunIndexEntry[];
+  readonly children: readonly RunTreeNode[];
+  readonly selfUsage: RunUsageSummary;
+  readonly childrenUsage: RunUsageSummary;
+  readonly totalUsage: RunUsageSummary;
+  readonly childActorId?: string;
   readonly parentRunId?: string;
   readonly savedAt?: string;
 }
@@ -37,98 +56,20 @@ export interface RunListQuery {
   readonly limit?: number;
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const readInterruptionReason = (
-  entry: EffectJournalEntry,
-): 'interrupted' | 'restart_limit' | undefined => {
-  if (isRecord(entry.output)) {
-    const outcome = entry.output['outcome'];
-    if (outcome === 'interrupted' || outcome === 'restart_limit') {
-      return outcome;
-    }
-  }
-  if (entry.error?.includes('restart limit')) {
-    return 'restart_limit';
-  }
-  return entry.error?.includes('interrupted') ? 'interrupted' : undefined;
-};
-
-const summarizeEffects = (state: EffectJournalState | undefined): readonly EffectSummary[] => {
-  if (state === undefined) {
-    return [];
-  }
-  return Object.values(state.entries)
-    .sort((left, right) => left.key.localeCompare(right.key))
-    .map((entry) => {
-      const interruptionReason = readInterruptionReason(entry);
-      return {
-        effectKey: entry.key,
-        status: entry.status,
-        replayPolicy: entry.recordedPolicy,
-        attempts: entry.attempts,
-        ...(interruptionReason !== undefined ? { interruptionReason } : {}),
-        ...(entry.error !== undefined ? { error: entry.error } : {}),
-      };
-    });
-};
-
-const readSnapshotFields = (
-  checkpoint: StoredCheckpoint | undefined,
-): { readonly status: string; readonly value: unknown } => {
-  const snapshot: unknown = checkpoint?.checkpoint.snapshot;
-  if (!isRecord(snapshot)) {
-    return { status: 'unknown', value: null };
-  }
-  const status = typeof snapshot['status'] === 'string' ? snapshot['status'] : 'unknown';
-  return { status, value: snapshot['value'] ?? null };
-};
-
-const readTraceFile = async (filePath: string): Promise<string | undefined> => {
-  try {
-    return await readFile(filePath, 'utf8');
-  } catch (error: unknown) {
-    if (isRecord(error) && error['code'] === 'ENOENT') {
-      return undefined;
-    }
-    throw error;
-  }
-};
-
-const parseTraceLines = (raw: string | undefined): readonly unknown[] => {
-  if (raw === undefined) {
-    return [];
-  }
-  const events: unknown[] = [];
-  for (const line of raw.split('\n')) {
-    const trimmed = line.trim();
-    if (trimmed.length === 0) {
-      continue;
-    }
-    try {
-      events.push(JSON.parse(trimmed));
-    } catch {
-      // Skip malformed JSONL lines cleanly.
-    }
-  }
-  return events;
-};
-
 export class RunStoreReader {
   readonly #backend: FsCheckpointBackend;
   readonly #index: RunIndex;
 
   public constructor(runsDir: string) {
     this.#backend = openFsBackend(runsDir);
-    this.#index = new RunIndex({ filePath: this.#backend.layout.indexFile() });
+    this.#index = new RunIndex({ runsDir });
   }
 
   public get runsDir(): string {
     return this.#backend.layout.runsDir;
   }
 
-  public async list(query: RunListQuery): Promise<readonly RunIndexEntry[]> {
+  public async listFlat(query: RunListQuery = {}): Promise<readonly RunIndexEntry[]> {
     const all = await this.#index.list({
       ...(query.status !== undefined ? { status: query.status } : {}),
       ...(query.machineId !== undefined ? { machineId: query.machineId } : {}),
@@ -137,18 +78,31 @@ export class RunStoreReader {
   }
 
   public async inspect(runId: string): Promise<RunInspectPayload | undefined> {
-    const [checkpoint, entry] = await Promise.all([
+    const [checkpoint, allEntries] = await Promise.all([
       this.#backend.load(runId),
-      this.#index.get(runId),
+      this.#index.list(),
     ]);
+    const entry = allEntries.find((run) => run.runId === runId);
     if (checkpoint === undefined && entry === undefined) {
       return undefined;
     }
-    const [children, effectsState] = await Promise.all([
-      this.#index.list({ parentRunId: runId }),
-      this.#backend.loadEffects(runId),
-    ]);
-    return this.#buildPayload(runId, checkpoint, entry, { children, effectsState });
+    const children = allEntries
+      .filter((run) => run.parentRunId === runId)
+      .map((run) => buildRunNode(run, allEntries));
+    const usage = aggregateRunTreeUsage(allEntries, runId);
+    const effectsState = await this.#backend.loadEffects(runId);
+    return this.#buildPayload(runId, checkpoint, entry, { children, usage, effectsState });
+  }
+
+  public async listTree(query: RunListQuery = {}): Promise<readonly RunTreeNode[]> {
+    const allEntries = await this.#index.list();
+    const entries = allEntries.filter(
+      (entry) =>
+        (query.status === undefined || entry.status === query.status) &&
+        (query.machineId === undefined || entry.machineId === query.machineId),
+    );
+    const roots = buildRunForest(entries, allEntries);
+    return query.limit === undefined ? roots : roots.slice(0, query.limit);
   }
 
   public async trace(runId: string, limit?: number): Promise<readonly unknown[] | undefined> {
@@ -173,7 +127,8 @@ export class RunStoreReader {
     checkpoint: StoredCheckpoint | undefined,
     entry: RunIndexEntry | undefined,
     related: {
-      readonly children: readonly RunIndexEntry[];
+      readonly children: readonly RunTreeNode[];
+      readonly usage: RunTreeUsageSummary;
       readonly effectsState: EffectJournalState | undefined;
     },
   ): RunInspectPayload {
@@ -186,6 +141,7 @@ export class RunStoreReader {
       steps: this.#readSteps(checkpoint, entry),
       effects: summarizeEffects(related.effectsState),
       children: related.children,
+      ...related.usage,
       ...this.#readOptionalMeta(checkpoint, entry),
     };
   }
@@ -200,8 +156,9 @@ export class RunStoreReader {
   #readOptionalMeta(
     checkpoint: StoredCheckpoint | undefined,
     entry: RunIndexEntry | undefined,
-  ): { readonly parentRunId?: string; readonly savedAt?: string } {
+  ): { readonly parentRunId?: string; readonly childActorId?: string; readonly savedAt?: string } {
     return {
+      ...(entry?.childActorId !== undefined ? { childActorId: entry.childActorId } : {}),
       ...(entry?.parentRunId !== undefined ? { parentRunId: entry.parentRunId } : {}),
       ...(checkpoint?.savedAt !== undefined ? { savedAt: checkpoint.savedAt } : {}),
     };

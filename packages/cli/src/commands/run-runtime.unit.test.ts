@@ -1,166 +1,112 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AuthFileStorage } from '@zf/ai';
 import { ScopePaths } from '@zf/config';
-import { createFakeKitActors } from '@zf/kit';
+import { createFakeKitActors, KIT_ACTOR_PLACEHOLDER } from '@zf/kit';
+import { StateMachine } from 'xstate';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 import { parseCliArgs } from '../args/parser.ts';
 import { MachineCatalog } from '../discovery/catalog.ts';
-import { TsModuleLoader } from '../loader/ts-loader.ts';
 import { CliPresenter } from '../output/presenter.ts';
-import { buildMachineInput, parseModelFlag, RunRuntimeBuilder } from './run-runtime.ts';
+import { RunRuntimeBuilder } from './run-runtime.ts';
+import { buildMachineInput, parseModelFlag } from './run-options.ts';
 
 const dirs: string[] = [];
-
-const makePaths = async () => {
-  const root = await mkdtemp(join(tmpdir(), 'zf-run-rt-'));
+const makeContext = async () => {
+  const root = await mkdtemp(join(process.cwd(), '.artifacts', 'zf-run-runtime-'));
   dirs.push(root);
-  const cwd = join(root, 'proj');
-  const globalDir = join(root, 'global');
-  await mkdir(cwd, { recursive: true });
-  await mkdir(globalDir, { recursive: true });
-  return new ScopePaths({ cwd, globalDir });
-};
-
-const writePingTool = async (paths: ScopePaths): Promise<void> => {
-  const toolDir = join(paths.toolsDir('project'), 'ping');
-  await mkdir(toolDir, { recursive: true });
-  await writeFile(
-    join(toolDir, 'index.ts'),
-    `export const tool = {
-      name: 'ping_tool',
-      label: 'ping_tool',
-      description: 'Ping',
-      replay: 'safe',
-      parameters: { type: 'object', properties: {} },
-      execute: async () => ({ content: [{ type: 'text', text: 'pong' }] }),
-    };`,
-    'utf8',
-  );
-  await writeFile(
-    join(toolDir, 'tool.zf.json'),
-    JSON.stringify({ name: 'ping_tool', description: 'Ping', entry: './index.ts', replay: 'safe' }),
-    'utf8',
-  );
+  const paths = new ScopePaths({ cwd: join(root, 'project'), globalDir: join(root, 'global') });
+  await mkdir(paths.cwd, { recursive: true });
+  await mkdir(paths.globalDir, { recursive: true });
+  return {
+    paths,
+    presenter: new CliPresenter(),
+    env: {},
+    kitActors: createFakeKitActors({ modelResponses: [] }).actors,
+  };
 };
 
 afterEach(async () => {
-  while (dirs.length > 0) {
-    const dir = dirs.pop();
-    if (dir !== undefined) {
-      await rm(dir, { recursive: true, force: true });
-    }
-  }
+  await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
 });
 
 describe('RunRuntimeBuilder', () => {
-  test('parses --model flags and rejects malformed references', () => {
-    expect(parseModelFlag('openai/gpt-4o')).toEqual({ provider: 'openai', id: 'gpt-4o' });
-    expect(() => parseModelFlag('invalid')).toThrow(/Invalid --model/);
-  });
-
-  test('prepares runtime environment with injected actors and builds machine input', async () => {
-    const paths = await makePaths();
-    const entry = await new MachineCatalog(paths).get('agent');
-    expect(entry).toBeDefined();
+  test('uses schema model defaults and CLI overrides without implicit tools', async () => {
+    const ctx = await makeContext();
+    const entry = await new MachineCatalog(ctx.paths).get('agent');
     if (entry === undefined) {
-      return;
+      throw new Error('Expected builtin agent');
     }
-    const fake = createFakeKitActors({ modelResponses: [{ text: 'hi' }] });
-    const parsed = parseCliArgs([
+    const flags = parseCliArgs([
       'run',
       'agent',
       '--model',
-      'openai/gpt-4o',
+      'openai/test',
       '--thinking',
       'medium',
-      '--tools',
-      'read,grep',
       '--ephemeral',
-    ]);
-    const env = await new RunRuntimeBuilder().prepare(
-      { paths, presenter: new CliPresenter(), env: {}, kitActors: fake.actors },
-      entry,
-      parsed.flags,
-      new TsModuleLoader(),
-    );
-
+      '--prompt',
+      'hello',
+    ]).flags;
+    const env = await new RunRuntimeBuilder().prepare(ctx, entry, flags);
     expect(env.ephemeral).toBe(true);
-    expect(env.toolRegistry.getReplayPolicy('read')).toBe('safe');
-    expect(env.toolRegistry.getReplayPolicy('bash')).toBe('unsafe');
+    expect(env.configSchema?.safeParse({}).success).toBe(true);
+    expect(env.tools).toEqual([]);
     expect(env.config).toMatchObject({
-      model: { provider: 'openai', id: 'gpt-4o' },
+      model: { provider: 'openai', id: 'test' },
       thinking: 'medium',
-      tools: ['read', 'grep'],
+      maxTurns: 12,
     });
-    expect(buildMachineInput('agent', env, parsed.flags, true)['modelRef']).toBe('openai/gpt-4o');
-  });
-
-  test('enforces model input only for agent machine', async () => {
-    const paths = await makePaths();
-    const entry = await new MachineCatalog(paths).get('agent');
-    expect(entry).toBeDefined();
-    if (entry === undefined) {
-      return;
-    }
-    const fake = createFakeKitActors({ modelResponses: [{ text: 'hi' }] });
-    const parsed = parseCliArgs(['run', 'agent', '--ephemeral']);
-    const env = await new RunRuntimeBuilder().prepare(
-      { paths, presenter: new CliPresenter(), env: {}, kitActors: fake.actors },
-      entry,
-      parsed.flags,
-      new TsModuleLoader(),
-    );
-
-    expect(() => buildMachineInput('agent', env, parsed.flags, false)).toThrow(/requires a model/);
-    expect(buildMachineInput('agent', env, parsed.flags, true)['model']).toEqual({
-      provider: 'fake',
-      id: 'scripted',
-    });
-    expect(buildMachineInput('custom-flow', env, parsed.flags, false)['model']).toBeUndefined();
-  });
-
-  test('resolves durable settings, custom tools, and wires all four live kit actors', async () => {
-    const paths = await makePaths();
-    const customRunsDir = join(paths.cwd, 'custom-runs');
-    await mkdir(join(paths.cwd, '.zedflow'), { recursive: true });
-    await writeFile(
-      paths.settingsFile('project'),
-      JSON.stringify({
-        durable: { mode: 'ephemeral', dir: customRunsDir, restartLimit: 6 },
-        authProfile: 'work',
-        auth: { openai: 'corp' },
-      }),
-      'utf8',
-    );
-    await new AuthFileStorage(paths.authFile('global')).set('openai@corp', {
-      type: 'api_key',
-      key: 'sk-corp-key',
-    });
-    await writePingTool(paths);
-
-    const entry = await new MachineCatalog(paths).get('agent');
-    if (entry === undefined) {
-      throw new Error('Expected builtin agent machine');
-    }
-    const env = await new RunRuntimeBuilder().prepare(
-      { paths, presenter: new CliPresenter(), env: {} },
+    expect(buildMachineInput(env, flags)).toMatchObject({ prompt: 'hello', tools: [] });
+    expect(parseModelFlag('openai/gpt')).toEqual({ provider: 'openai', id: 'gpt' });
+    expect(() => parseModelFlag('invalid')).toThrow(/Invalid --model/);
+    const defaults = await new RunRuntimeBuilder().prepare(
+      ctx,
       entry,
       parseCliArgs(['run', 'agent']).flags,
-      new TsModuleLoader(true),
     );
-    expect(env).toMatchObject({ ephemeral: true, runsDir: customRunsDir, restartLimit: 6 });
-    expect(env.toolRegistry.getReplayPolicy('ping_tool')).toBe('safe');
+    expect(defaults.config['model']).toBe('anthropic/claude-sonnet-4-5');
+  });
 
-    const logic = env.logic as unknown as {
-      readonly sources?: { readonly actors?: Record<string, unknown> };
-    };
-    expect(Object.keys(logic.sources?.actors ?? {}).sort()).toEqual([
-      'classifyCall',
-      'imageCall',
-      'modelCall',
-      'toolCall',
-    ]);
+  test('resolves TS durable settings and binds nested machine actors recursively', async () => {
+    const ctx = await makeContext();
+    const dir = join(ctx.paths.cwd, 'custom-runs');
+    await writeFile(
+      ctx.paths.configFile('project'),
+      `
+import { createMachine } from 'xstate';
+import { agentMachine } from '@zf/machines';
+import { createReadTool } from '@zf/tools';
+const child = agentMachine.configure({ tools: [createReadTool(${JSON.stringify(ctx.paths.cwd)})] });
+const parent = createMachine({ id: 'parent', initial: 'idle', states: { idle: {} } }).provide({ actors: { child } });
+export default { durable: { mode: 'ephemeral', dir: ${JSON.stringify(dir)}, restartLimit: 6 }, machines: { parent } };`,
+    );
+    const entry = await new MachineCatalog(ctx.paths).get('parent');
+    if (entry === undefined) {
+      throw new Error('Expected parent');
+    }
+    const env = await new RunRuntimeBuilder().prepare(
+      ctx,
+      entry,
+      parseCliArgs(['run', 'parent', '--tools', 'read']).flags,
+    );
+    expect(env).toMatchObject({ ephemeral: true, runsDir: dir, restartLimit: 6 });
+    expect(env.tools.map((tool) => tool.name)).toEqual(['read']);
+    expect(env.logic).toBeInstanceOf(StateMachine);
+    if (!(env.logic instanceof StateMachine)) {
+      throw new Error('Expected StateMachine');
+    }
+    const child = env.logic.sources.actors['child'];
+    if (!(child instanceof StateMachine)) {
+      throw new Error('Expected child');
+    }
+    expect(child.sources.actors['modelCall']).toBe(ctx.kitActors.modelCall);
+    expect(Reflect.has(ctx.kitActors.modelCall, KIT_ACTOR_PLACEHOLDER)).toBe(false);
+    await expect(
+      new RunRuntimeBuilder().prepare(
+        ctx,
+        entry,
+        parseCliArgs(['run', 'parent', '--tools', 'bash']).flags,
+      ),
+    ).rejects.toThrow(/Unknown declared tool/);
   });
 });

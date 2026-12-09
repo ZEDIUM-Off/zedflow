@@ -4,53 +4,39 @@ import {
   type ModelCallResult,
   RequestAssembler,
   type RequestMessage,
-  type RequestToolSpec,
   SystemPromptElement,
   type ToolCallInput,
   type ToolCallResult,
-  ToolListElement,
 } from '@zf/kit';
-import { type BuiltinToolPreset, getPresetToolNames } from '@zf/tools';
-import type { AgentContext } from './config.ts';
+import type { AgentConfigureInput, AgentContext } from './config.ts';
 
-const expandToolEntry = (name: string): readonly string[] =>
-  name === 'coding' || name === 'readonly' || name === 'all'
-    ? getPresetToolNames(name as BuiltinToolPreset)
-    : [name];
-
-export const resolveToolNames = (tools: readonly string[]): readonly string[] => [
-  ...new Set(tools.flatMap(expandToolEntry)),
-];
-
-export const buildAgentModelCallInput = (context: AgentContext): ModelCallInput => {
-  const specs: readonly RequestToolSpec[] =
-    context.toolSpecs.length > 0
-      ? context.toolSpecs
-      : resolveToolNames(context.tools).map((name) => ({
-          name,
-          description: `Tool ${name}`,
-          parameters: {},
-        }));
-  const request = new RequestAssembler([
-    new SystemPromptElement(context.systemPrompt, 'system'),
-    new ToolListElement(specs, 'tools'),
-    new HistoryElement(context.messages, 'history'),
-  ]).assemble();
-  return {
-    modelRef: context.model,
-    request,
-    thinkingLevel: context.thinking,
-  };
-};
+export const buildAgentModelCallInput = (
+  context: AgentContext,
+  buildRequest?: AgentConfigureInput['buildRequest'],
+): ModelCallInput => ({
+  modelRef: context.model,
+  thinkingLevel: context.thinking,
+  request: buildRequest
+    ? buildRequest(context)
+    : new RequestAssembler([
+        new SystemPromptElement(context.systemPrompt, 'system'),
+        new HistoryElement(context.messages, 'history'),
+        {
+          id: 'tools',
+          section: 'tools',
+          render: (draft) => ({ ...draft, tools: [...context.toolSpecs] }),
+        },
+      ]).assemble(),
+});
 
 export const selectNextAgentToolCall = (context: AgentContext): ToolCallInput => {
   const call = context.pendingToolCalls[0];
-  const allowlist = resolveToolNames(context.tools);
+  const allowlist = context.toolSpecs.map((tool) => tool.name);
   return {
     toolCallId: call?.id ?? 'unknown',
     name: call?.name ?? 'unknown',
     arguments: call?.arguments ?? {},
-    ...(allowlist.length > 0 ? { allowlist } : {}),
+    allowlist,
   };
 };
 

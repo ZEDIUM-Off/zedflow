@@ -14,10 +14,36 @@ export interface EffectJournalEntry {
   readonly updatedAt: string;
 }
 
+export interface EffectEntryJournalEvent {
+  readonly kind: 'entry';
+  readonly entry: EffectJournalEntry;
+}
+
+export interface EffectStepJournalEvent {
+  readonly kind: 'step';
+  readonly key: string;
+  readonly value: unknown;
+}
+
+export type EffectJournalEvent = EffectEntryJournalEvent | EffectStepJournalEvent;
+
 export interface EffectJournalState {
   readonly version: 1;
   readonly entries: Readonly<Record<string, EffectJournalEntry>>;
   readonly steps: Readonly<Record<string, unknown>>;
+}
+
+export interface RunUsageSummary {
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  readonly totalTokens: number;
+  readonly costUsd: number;
+}
+
+export interface RunTreeUsageSummary {
+  readonly selfUsage: RunUsageSummary;
+  readonly childrenUsage: RunUsageSummary;
+  readonly totalUsage: RunUsageSummary;
 }
 
 export interface RequestAdmissionRecord {
@@ -26,6 +52,13 @@ export interface RequestAdmissionRecord {
   readonly kind: 'start' | 'send';
   readonly admittedAt: string;
 }
+
+export interface RequestAdmissionResult {
+  readonly admitted: boolean;
+  readonly record: RequestAdmissionRecord;
+}
+
+export type RunLockHandle = () => Promise<void>;
 
 export interface StoredCheckpoint {
   readonly runId: string;
@@ -41,13 +74,20 @@ export interface CheckpointBackend {
   readonly save: (record: StoredCheckpoint) => Promise<void>;
   readonly list: () => Promise<readonly string[]>;
   readonly delete: (runId: string) => Promise<boolean>;
-  readonly loadEffects?: (runId: string) => Promise<EffectJournalState | undefined>;
-  readonly saveEffects?: (runId: string, state: EffectJournalState) => Promise<void>;
+  readonly loadEffects: (runId: string) => Promise<EffectJournalState | undefined>;
+  // Repair requires the run session lock; loadEffects must remain read-only.
+  readonly repairEffects: (runId: string) => Promise<void>;
+  readonly appendEffectEvent: (runId: string, event: EffectJournalEvent) => Promise<void>;
   readonly loadRequest?: (scopeKey: string) => Promise<RequestAdmissionRecord | undefined>;
-  readonly saveRequest?: (scopeKey: string, record: RequestAdmissionRecord) => Promise<void>;
+  readonly admitRequest: (
+    scopeKey: string,
+    record: RequestAdmissionRecord,
+  ) => Promise<RequestAdmissionResult>;
+  readonly acquireRunLock: (runId: string) => Promise<RunLockHandle>;
 }
 
-const validSnapshotStatuses = new Set(['active', 'done', 'error', 'stopped']);
+const validSnapshotStatuses = new Set<unknown>(['active', 'done', 'error', 'stopped']);
+const validAdmissionKinds = new Set<unknown>(['start', 'send']);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -58,36 +98,33 @@ const isNonEmptyString = (value: unknown): value is string =>
 const isNonNegativeInt = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 
-const isSerializedActorRef = (value: unknown): boolean => {
-  if (!isRecord(value) || typeof value['@actor'] !== 'string') {
-    return false;
-  }
-  const incarnation = value['incarnation'];
-  return incarnation === undefined || typeof incarnation === 'string';
-};
-
 const isInboxEntry = (value: unknown): value is DurableInboxEntry => {
   if (!isRecord(value)) {
     return false;
   }
   const event = value['event'];
   const source = value['source'];
-  const validEvent = isRecord(event) && typeof event['type'] === 'string';
-  return validEvent && (source === undefined || isSerializedActorRef(source));
+  if (!isRecord(event) || typeof event['type'] !== 'string') {
+    return false;
+  }
+  if (source === undefined) {
+    return true;
+  }
+  if (!isRecord(source) || typeof source['@actor'] !== 'string') {
+    return false;
+  }
+  return source['incarnation'] === undefined || typeof source['incarnation'] === 'string';
 };
-
-const isValidSnapshot = (value: unknown): boolean =>
-  isRecord(value) &&
-  typeof value['status'] === 'string' &&
-  validSnapshotStatuses.has(value['status']);
 
 const isDurableCheckpoint = (value: unknown): value is DurableCheckpoint => {
   if (!isRecord(value)) {
     return false;
   }
+  const snap = value['snapshot'];
   const inbox = value['inbox'];
   return (
-    isValidSnapshot(value['snapshot']) &&
+    isRecord(snap) &&
+    validSnapshotStatuses.has(snap['status']) &&
     isNonNegativeInt(value['nextTransitionIndex']) &&
     Array.isArray(inbox) &&
     inbox.every(isInboxEntry)
@@ -108,5 +145,34 @@ export const isStoredCheckpoint = (value: unknown): value is StoredCheckpoint =>
     validVersion &&
     isNonEmptyString(value['savedAt']) &&
     isDurableCheckpoint(value['checkpoint'])
+  );
+};
+
+export const isRunUsageSummary = (value: unknown): value is RunUsageSummary => {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const cost = value['costUsd'];
+  return (
+    isNonNegativeInt(value['inputTokens']) &&
+    isNonNegativeInt(value['outputTokens']) &&
+    isNonNegativeInt(value['totalTokens']) &&
+    typeof cost === 'number' &&
+    Number.isFinite(cost) &&
+    cost >= 0
+  );
+};
+
+export const isRequestAdmissionRecord = (value: unknown): value is RequestAdmissionRecord => {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const runId = value['runId'];
+  return (
+    isNonEmptyString(value['requestId']) &&
+    typeof runId === 'string' &&
+    isValidRunId(runId) &&
+    validAdmissionKinds.has(value['kind']) &&
+    isNonEmptyString(value['admittedAt'])
   );
 };

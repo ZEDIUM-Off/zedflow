@@ -6,14 +6,14 @@ describe('ProvenanceTracker', () => {
     const tracker = new ProvenanceTracker();
     tracker.record(
       { model: { provider: 'openai', id: 'gpt-5' }, thinking: 'low' },
-      { level: 'global-settings', scope: 'global', source: '~/.zedflow/settings.zf.json' },
+      { level: 'global', scope: 'global', source: '~/.zedflow/zedflow.config.ts' },
     );
     tracker.record(
       { model: { id: 'gpt-5-mini' } },
-      { level: 'project-machine', scope: 'project', source: '.zedflow/settings.zf.json' },
+      { level: 'project', scope: 'project', source: 'zedflow.config.ts' },
     );
-    expect(tracker.get('model.provider')?.level).toBe('global-settings');
-    expect(tracker.get('model.id')?.level).toBe('project-machine');
+    expect(tracker.get('model.provider')?.level).toBe('global');
+    expect(tracker.get('model.id')?.level).toBe('project');
     expect(tracker.get('thinking')?.scope).toBe('global');
     expect(Object.keys(tracker.snapshot()).sort()).toEqual([
       'model.id',

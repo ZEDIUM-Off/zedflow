@@ -23,4 +23,23 @@ describe('resolve/redact', () => {
     });
     expect(original.headers.Authorization).toBe('Bearer secret');
   });
+
+  test('preserves numeric LLM token-count telemetry and budget fields while redacting secret strings', () => {
+    expect(isSensitiveKey('inputTokens')).toBe(false);
+    expect(isSensitiveKey('outputTokens')).toBe(false);
+    expect(isSensitiveKey('totalTokens')).toBe(false);
+    expect(isSensitiveKey('maxTokens')).toBe(false);
+    expect(isSensitiveKey('refreshToken')).toBe(true);
+    expect(
+      redactSensitive({
+        usage: { inputTokens: 12, outputTokens: 8, totalTokens: 20, costUsd: 0.01 },
+        maxTokens: 4000,
+        suspicious: { inputTokens: 'sk-secret-string', accessToken: 'tok-123' },
+      }),
+    ).toEqual({
+      usage: { inputTokens: 12, outputTokens: 8, totalTokens: 20, costUsd: 0.01 },
+      maxTokens: 4000,
+      suspicious: { inputTokens: '[REDACTED]', accessToken: '[REDACTED]' },
+    });
+  });
 });

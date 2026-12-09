@@ -1,26 +1,27 @@
 import { CredentialBarrier } from '@zf/ai';
-import { defineTool, ToolRegistry } from '@zf/tools';
+import { defineTool } from '@zf/tools';
 import { describe, expect, test } from 'vite-plus/test';
 import { createActor, toPromise } from 'xstate';
 import { z } from 'zod';
-import { createToolCallActor, RegistryToolExecutor } from './tool-call.ts';
+import { createToolCallActor, DirectToolExecutor } from './tool-call.ts';
 
-describe('RegistryToolExecutor & createToolCallActor', () => {
+describe('DirectToolExecutor & createToolCallActor', () => {
   test('executes registered tool, scrubs secrets, and returns JSON-serializable ToolCallResult', async () => {
-    const registry = new ToolRegistry();
-    registry.register(
+    const tools = [];
+    tools.push(
       defineTool({
         name: 'echo_secret',
         description: 'Echoes input',
-        schema: z.object({ value: z.string() }),
+        input: z.object({ value: z.string() }),
+        output: z.object({ echoed: z.string() }),
+        replay: 'safe',
         run: ({ value }) => ({ echoed: value }),
       }),
-      'project',
     );
     const credentials = new CredentialBarrier();
     credentials.seal('svc', 'top-secret-42');
-    const executor = new RegistryToolExecutor({
-      registry,
+    const executor = new DirectToolExecutor({
+      tools,
       credentials,
       allowlist: ['echo_secret'],
     });
@@ -38,23 +39,24 @@ describe('RegistryToolExecutor & createToolCallActor', () => {
     expect(result.outcome).toBe('completed');
     expect(result.text).toContain('[REDACTED]');
     expect(result.text).not.toContain('top-secret-42');
-    expect(result.details).toEqual({ echoed: 'hello [REDACTED]' });
+    expect(result.output).toEqual({ echoed: 'hello [REDACTED]' });
   });
 
   test('returns structured failures for missing tools, disallowed tools, and thrown errors', async () => {
-    const registry = new ToolRegistry();
-    registry.register(
+    const tools = [];
+    tools.push(
       defineTool({
         name: 'boom',
+        replay: 'unsafe',
         description: 'Always throws',
-        schema: z.object({}),
+        input: z.object({}),
+        output: z.string(),
         run: () => {
           throw new Error('exploded');
         },
       }),
-      'project',
     );
-    const executor = new RegistryToolExecutor({ registry });
+    const executor = new DirectToolExecutor({ tools });
 
     const missing = await executor.execute({ toolCallId: '1', name: 'nope', arguments: {} });
     expect(missing.ok).toBe(false);
@@ -77,6 +79,80 @@ describe('RegistryToolExecutor & createToolCallActor', () => {
     expect(failed.error).toBe('exploded');
   });
 
+  test('resolves dynamic tools, validates arguments, and propagates context with redacted streaming', async () => {
+    const credentials = new CredentialBarrier();
+    credentials.seal('svc', 'sealed-value');
+    const signal = new AbortController().signal;
+    const chunks: string[] = [];
+    const tool = defineTool({
+      name: 'dynamic',
+      description: 'Dynamic lookup',
+      replay: 'safe',
+      input: z.object({ value: z.string() }),
+      output: z.string(),
+      run: async ({ value }, ctx) => {
+        expect(ctx.signal).toBe(signal);
+        expect(ctx.toolCallId).toBe('dynamic-call');
+        expect(ctx.idempotencyKey).toBe('dynamic-call');
+        ctx.output(value);
+        const prefix = await ctx.memo('prefix', 'prefix');
+        return ctx.memo('value', () => `${prefix}:${value}`);
+      },
+    });
+    const executor = new DirectToolExecutor({
+      tools: [],
+      credentials,
+      resolveTools: (name) => (name === tool.name ? tool : undefined),
+    });
+    const result = await executor.execute(
+      {
+        toolCallId: 'dynamic-call',
+        name: 'dynamic',
+        arguments: { value: 'sealed-value' },
+      },
+      { signal, onOutput: (chunk) => chunks.push(chunk) },
+    );
+    expect(result.output).toBe('prefix:[REDACTED]');
+    expect(chunks).toEqual(['[REDACTED]']);
+    const invalid = await executor.execute({
+      toolCallId: 'invalid',
+      name: 'dynamic',
+      arguments: {},
+    });
+    expect(invalid.ok).toBe(false);
+    const blocked = await new DirectToolExecutor({ tools: [tool], allowlist: [] }).execute({
+      toolCallId: 'blocked',
+      name: 'dynamic',
+      arguments: { value: 'ignored' },
+    });
+    expect(blocked.error).toContain('not permitted');
+  });
+
+  test('sanitizes thrown errors and rejects non-serializable outputs', async () => {
+    const tool = defineTool({
+      name: 'unsafe_output',
+      description: 'Invalid output',
+      replay: 'unsafe',
+      input: z.object({}),
+      output: z.unknown(),
+      run: () => new Map(),
+    });
+    const executor = new DirectToolExecutor({ tools: [tool] });
+    const result = await executor.execute({ toolCallId: '1', name: tool.name, arguments: {} });
+    expect(result.ok).toBe(false);
+    const credentials = new CredentialBarrier();
+    credentials.seal('svc', 'sealed-value');
+    const failing = new DirectToolExecutor({
+      tools: [],
+      credentials,
+      resolveTools: () => {
+        throw new Error('Failure sealed-value');
+      },
+    });
+    const failure = await failing.execute({ toolCallId: '2', name: 'missing', arguments: {} });
+    expect(failure.error).toBe('Failure [REDACTED]');
+  });
+
   test('forwards idempotencyKey, delegates api.memo via enq.step, and emits tool.output events', async () => {
     const observedKeys: string[] = [];
     const emitted: {
@@ -84,12 +160,13 @@ describe('RegistryToolExecutor & createToolCallActor', () => {
       readonly name: string;
       readonly chunk: string;
     }[] = [];
-    const registry = new ToolRegistry();
-    registry.register(
+    const tools = [];
+    tools.push(
       defineTool({
         name: 'stream_and_memo',
         description: 'Streams output and memoizes steps',
-        schema: z.object({ label: z.string() }),
+        input: z.object({ label: z.string() }),
+        output: z.object({ ticket: z.string(), staticVal: z.number() }),
         replay: 'safe',
         run: async ({ label }, ctx) => {
           observedKeys.push(ctx.idempotencyKey);
@@ -100,10 +177,9 @@ describe('RegistryToolExecutor & createToolCallActor', () => {
           return { ticket, staticVal };
         },
       }),
-      'project',
     );
 
-    const executor = new RegistryToolExecutor({ registry });
+    const executor = new DirectToolExecutor({ tools });
     const actor = createActor(createToolCallActor(executor), {
       input: { toolCallId: 'tc-memo-1', name: 'stream_and_memo', arguments: { label: 'alpha' } },
     });
@@ -116,7 +192,7 @@ describe('RegistryToolExecutor & createToolCallActor', () => {
     const snapshot = actor.getSnapshot();
     expect(result.ok).toBe(true);
     expect(result.outcome).toBe('completed');
-    expect(result.details).toEqual({ ticket: 'tkt-alpha', staticVal: 42 });
+    expect(result.output).toEqual({ ticket: 'tkt-alpha', staticVal: 42 });
     expect(observedKeys).toEqual([`${actor.address}:tc-memo-1`]);
     expect(emitted).toEqual([
       { toolCallId: 'tc-memo-1', name: 'stream_and_memo', chunk: 'start:alpha\n' },

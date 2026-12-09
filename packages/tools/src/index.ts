@@ -19,15 +19,13 @@ export type {
 } from '@earendil-works/pi-codemode';
 export {
   createBashTool,
-  createCodingTools,
   createEditTool,
   createFindTool,
   createGrepTool,
   createLsTool,
-  createReadOnlyTools,
   createReadTool,
   createWriteTool,
-} from '@earendil-works/pi-coding-agent';
+} from './pi/builtin-adapter.ts';
 export type {
   AgentToolResult,
   ToolDefinition,
@@ -36,25 +34,25 @@ export type {
 export { defineTool } from './custom/define-tool.ts';
 export type {
   DefineToolInput,
-  ToolExecutionHooks,
   ToolMemoFn,
   ToolReplayPolicy,
   ToolRunContext,
   ZedflowTool,
   ZedflowToolResult,
 } from './custom/define-tool.ts';
-export { selectToolsByPolicy } from './custom/policy.ts';
-export { getToolReplayPolicy, ToolRegistry } from './custom/registry.ts';
-export type { RegisteredToolRecord, RegistryTool, ToolScope } from './custom/registry.ts';
 export {
   createAllTools,
   createBuiltinToolSet,
+  createCodingTools,
+  createReadOnlyTools,
+} from './pi/builtin.ts';
+export {
   getBuiltinToolReplayPolicy,
   getPresetToolNames,
   isBuiltinToolName,
   listBuiltinToolNames,
-} from './pi/builtin.ts';
-export type { BuiltinTool, BuiltinToolName, BuiltinToolPreset } from './pi/builtin.ts';
+} from './pi/builtin-policy.ts';
+export type { BuiltinToolName, BuiltinToolPreset } from './pi/builtin-policy.ts';
 export { CodeModeHost, toCodemodeTool } from './pi/codemode.ts';
 export type { CodeModeHostOptions } from './pi/codemode.ts';
 export { TraceReader } from './trace/trace-reader.ts';
@@ -68,3 +66,7 @@ export type {
 } from './trace/trace-reader.ts';
 export { createTraceTools, traceReadSchema, traceSummarySchema } from './trace/trace-tools.ts';
 export type { TraceReadInput, TraceSummaryInput, TraceSummaryOutput } from './trace/trace-tools.ts';
+
+export type { JsonSchemaObject } from './schema/type-to-json-schema.ts';
+export { ToolSchemaExtractionError } from './schema/type-to-json-schema.ts';
+export { transformToolModuleSource, zedflowToolSchemaPlugin } from './schema/vite-plugin.ts';

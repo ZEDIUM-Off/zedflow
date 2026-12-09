@@ -61,6 +61,9 @@ describe('PiModelCaller & createModelCallActor', () => {
 
     const result = await toPromise(actor);
     expect(result.modelRef).toBe('faux/chat-1');
+    expect(typeof result.usage.inputTokens).toBe('number');
+    expect(typeof result.usage.outputTokens).toBe('number');
+    expect(typeof result.usage.costUsd).toBe('number');
     expect(result.text).toBe('Hello with secret [REDACTED]');
     expect(result.thinking).toBe('reasoning step');
     expect(result.toolCalls).toEqual([

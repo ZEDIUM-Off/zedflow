@@ -1,5 +1,6 @@
+import { createCodingTools } from '@zf/tools';
 import { createFakeKitActors, MachineTestHarness } from '@zf/kit';
-import { createAgentMachine } from '@zf/zf-agent';
+import { agentMachine } from '@zf/zf-agent';
 import { describe, expect, test } from 'vite-plus/test';
 
 const INITIAL_MODEL = { provider: 'fake', id: 'model-v1' };
@@ -18,8 +19,9 @@ describe('@zf/zf-agent recovery and interrupted tool flows', () => {
         { text: 'Recovered successfully' },
       ],
     });
-    const harness = new MachineTestHarness(createAgentMachine(fake.actors), {
-      input: { model: INITIAL_MODEL },
+    const harness = new MachineTestHarness(agentMachine, {
+      actors: fake.actors,
+      input: { model: INITIAL_MODEL, tools: createCodingTools('.') },
     }).start();
 
     harness.send({ type: 'PROMPT', text: 'Slow prompt' }).send({ type: 'CANCEL' });
@@ -54,8 +56,9 @@ describe('@zf/zf-agent recovery and interrupted tool flows', () => {
         }),
       },
     });
-    const harness = new MachineTestHarness(createAgentMachine(fake.actors), {
-      input: { model: INITIAL_MODEL },
+    const harness = new MachineTestHarness(agentMachine, {
+      actors: fake.actors,
+      input: { model: INITIAL_MODEL, tools: createCodingTools('.') },
     }).start();
 
     harness.send({ type: 'PROMPT', text: 'Run deploy' });
@@ -73,15 +76,16 @@ describe('@zf/zf-agent recovery and interrupted tool flows', () => {
 });
 
 describe('@zf/zf-agent compaction and mid-turn STOP flows', () => {
-  test('triggers context compaction when maxContextChars is exceeded', async () => {
+  test('triggers context compaction when compactionThresholdChars is exceeded', async () => {
     const fake = createFakeKitActors({
       modelResponses: [
         { text: 'Long assistant response exceeding compact budget threshold number one.' },
         { text: 'Short final answer.' },
       ],
     });
-    const harness = new MachineTestHarness(createAgentMachine(fake.actors), {
-      input: { model: INITIAL_MODEL, maxContextChars: 60 },
+    const harness = new MachineTestHarness(agentMachine, {
+      actors: fake.actors,
+      input: { model: INITIAL_MODEL, compactionThresholdChars: 60 },
     }).start();
 
     harness.send({ type: 'PROMPT', text: 'First prompt with substantial character length.' });
@@ -106,8 +110,9 @@ describe('@zf/zf-agent compaction and mid-turn STOP flows', () => {
         },
       ],
     });
-    const harness = new MachineTestHarness(createAgentMachine(fake.actors), {
-      input: { model: INITIAL_MODEL },
+    const harness = new MachineTestHarness(agentMachine, {
+      actors: fake.actors,
+      input: { model: INITIAL_MODEL, tools: createCodingTools('.') },
     }).start();
 
     harness.send({ type: 'PROMPT', text: 'Start work' }).send({ type: 'STOP' });
@@ -127,8 +132,9 @@ describe('@zf/zf-agent mid-turn STEER flows', () => {
         { text: 'Steered revision' },
       ],
     });
-    const harness = new MachineTestHarness(createAgentMachine(fake.actors), {
-      input: { model: INITIAL_MODEL },
+    const harness = new MachineTestHarness(agentMachine, {
+      actors: fake.actors,
+      input: { model: INITIAL_MODEL, tools: createCodingTools('.') },
     }).start();
 
     harness
@@ -163,8 +169,9 @@ describe('@zf/zf-agent mid-turn STEER flows', () => {
         },
       },
     });
-    const harness = new MachineTestHarness(createAgentMachine(fake.actors), {
-      input: { model: INITIAL_MODEL },
+    const harness = new MachineTestHarness(agentMachine, {
+      actors: fake.actors,
+      input: { model: INITIAL_MODEL, tools: createCodingTools('.') },
     }).start();
 
     harness.send({ type: 'PROMPT', text: 'Read two files' });

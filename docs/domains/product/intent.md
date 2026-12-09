@@ -1,67 +1,72 @@
 ---
-description: Read to understand Zedflow v2 product requirements and execution boundaries before choosing an implementation.
+description: Read before you choose product behavior or assign execution responsibilities.
 ---
 
 # Product intent
 
 ## Purpose
 
-Zedflow is an agentic kit and management harness built around XState v6.
-The operator composes, runs, inspects, and evolves durable state machines with explicit control over models, tools, and context.
-These requirements describe product intent, not evidence of implemented capabilities.
+The operator composes, runs, and inspects durable agentic state machines through Zedflow.
+Code uses native XState v6 definitions and explicit model, tool, context, budget, and stop choices.
+The operator treats these requirements as intent rather than implementation evidence.
 
-## Core boundaries
+## Responsibility boundaries
 
-XState v6 is the runtime and canonical definition format for every machine.
-`@zf/kit` is the Zedflow agentic methodology and actor kit; it does not replace XState.
+| Owner | Product responsibility |
+|---|---|
+| XState v6 | Code delegates transitions, actor hierarchy, timers, and inspection events to the native runtime. |
+| `@zf/ai` | Code delegates provider access and credential handling to the Pi AI facade. |
+| `@zf/tools` | Code exposes validated tools with compile-time TypeScript schemas and optional Zod overrides. |
+| `@zf/kit` | Code composes individual AI and tool actors, programmable requests, and isolated test fakes. |
+| `@zf/durable` | Code persists independent runs, effects, traces, request admission, and hierarchical usage. |
+| `@zf/cli` | Code loads, validates, executes, and inspects operator-authored TypeScript. |
+| pnpm | The operator installs, updates, and publishes ordinary packages. |
 
-| Layer | Owner | Responsibility |
-|---|---|---|
-| Runtime | XState v6 (`xstate`, `xstate/durable`) | Transitions, actor hierarchy, in-memory checkpoints, timers, and inspection events. |
-| Structural graph | `@statelyai/graph` | Local graph extraction, paths, and structural analysis without network calls. |
-| Models and auth | `@zf/ai` over `@earendil-works/pi-ai` | Provider catalog, streaming calls, credential files, and `CredentialBarrier`. |
-| Tools | `@zf/tools` over Pi tools and Code Mode | Coding tools, read-only tools, Code Mode host, and Zod tool contracts. |
-| Agentic kit | `@zf/kit` | Machine package contract, atomic AI/tool actors, composable turn actor, programmable request assembly, and test fakes. |
-| Durability | `@zf/durable` | Durable-by-default execution over `xstate/durable`, effect sandwich, replay journal (`safe`/`unsafe`), `requestId` deduplication, backends, JSONL traces, and run index. |
-| Harness CLI | `@zf/cli` (`zf`) | Discovery, configuration resolution, execution, validation, graphing, and pnpm packaging. |
+## TypeScript-first composition
 
-Zedflow defines no `session` concept in core storage or runtime.
-Conversation state, turns, budgets, and compaction belong inside machine definitions such as `agent`.
+The operator writes machines, tools, and `zedflow.config.ts` directly in TypeScript.
+Code registers named machines through `defineZedflowConfig({ machines })` and accepts direct machine paths.
+The operator uses the read-only CLI for validation and inspection rather than source generation or configuration mutation.
+Code permits credential writes through `zf auth` and execution writes under `.zedflow/runs/`.
+Code caches derived tool schemas separately from operator-authored configuration.
 
-## Composition and machines
-
-The operator writes native XState v6 machines as TypeScript packages with a `package.json`.
-A machine can spawn child machines, invoke AI and tool actors, and export machine-scoped tools.
-The built-in `agent` machine provides the reference agentic loop; coding capabilities come from selected tools, not the machine name.
+The operator composes `agentMachine.configure({ tools, autoStop: true, maxTokens, maxCostUsd })` inside larger workflows.
+Code invokes or spawns child machines through native XState APIs.
+Code persists each child machine as an independent durable run.
+Code exposes child progress through native snapshot observation rather than custom parent notifications.
+Code exposes self usage and recursive tree usage for inspection.
 
 | Term | Definition |
 |---|---|
-| Machine package | A versioned npm/pnpm directory carrying a `package.json`, `machine.zf.json`, machine source, and optional tools. |
-| Run | One durable execution of a machine identified by a run ID and stored checkpoints. |
-| Checkpoint | A serializable `xstate/durable` snapshot persisted atomically after deterministic transitions. |
-| Request | The assembled system prompt, messages, tools, and options sent to one model call. |
+| Machine | Code defines a native XState statechart with explicit inputs and outputs. |
+| Machine package | Code exports machines and optional tools through an ordinary npm package. |
+| Run | Code identifies one durable machine execution with its own checkpoint, effects, metadata, and trace. |
+| Request | Code assembles system instructions, messages, tool schemas, and options for one model call. |
 
-## Programmable model context
+Code keeps conversation history, turns, compaction, budgets, and stop conditions inside machine definitions.
+Code defines no conversation session entity in core storage.
 
-The operator writes TypeScript code that selects, transforms, and orders inputs for each model request.
-Request assembly stays free and programmable rather than locked to a rigid prompt template.
-Machine authors can build requests inline or delegate request construction to dedicated context-factory machines.
-The operator inspects every prepared request and traces each part to its source.
+## Programmable context
 
-## Local-first durability and privacy
+The operator writes TypeScript that selects, transforms, and orders model inputs.
+Code assembles requests inline or through dedicated context-factory machines.
+Code keeps request assembly traceable to its inputs.
+Coding behavior comes from selected tools rather than a separate agent runtime.
 
-Zedflow runs durable by default on `xstate/durable` with atomic filesystem checkpoints and optional ephemeral memory mode.
-Zedflow sends no run data, checkpoint, or machine definition to Stately cloud services.
-`@statelyai/sdk` stays banned across the entire repository.
-Code uses local `@statelyai/graph` and in-process XState `inspect()` callbacks only.
+## Local-first execution
+
+Code persists runs locally by default and supports ephemeral execution.
+Code sends no run data or machine definitions to Stately cloud services.
+The operator uses local graph analysis and in-process inspection.
+Read the [architecture guide](../development/architecture.md) for storage, configuration precedence, and the CLI contract.
 
 ## Responsibility test
 
-Before code adds a capability to Zedflow, the agent asks four questions in order.
+Before adding a capability, the agent applies these questions in order.
 
-1. Does XState v6, `@statelyai/graph`, or Pi AI provide it? Use it unchanged.
-2. Can a machine carry it? Ship it as a machine.
-3. Can TypeScript code beside a machine carry it? Leave it to the machine author.
-4. Can pnpm or another host tool carry it? Leave it outside Zedflow.
+1. Does XState, local graph analysis, or Pi already provide it? Reuse that capability.
+2. Can a machine carry it? Express it as a machine.
+3. Can adjacent TypeScript carry it? Keep it beside the machine.
+4. Can pnpm or another host tool carry it? Keep it outside Zedflow.
 
-Zedflow owns a capability only when each answer is no and multiple machines need it.
+Code adds shared infrastructure only when every answer is no and multiple machines require it.

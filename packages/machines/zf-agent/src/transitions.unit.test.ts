@@ -11,7 +11,14 @@ import {
 } from './transitions.ts';
 
 const MODEL = { provider: 'fake', id: 'chat' };
-const USAGE = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, totalCost: 0 };
+const USAGE = {
+  inputTokens: 1,
+  outputTokens: 1,
+  cacheRead: 0,
+  cacheWrite: 0,
+  totalTokens: 2,
+  costUsd: 0,
+};
 
 const modelResult = (overrides: Partial<ModelCallResult> = {}): ModelCallResult => ({
   text: 'ok',
@@ -28,25 +35,37 @@ describe('prompt, cancel, error, and compaction transitions', () => {
     const ctx = createInitialAgentContext({ model: MODEL });
     expect(handlePrompt(ctx, 'Hello')).toMatchObject({
       target: 'turn',
-      context: { turnStep: 0, pendingToolCalls: [], lastError: null },
+      context: { pendingToolCalls: [], lastError: null },
     });
     expect(handleCancel()).toEqual({
       target: '#agent.idle',
-      context: { pendingToolCalls: [], queuedSteering: [], turnStep: 0 },
+      context: { pendingToolCalls: [], queuedSteering: [] },
     });
   });
 
   test('handleTurnError records error string and clears active turn fields', () => {
-    expect(handleTurnError(new Error('boom'))).toEqual({
+    expect(handleTurnError(createInitialAgentContext({}), new Error('boom'))).toEqual({
       target: '#agent.idle',
-      context: { lastError: 'boom', pendingToolCalls: [], queuedSteering: [], turnStep: 0 },
+      context: { lastError: 'boom', pendingToolCalls: [], queuedSteering: [] },
+    });
+  });
+
+  test('autoStop failures stop with the error even when the model-call limit is reached', () => {
+    const context = createInitialAgentContext({ autoStop: true, maxTurns: 1 });
+    expect(handleTurnError(context, new Error('boom'))).toMatchObject({
+      target: '#agent.stopped',
+      context: { stopReason: 'error', lastError: 'boom' },
+    });
+    expect(handleModelDone(context, modelResult({ stopReason: 'error' }))).toMatchObject({
+      target: '#agent.stopped',
+      context: { stopReason: 'error', lastError: 'Model call failed', modelCalls: 1 },
     });
   });
 
   test('handleCompaction transitions to turn when steering is queued, else idle', () => {
     const base = createInitialAgentContext({
       model: MODEL,
-      maxContextChars: 40,
+      compactionThresholdChars: 40,
       messages: [
         { role: 'user', content: 'Long older prompt exceeding budget', timestamp: 1 },
         { role: 'assistant', content: 'Long older reply exceeding budget', timestamp: 2 },
@@ -63,7 +82,11 @@ describe('prompt, cancel, error, and compaction transitions', () => {
 
 describe('model and tool completion transitions', () => {
   test('handleModelDone routes error, toolCalls, steering, compacting, and idle', () => {
-    const ctx = createInitialAgentContext({ model: MODEL, maxSteps: 4, maxContextChars: 20 });
+    const ctx = createInitialAgentContext({
+      model: MODEL,
+      maxTurns: 4,
+      compactionThresholdChars: 20,
+    });
     expect(
       handleModelDone(ctx, modelResult({ stopReason: 'error', errorMessage: 'bad' })).target,
     ).toBe('#agent.idle');

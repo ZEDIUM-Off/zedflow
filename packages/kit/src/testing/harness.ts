@@ -9,9 +9,12 @@ import {
   type OutputFrom,
   type SendableEventFromLogic,
   type SnapshotFrom,
+  StateMachine,
   toPromise,
   waitFor,
 } from 'xstate';
+import { bindKitActors } from '../paradigm/bind-kit-actors.ts';
+import type { KitActors } from '../paradigm/kit-services.ts';
 import { ActivityCorrelator } from '../inspect/activity.ts';
 
 export interface MachineHarnessOptions<TLogic extends AnyActorLogic> {
@@ -20,6 +23,7 @@ export interface MachineHarnessOptions<TLogic extends AnyActorLogic> {
   readonly machineId?: string;
   readonly credentials?: CredentialBarrier;
   readonly simulate?: boolean;
+  readonly actors?: Partial<KitActors>;
 }
 
 export interface UnhandledEventRecord<TLogic extends AnyActorLogic> {
@@ -99,7 +103,11 @@ export class MachineTestHarness<TLogic extends AnyActorLogic> {
     ): void => {
       this.#unhandledEvents.push({ event, snapshot });
     };
-    this.actor = createInspectableActor(logic, options, { inspect, onUnhandledEvent });
+    this.actor = createInspectableActor(
+      logic instanceof StateMachine ? bindKitActors(logic, options.actors ?? {}) : logic,
+      options,
+      { inspect, onUnhandledEvent },
+    );
     this.actor.subscribe((snapshot) => {
       recordStateValue(this.#trajectory, readStateValue(snapshot));
     });

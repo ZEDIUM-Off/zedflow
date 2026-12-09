@@ -1,76 +1,95 @@
 import type { ModelReference } from '@zf/ai';
 import {
   modelRefSchema,
+  parseWithSchema,
   type ThinkingLevel,
-  thinkingLevelSchema as configThinkingLevelSchema,
+  thinkingLevelSchema,
 } from '@zf/config';
-import type { ModelToolCall, RequestMessage, RequestToolSpec } from '@zf/kit';
+import type { AssembledRequest, ModelToolCall, RequestMessage, RequestToolSpec } from '@zf/kit';
+import type { ZedflowTool } from '@zf/tools';
 import { z } from 'zod';
 
 export type { ModelReference, ThinkingLevel };
-
-export const thinkingLevelSchema = configThinkingLevelSchema;
-
+export { thinkingLevelSchema };
 export const agentModelRefSchema = z.union([z.string().min(1), modelRefSchema]);
-
 export const agentConfigSchema = z
   .object({
-    model: agentModelRefSchema,
+    model: agentModelRefSchema.default('anthropic/claude-sonnet-4-5'),
     thinking: thinkingLevelSchema.default('off'),
-    systemPrompt: z.string().optional(),
-    tools: z.array(z.string().min(1)).default(['coding']),
-    maxSteps: z.number().int().positive().default(12),
-    maxContextChars: z.number().int().positive().default(64_000),
+    systemPrompt: z.string().default(''),
+    maxTurns: z.number().int().positive().default(12),
+    maxTokens: z.number().int().positive().optional(),
+    maxCostUsd: z.number().finite().positive().optional(),
+    autoStop: z.boolean().default(false),
+    compactionThresholdChars: z.number().int().positive().default(64_000),
   })
   .strict();
-
 export type AgentConfig = z.output<typeof agentConfigSchema>;
 export type AgentConfigInput = z.input<typeof agentConfigSchema>;
+export const parseAgentConfig = (input: unknown): AgentConfig =>
+  parseWithSchema(agentConfigSchema, input);
+export const defaultAgentConfig: Readonly<AgentConfig> = Object.freeze(parseAgentConfig({}));
 
-export const parseAgentConfig = (input: unknown): AgentConfig => agentConfigSchema.parse(input);
-
-export interface AgentInput {
-  readonly model: ModelReference;
-  readonly thinking?: ThinkingLevel;
-  readonly systemPrompt?: string;
-  readonly tools?: readonly string[];
-  readonly toolSpecs?: readonly RequestToolSpec[];
-  readonly maxSteps?: number;
-  readonly maxContextChars?: number;
+export interface AgentConfigureInput extends AgentConfigInput {
+  readonly tools?: readonly ZedflowTool[];
+  readonly buildRequest?: (context: AgentContext) => AssembledRequest;
+}
+export interface AgentInput extends AgentConfigInput {
+  readonly tools?: readonly ZedflowTool[];
+  readonly prompt?: string;
   readonly messages?: readonly RequestMessage[];
 }
-
+export interface AgentUsage {
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  readonly totalTokens: number;
+  readonly costUsd: number;
+}
+export type AgentStopReason =
+  | 'error'
+  | 'completed'
+  | 'auto_stopped'
+  | 'max_turns'
+  | 'budget_exceeded'
+  | 'stopped';
 export interface AgentContext {
   readonly model: ModelReference;
   readonly thinking: ThinkingLevel;
   readonly systemPrompt: string;
-  readonly tools: readonly string[];
   readonly toolSpecs: readonly RequestToolSpec[];
-  readonly maxSteps: number;
-  readonly maxContextChars: number;
+  /** Cumulative model-call limit, including tool and steering iterations. */
+  readonly maxTurns: number;
+  readonly modelCalls: number;
+  readonly initialPrompt: string | null;
+  readonly maxTokens: number | null;
+  readonly maxCostUsd: number | null;
+  readonly autoStop: boolean;
+  readonly compactionThresholdChars: number;
   readonly messages: readonly RequestMessage[];
   readonly pendingToolCalls: readonly ModelToolCall[];
   readonly queuedSteering: readonly string[];
-  readonly turnStep: number;
   readonly turnCount: number;
   readonly toolCallsExecuted: number;
   readonly lastReply: string;
   readonly lastError: string | null;
+  readonly usage: AgentUsage;
+  readonly stopReason: AgentStopReason;
 }
-
 export interface AgentOutput {
+  readonly lastError?: string | null;
   readonly turnCount: number;
   readonly lastReply: string;
   readonly messages: readonly RequestMessage[];
   readonly toolCallsExecuted: number;
+  readonly usage: AgentUsage;
+  readonly stopReason: AgentStopReason;
 }
-
 export type AgentEvent =
   | { readonly type: 'PROMPT'; readonly text: string }
   | { readonly type: 'STEER'; readonly text: string }
   | { readonly type: 'SET_MODEL'; readonly model: ModelReference }
   | { readonly type: 'SET_THINKING'; readonly thinking: ThinkingLevel }
-  | { readonly type: 'SET_TOOLS'; readonly tools: readonly string[] }
+  | { readonly type: 'SET_TOOLS'; readonly tools: readonly ZedflowTool[] }
   | { readonly type: 'CANCEL' }
   | { readonly type: 'RESET' }
   | { readonly type: 'STOP' };

@@ -51,13 +51,10 @@ const createTraceSummaryTool = (
 ): ZedflowTool<TraceSummaryInput, TraceSummaryOutput> =>
   defineTool({
     name: 'trace_summary',
-    label: 'Trace Summary',
     description:
       'Summarize a JSONL trace file with total entries, per-type counts, and malformed line count.',
-    schema: traceSummarySchema,
-    readOnly: true,
+    input: traceSummarySchema,
     replay: 'safe',
-    tags: ['trace', 'observability'],
     run: async (input): Promise<TraceSummaryOutput> => {
       const counts = await reader.count(buildTraceFilter(input));
       return { filePath: reader.filePath, ...counts };
@@ -67,12 +64,9 @@ const createTraceSummaryTool = (
 const createTraceReadTool = (reader: TraceReader): ZedflowTool<TraceReadInput, TracePage> =>
   defineTool({
     name: 'trace_read',
-    label: 'Trace Read',
     description: 'Read bounded paginated or trailing entries from a local JSONL trace file.',
-    schema: traceReadSchema,
-    readOnly: true,
+    input: traceReadSchema,
     replay: 'safe',
-    tags: ['trace', 'observability'],
     run: async (input): Promise<TracePage> => {
       if (input.tail === true) {
         return reader.tail(input.limit, buildTraceFilter(input));

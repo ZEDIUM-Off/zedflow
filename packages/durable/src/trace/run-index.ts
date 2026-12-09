@@ -1,8 +1,8 @@
-import { mkdir } from 'node:fs/promises';
-import { dirname } from 'node:path';
 import { AtomicConfigWriter, JsonConfigLoader } from '@zf/config';
-import { type LockOptions, lock } from 'proper-lockfile';
-import { assertValidRunId, isValidRunId } from '../backends/layout.ts';
+import type { RunTreeUsageSummary, RunUsageSummary } from '../backends/contract.ts';
+import { RunLayout, assertValidRunId } from '../backends/layout.ts';
+import { listRunDirectories, matchesRunFilter, parseRunMeta, removeRunMeta } from './run-meta.ts';
+import { aggregateRunTreeUsage } from './run-tree-usage.ts';
 
 export type RunStatus = 'running' | 'waiting' | 'done' | 'error' | 'stopped';
 
@@ -11,10 +11,12 @@ export interface RunIndexEntry {
   readonly machineId: string;
   readonly machineVersion?: string;
   readonly parentRunId?: string;
+  readonly childActorId?: string;
   readonly status: RunStatus;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly checkpointCount: number;
+  readonly selfUsage?: RunUsageSummary;
 }
 
 export interface RunIndexFilter {
@@ -24,169 +26,71 @@ export interface RunIndexFilter {
 }
 
 export interface RunIndexOptions {
-  readonly filePath?: string;
+  readonly runsDir?: string;
   readonly writer?: AtomicConfigWriter;
   readonly loader?: JsonConfigLoader;
 }
 
-interface PersistedRunIndex {
-  readonly version: 1;
-  readonly entries: Record<string, RunIndexEntry>;
-}
-
-const validStatuses = new Set<string>(['running', 'waiting', 'done', 'error', 'stopped']);
-
-const lockRetryOptions: LockOptions = {
-  realpath: false,
-  retries: { retries: 10, minTimeout: 10, maxTimeout: 100 },
-};
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const isOptionalString = (value: unknown): boolean =>
-  value === undefined || typeof value === 'string';
-
-const isNonNegativeInt = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
-
-const hasValidCore = (value: Record<string, unknown>): boolean =>
-  typeof value['runId'] === 'string' &&
-  isValidRunId(value['runId']) &&
-  typeof value['machineId'] === 'string' &&
-  typeof value['status'] === 'string' &&
-  validStatuses.has(value['status']);
-
-const hasValidMeta = (value: Record<string, unknown>): boolean =>
-  isOptionalString(value['machineVersion']) &&
-  isOptionalString(value['parentRunId']) &&
-  typeof value['createdAt'] === 'string' &&
-  typeof value['updatedAt'] === 'string' &&
-  isNonNegativeInt(value['checkpointCount']);
-
-const isRunIndexEntry = (value: unknown): value is RunIndexEntry =>
-  isRecord(value) && hasValidCore(value) && hasValidMeta(value);
-
-const parsePersistedIndex = (value: unknown, filePath: string): Map<string, RunIndexEntry> => {
-  if (!isRecord(value) || value['version'] !== 1 || !isRecord(value['entries'])) {
-    throw new Error(`Invalid run index format in "${filePath}"`);
-  }
-  const map = new Map<string, RunIndexEntry>();
-  for (const [key, entry] of Object.entries(value['entries'])) {
-    if (!isRunIndexEntry(entry) || entry.runId !== key) {
-      throw new Error(`Invalid run index entry "${key}" in "${filePath}"`);
-    }
-    map.set(key, entry);
-  }
-  return map;
-};
-
-const matchesFilter = (entry: RunIndexEntry, filter: RunIndexFilter): boolean => {
-  if (filter.machineId !== undefined && entry.machineId !== filter.machineId) {
-    return false;
-  }
-  if (filter.parentRunId !== undefined && entry.parentRunId !== filter.parentRunId) {
-    return false;
-  }
-  return filter.status === undefined || entry.status === filter.status;
-};
-
 export class RunIndex {
-  readonly #filePath: string | undefined;
+  readonly #layout: RunLayout | undefined;
   readonly #writer: AtomicConfigWriter;
   readonly #loader: JsonConfigLoader;
   readonly #memory = new Map<string, RunIndexEntry>();
 
   public constructor(options: RunIndexOptions = {}) {
-    this.#filePath = options.filePath;
+    this.#layout = options.runsDir === undefined ? undefined : new RunLayout(options.runsDir);
     this.#writer = options.writer ?? new AtomicConfigWriter();
     this.#loader = options.loader ?? new JsonConfigLoader();
   }
 
   public async upsert(entry: RunIndexEntry): Promise<RunIndexEntry> {
-    assertValidRunId(entry.runId);
-    if (entry.parentRunId !== undefined) {
-      assertValidRunId(entry.parentRunId);
+    const runId = assertValidRunId(entry.runId);
+    const stored = structuredClone(parseRunMeta(entry, runId));
+    if (this.#layout === undefined) {
+      this.#memory.set(runId, stored);
+    } else {
+      await this.#writer.writeJson(this.#layout.metaFile(runId), stored);
     }
-    const stored: RunIndexEntry = { ...entry };
-    const filePath = this.#filePath;
-    if (filePath === undefined) {
-      this.#memory.set(stored.runId, stored);
-      return stored;
-    }
-    await this.#withIndexLock(filePath, async (entries) => {
-      entries.set(stored.runId, stored);
-      await this.#writeEntries(filePath, entries);
-    });
-    return stored;
+    return structuredClone(stored);
   }
 
   public async get(runId: string): Promise<RunIndexEntry | undefined> {
     const validId = assertValidRunId(runId);
-    const entries = await this.#loadAll();
-    const found = entries.get(validId);
-    return found === undefined ? undefined : { ...found };
+    if (this.#layout === undefined) {
+      return structuredClone(this.#memory.get(validId));
+    }
+    const raw = await this.#loader.readOptionalJson(this.#layout.metaFile(validId));
+    return raw === undefined ? undefined : parseRunMeta(raw, validId);
   }
 
   public async list(filter: RunIndexFilter = {}): Promise<readonly RunIndexEntry[]> {
-    const entries = await this.#loadAll();
-    return [...entries.values()]
-      .filter((entry) => matchesFilter(entry, filter))
+    const ids =
+      this.#layout === undefined
+        ? [...this.#memory.keys()]
+        : await listRunDirectories(this.#layout.runsDir);
+    const entries = await Promise.all(ids.map((id) => this.get(id)));
+    return entries
+      .filter(
+        (entry): entry is RunIndexEntry => entry !== undefined && matchesRunFilter(entry, filter),
+      )
       .sort(
         (left, right) =>
           left.createdAt.localeCompare(right.createdAt) || left.runId.localeCompare(right.runId),
-      )
-      .map((entry) => ({ ...entry }));
+      );
   }
 
   public async childrenOf(parentRunId: string): Promise<readonly RunIndexEntry[]> {
-    const validParent = assertValidRunId(parentRunId);
-    return this.list({ parentRunId: validParent });
+    return this.list({ parentRunId: assertValidRunId(parentRunId) });
   }
 
   public async delete(runId: string): Promise<boolean> {
     const validId = assertValidRunId(runId);
-    const filePath = this.#filePath;
-    if (filePath === undefined) {
-      return this.#memory.delete(validId);
-    }
-    return this.#withIndexLock(filePath, async (entries) => {
-      const removed = entries.delete(validId);
-      if (removed) {
-        await this.#writeEntries(filePath, entries);
-      }
-      return removed;
-    });
+    return this.#layout === undefined
+      ? this.#memory.delete(validId)
+      : removeRunMeta(this.#layout.metaFile(validId));
   }
 
-  async #loadAll(): Promise<Map<string, RunIndexEntry>> {
-    if (this.#filePath === undefined) {
-      return this.#memory;
-    }
-    const raw = await this.#loader.readOptionalJson(this.#filePath);
-    return raw === undefined ? new Map() : parsePersistedIndex(raw, this.#filePath);
-  }
-
-  async #writeEntries(filePath: string, entries: Map<string, RunIndexEntry>): Promise<void> {
-    const record: Record<string, RunIndexEntry> = {};
-    for (const [key, entry] of entries) {
-      record[key] = entry;
-    }
-    const payload: PersistedRunIndex = { version: 1, entries: record };
-    await this.#writer.writeJson(filePath, payload);
-  }
-
-  async #withIndexLock<TResult>(
-    filePath: string,
-    operation: (entries: Map<string, RunIndexEntry>) => Promise<TResult>,
-  ): Promise<TResult> {
-    await mkdir(dirname(filePath), { recursive: true });
-    const release = await lock(filePath, lockRetryOptions);
-    try {
-      const entries = await this.#loadAll();
-      return await operation(entries);
-    } finally {
-      await release();
-    }
+  public async aggregateTreeUsage(runId: string): Promise<RunTreeUsageSummary> {
+    return aggregateRunTreeUsage(await this.list(), assertValidRunId(runId));
   }
 }

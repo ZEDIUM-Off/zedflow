@@ -1,13 +1,13 @@
 import {
   agentPackage,
-  createAgentMachine,
+  agentMachine,
   getBuiltinMachine,
   listBuiltinMachines,
   parseAgentConfig,
 } from '@zf/machines';
 import {
   agentPackage as subpathAgentPackage,
-  createAgentMachine as subpathCreateAgentMachine,
+  agentMachine as subpathCreateAgentMachine,
   parseAgentConfig as subpathParseAgentConfig,
 } from '@zf/machines/zf-agent';
 import { describe, expect, test } from 'vite-plus/test';
@@ -30,12 +30,13 @@ describe('@zf/machines built-in catalog', () => {
 
   test('supports importing usable agent exports from both @zf/machines and @zf/machines/zf-agent', () => {
     expect(subpathAgentPackage).toBe(agentPackage);
-    expect(subpathAgentPackage.createLogic(undefined).id).toBe('agent');
-    expect(createAgentMachine().id).toBe('agent');
-    expect(subpathCreateAgentMachine().id).toBe('agent');
-    expect(parseAgentConfig({ model: { provider: 'openai', id: 'gpt-4o' } }).tools).toEqual([
-      'coding',
-    ]);
-    expect(subpathParseAgentConfig({ model: 'openai/gpt-4o' }).maxSteps).toBe(12);
+    expect(subpathAgentPackage.createLogic(parseAgentConfig({})).id).toBe('agent');
+    expect(agentMachine.id).toBe('agent');
+    expect(subpathCreateAgentMachine.id).toBe('agent');
+    expect(parseAgentConfig({ model: { provider: 'openai', id: 'gpt-4o' } }).model).toEqual({
+      provider: 'openai',
+      id: 'gpt-4o',
+    });
+    expect(subpathParseAgentConfig({ model: 'openai/gpt-4o' }).maxTurns).toBe(12);
   });
 });
