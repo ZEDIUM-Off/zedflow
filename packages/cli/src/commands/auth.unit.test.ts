@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 import {
   AuthFileStorage,
   type AuthInteraction,
@@ -12,17 +13,22 @@ import { ScopePaths } from '@zf/config';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 import { parseCliArgs } from '../args/parser.ts';
 import { CliPresenter } from '../output/presenter.ts';
+import { TerminalAuthInteraction } from './auth-interaction.ts';
 import { AuthCommand, type AuthCommandOptions } from './auth.ts';
 
 const dirs: string[] = [];
 
-const makeFakeOAuthProvider = (id: string): Provider => ({
+const makeFakeOAuthProvider = (
+  id: string,
+  onDeviceId?: (deviceId: string | undefined) => void,
+): Provider => ({
   id,
   name: `Fake ${id}`,
   auth: {
     oauth: {
       name: `${id} OAuth`,
-      login: async (interaction) => {
+      login: async (interaction, options) => {
+        onDeviceId?.(options?.getDeviceId?.());
         interaction.notify({
           type: 'auth_url',
           url: `https://auth.example.test/${id}`,
@@ -251,6 +257,47 @@ describe('AuthCommand', () => {
     ).toMatchObject({
       type: 'oauth',
       access: 'access-oauth-secret-code-42',
+    });
+  });
+
+  test('runs --oauth login with TerminalAuthInteraction and passes stable device ID', async () => {
+    const deviceIds: (string | undefined)[] = [];
+    const { paths, runCmd } = await createHarness({
+      createRegistry: (credentials: CredentialStore) =>
+        new ModelRegistry({
+          credentials,
+          includeBuiltins: false,
+          providers: [makeFakeOAuthProvider('openai', (id) => deviceIds.push(id))],
+        }),
+    });
+
+    const rendered: string[] = [];
+    const presenter = new CliPresenter({ stdout: { write: (chunk) => rendered.push(chunk) } });
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const authInteraction = new TerminalAuthInteraction(presenter, { input, output });
+
+    const pending = runCmd(['auth', 'login', 'openai', '--oauth', '--json'], { authInteraction });
+    input.write('terminal-code-1\n');
+    const first = await pending;
+
+    const input2 = new PassThrough();
+    const authInteraction2 = new TerminalAuthInteraction(presenter, { input: input2, output });
+    const pending2 = runCmd(['auth', 'login', 'openai', '--oauth', '--json'], {
+      authInteraction: authInteraction2,
+    });
+    input2.write('terminal-code-2\n');
+    const second = await pending2;
+
+    expect(first.code).toBe(0);
+    expect(second.code).toBe(0);
+    expect(rendered.join('')).toContain('https://auth.example.test/openai');
+    expect(deviceIds).toHaveLength(2);
+    expect(deviceIds[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+    expect(deviceIds[1]).toBe(deviceIds[0]);
+    expect(await new AuthFileStorage(paths.authFile('global')).get('openai')).toMatchObject({
+      type: 'oauth',
+      access: 'access-terminal-code-2',
     });
   });
 });

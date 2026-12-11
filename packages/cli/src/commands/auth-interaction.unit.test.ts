@@ -1,11 +1,16 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
-import { AuthFileStorage } from '@zf/ai';
+import { AuthFileStorage, type AuthEvent, type AuthInteraction, type AuthPrompt } from '@zf/ai';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 import { CliPresenter } from '../output/presenter.ts';
-import { createTargetedCredentialStore, TerminalAuthInteraction } from './auth-interaction.ts';
+import {
+  createTargetedCredentialStore,
+  getOrCreateDeviceId,
+  TerminalAuthInteraction,
+  toPlainAuthInteraction,
+} from './auth-interaction.ts';
 
 const dirs: string[] = [];
 
@@ -76,6 +81,80 @@ describe('TerminalAuthInteraction', () => {
     });
     input2.write('2\n');
     await expect(selectPromise).resolves.toBe('corp');
+  });
+
+  test('preserves notify and prompt as own enumerable properties when spread', async () => {
+    const out: string[] = [];
+    const presenter = new CliPresenter({ stdout: { write: (chunk) => out.push(chunk) } });
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const interaction: AuthInteraction = new TerminalAuthInteraction(presenter, { input, output });
+    const spread = { ...interaction, signal: new AbortController().signal };
+
+    expect(typeof spread.notify).toBe('function');
+    expect(typeof spread.prompt).toBe('function');
+
+    spread.notify({ type: 'progress', message: 'Spread ok' });
+    const answerPromise = spread.prompt({ type: 'manual_code', message: 'Paste code' });
+    input.write('spread-code\n');
+
+    await expect(answerPromise).resolves.toBe('spread-code');
+    expect(out.join('')).toContain('Spread ok');
+  });
+
+  test('aborts pending prompt when prompt signal fires', async () => {
+    const presenter = new CliPresenter({ stdout: { write: () => undefined } });
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const interaction = new TerminalAuthInteraction(presenter, { input, output });
+    const controller = new AbortController();
+
+    const pending = interaction.prompt({
+      type: 'manual_code',
+      message: 'Paste callback URL',
+      signal: controller.signal,
+    });
+    controller.abort();
+
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});
+
+describe('toPlainAuthInteraction', () => {
+  test('copies prototype methods onto own enumerable properties', async () => {
+    const seen: string[] = [];
+    class PrototypeInteraction implements AuthInteraction {
+      public readonly signal = new AbortController().signal;
+      public notify(event: AuthEvent): void {
+        seen.push(event.type);
+      }
+      public async prompt(prompt: AuthPrompt): Promise<string> {
+        return `reply:${prompt.type}`;
+      }
+    }
+
+    const plain = toPlainAuthInteraction(new PrototypeInteraction());
+    const spread = { ...plain };
+
+    spread.notify({ type: 'progress', message: 'hi' });
+    expect(seen).toEqual(['progress']);
+    await expect(spread.prompt({ type: 'text', message: 'q' })).resolves.toBe('reply:text');
+    expect(spread.signal).toBeDefined();
+  });
+});
+
+describe('getOrCreateDeviceId', () => {
+  test('creates a persistent 0o600 UUID file and reuses it across calls', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'zf-device-id-'));
+    dirs.push(root);
+    const globalDir = join(root, 'global');
+
+    const first = getOrCreateDeviceId(globalDir);
+    const second = getOrCreateDeviceId(globalDir);
+
+    expect(first).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+    expect(second).toBe(first);
+    expect((await stat(join(globalDir, 'device-id'))).mode & 0o777).toBe(0o600);
   });
 });
 

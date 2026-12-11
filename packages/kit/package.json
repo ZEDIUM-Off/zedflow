@@ -14,7 +14,7 @@
     "test:attested": "python3 ../../scripts/testing/attest.py kit --check"
   },
   "dependencies": {
-    "@earendil-works/pi-agent-core": "1.7.0",
+    "@earendil-works/pi-agent-core": "latest",
     "@zf/ai": "workspace:*",
     "@zf/config": "workspace:*",
     "@zf/tools": "workspace:*",

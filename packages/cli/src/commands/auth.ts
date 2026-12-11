@@ -1,7 +1,12 @@
 import { AuthFileStorage, type CredentialStore, formatAuthKey, ModelRegistry } from '@zf/ai';
 import type { DiskScope } from '@zf/config';
 import type { CliFlags, ParsedCliArgs } from '../args/parser.ts';
-import { createTargetedCredentialStore, TerminalAuthInteraction } from './auth-interaction.ts';
+import {
+  createTargetedCredentialStore,
+  getOrCreateDeviceId,
+  TerminalAuthInteraction,
+  toPlainAuthInteraction,
+} from './auth-interaction.ts';
 import { AuthStatusInspector, type AuthTargetFlags, formatAuthStatusHuman } from './auth-status.ts';
 import { type CliContext, parseScopeOption } from './context.ts';
 
@@ -122,8 +127,12 @@ export class AuthCommand {
     const storage = new AuthFileStorage(ctx.paths.authFile(opts.scope));
     const registry = this.#createRegistry(createTargetedCredentialStore(storage, targetKey));
     await registry.loadFromPaths(ctx.paths);
-    const interaction = ctx.authInteraction ?? new TerminalAuthInteraction(ctx.presenter);
-    await registry.piModels.login(provider, 'oauth', interaction);
+    const interaction = toPlainAuthInteraction(
+      ctx.authInteraction ?? new TerminalAuthInteraction(ctx.presenter),
+    );
+    await registry.piModels.login(provider, 'oauth', interaction, {
+      getDeviceId: () => getOrCreateDeviceId(ctx.paths.globalDir),
+    });
     ctx.presenter.data(
       {
         ok: true,

@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import type {
   AuthEvent,
@@ -8,9 +11,14 @@ import type {
 } from '@zf/ai';
 import type { CliPresenter } from '../output/presenter.ts';
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DEVICE_ID_FILE_MODE = 0o600;
+const DEVICE_ID_DIR_MODE = 0o700;
+
 export interface TerminalAuthInteractionOptions {
   readonly input?: NodeJS.ReadableStream;
   readonly output?: NodeJS.WritableStream;
+  readonly signal?: AbortSignal;
 }
 
 const formatAuthEvent = (event: AuthEvent): string => {
@@ -72,22 +80,60 @@ export const createTargetedCredentialStore = (
   },
 });
 
+export const toPlainAuthInteraction = (interaction: AuthInteraction): AuthInteraction => ({
+  ...(interaction.signal !== undefined ? { signal: interaction.signal } : {}),
+  notify: (event: AuthEvent) => {
+    interaction.notify(event);
+  },
+  prompt: (prompt: AuthPrompt) => interaction.prompt(prompt),
+});
+
+export const getOrCreateDeviceId = (globalDir: string): string => {
+  const filePath = join(globalDir, 'device-id');
+  try {
+    const existing = readFileSync(filePath, 'utf8').trim();
+    if (UUID_PATTERN.test(existing)) {
+      return existing;
+    }
+  } catch {
+    // Missing or unreadable device-id file is created below.
+  }
+  const deviceId = randomUUID();
+  mkdirSync(globalDir, { recursive: true, mode: DEVICE_ID_DIR_MODE });
+  writeFileSync(filePath, `${deviceId}\n`, { encoding: 'utf8', mode: DEVICE_ID_FILE_MODE });
+  return deviceId;
+};
+
+const combineSignals = (
+  primary: AbortSignal | undefined,
+  secondary: AbortSignal | undefined,
+): AbortSignal | undefined => {
+  if (primary !== undefined && secondary !== undefined) {
+    return AbortSignal.any([primary, secondary]);
+  }
+  return primary ?? secondary;
+};
+
 export class TerminalAuthInteraction implements AuthInteraction {
   readonly #presenter: CliPresenter;
   readonly #input: NodeJS.ReadableStream;
   readonly #output: NodeJS.WritableStream;
+  public readonly signal?: AbortSignal;
 
   public constructor(presenter: CliPresenter, options: TerminalAuthInteractionOptions = {}) {
     this.#presenter = presenter;
     this.#input = options.input ?? process.stdin;
     this.#output = options.output ?? process.stdout;
+    if (options.signal !== undefined) {
+      this.signal = options.signal;
+    }
   }
 
-  public notify(event: AuthEvent): void {
+  public readonly notify = (event: AuthEvent): void => {
     this.#presenter.text(formatAuthEvent(event));
-  }
+  };
 
-  public async prompt(prompt: AuthPrompt): Promise<string> {
+  public readonly prompt = async (prompt: AuthPrompt): Promise<string> => {
     if (prompt.type === 'select') {
       this.#presenter.text(formatSelectPrompt(prompt));
       const answer = await this.#ask('Select option: ', prompt.signal);
@@ -95,13 +141,14 @@ export class TerminalAuthInteraction implements AuthInteraction {
     }
     const hint = prompt.placeholder !== undefined ? ` (${prompt.placeholder})` : '';
     return (await this.#ask(`${prompt.message}${hint}: `, prompt.signal)).trim();
-  }
+  };
 
   async #ask(question: string, signal: AbortSignal | undefined): Promise<string> {
     const rl = createInterface({ input: this.#input, output: this.#output });
+    const effectiveSignal = combineSignals(this.signal, signal);
     try {
-      return signal !== undefined
-        ? await rl.question(question, { signal })
+      return effectiveSignal !== undefined
+        ? await rl.question(question, { signal: effectiveSignal })
         : await rl.question(question);
     } finally {
       rl.close();

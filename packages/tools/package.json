@@ -14,9 +14,9 @@
     "test:attested": "python3 ../../scripts/testing/attest.py tools --check"
   },
   "dependencies": {
-    "@earendil-works/pi-ai": "1.7.0",
-    "@earendil-works/pi-codemode": "1.7.0",
-    "@earendil-works/pi-coding-agent": "1.7.0",
+    "@earendil-works/pi-ai": "latest",
+    "@earendil-works/pi-codemode": "latest",
+    "@earendil-works/pi-coding-agent": "latest",
     "@zf/config": "workspace:*",
     "typescript": "5.9.3",
     "zod": "4.6.7"
