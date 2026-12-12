@@ -4,11 +4,10 @@ description: Read when resuming an agent run, sharing code between scripts, test
 
 # Work in one run
 
-Send each object below as a separate `codemode` request.
+Send separate `codemode` requests within one [run](../product/terms/run/TERM.md).
 After context loss, start with `{action:'read', file:'.zf/manifest.toon'}`.
 Use `{action:'list'}` for JSON.
 Check the active entry, recent scripts, test results, file names and stored keys before changing anything.
-The virtual files belong to this run, not the host filesystem.
 
 ## Choose what changes
 
@@ -21,7 +20,7 @@ The virtual files belong to this run, not the host filesystem.
 | Inspect a previous script    | `{action:'read', file:'scripts/001-sample.ts'}`                       | Code returns the latest source for this path.                           |
 | Inspect one dependency       | `{action:'read', step:2, file:'lib/score.ts'}`                        | Code reads that file from the exact snapshot, if present.               |
 
-Use a short lowercase slug with hyphens for `name`.
+Use lowercase slugs for `name`.
 Treat `main.ts` as an alias for the active script.
 Sending a new `source` or `files['main.ts']` starts another script, even with the same name.
 Set `action:'check'` explicitly on repairs because entry edits can run code by default.
@@ -30,7 +29,7 @@ Use a unique literal `before` value from `read`.
 ## Share only what you need
 
 Keep a simple task in one snippet.
-Move reusable logic into `lib/`, schemas into `types/` and XState machines into `machines/`.
+Move reusable logic into `lib/`, schemas into `types/` and XState [machines](../product/terms/machine/TERM.md) into `machines/`.
 From scripts and tests, import these modules with `../lib/`, `../types/` or `../machines/`.
 Use `remove` for obsolete shared files.
 Code checks every shared source, including unused modules, before executing the active script.
@@ -69,7 +68,7 @@ Only a successful script commits its pending writes.
 Export a zero-argument `test()` in each `tests/*.test.ts` file.
 Return `true` or nothing on success; throw a specific error on failure.
 Inject fakes for tools, clients, machines and models.
-Code checks the test program and runs selected tests in one disposable VM without live capabilities.
+Code checks the test program and executes selected tests in one disposable VM without live capabilities.
 Code discards test writes.
 Use `file` to focus on one test, then run the full suite before handoff.
 Check `failed` and the individual results.
@@ -85,5 +84,5 @@ Check `failed` and the individual results.
 
 Restoration replaces the active script, shared code and tests without running them.
 It preserves current data, artifacts and plain store keys.
-It restores neither host state nor a live XState actor.
+It restores neither host state nor a live XState [actor](../product/terms/actor/TERM.md).
 Use `reset:true` only to start a new lineage without any previous workspace content.

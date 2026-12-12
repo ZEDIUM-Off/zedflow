@@ -4,12 +4,12 @@ description: Read before you author native child machines, persistence code, or 
 
 # XState v6 guide
 
-Code uses XState v6 as the canonical machine format and execution runtime.
+Code uses XState v6 as the canonical [machine](../product/terms/machine/TERM.md) format and execution runtime.
 The agent reads the pinned local source before implementing a parallel state-machine mechanism.
 
 ## Sources
 
-The agent starts with the [official guide](https://stately.ai/docs/xstate/v6) or `references/stately/xstate/docs/`.
+The agent starts with the [upstream guide](references.md#upstream-references) or `references/stately/xstate/docs/`.
 The agent reads `references/stately/xstate/packages/core/src/durable/index.ts` for durability semantics.
 Read the [reference guide](references.md) for pin inspection and API searches.
 
@@ -22,7 +22,7 @@ Read the [reference guide](references.md) for pin inspection and API searches.
 
 Code saves checkpoints before executing effects.
 Code journals committed results and enforces replay policy during restoration.
-Code restores active async actors and schedules logical timer wakeups.
+Code restores active async [actors](../product/terms/actor/TERM.md) and schedules logical timer wakeups.
 Read the [architecture guide](architecture.md) for disk paths and the clean format break.
 
 ## Native child machines
@@ -32,7 +32,7 @@ The operator references registered source names in `invoke` or `enq.spawn`.
 Code rejects unregistered inline durable child machines because remote restoration requires a registered string `src`.
 
 ```ts
-import { agentMachine } from '@zf/machines/zf-agent';
+import { agentMachine } from '@zf/machines/agent';
 import { setup, types } from 'xstate';
 
 const worker = agentMachine.configure({ autoStop: true });
@@ -65,7 +65,7 @@ export const workflow = setup({
 
 The operator binds kit actors before executing this workflow.
 Code hosts each child `StateMachine` as an independent `DurableRunner` run.
-Code creates one parent run plus one run per child machine, each with its own trace.
+Code creates one parent [run](../product/terms/run/TERM.md) plus one run per child machine, each with its own trace.
 Code routes `enq.sendTo` through durable child execution.
 Code forwards native snapshots when invocation observation or `syncSnapshot: true` requests them.
 
