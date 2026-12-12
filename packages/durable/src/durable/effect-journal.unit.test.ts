@@ -283,3 +283,57 @@ describe('DurableEffectJournal', () => {
     await expect(journal.flush()).rejects.toThrow('partial write failed');
   });
 });
+
+test.each(['resolve', 'reject'])(
+  'closing a journal fences late %s and output while retaining unsafe uncertainty',
+  async (settlement) => {
+    const backend = new MemoryCheckpointBackend();
+    const journal = new DurableEffectJournal({ runId: 'closed', backend });
+    const actor = makeEmittingActor('wf/tool:0');
+    const controls: {
+      finish: (value: string) => void;
+      fail: (error: Error) => void;
+      entered: () => void;
+    } = {
+      finish: () => undefined,
+      fail: () => undefined,
+      entered: () => undefined,
+    };
+    const gate = new Promise<string>((resolve, reject) => {
+      controls.finish = resolve;
+      controls.fail = reject;
+    });
+    const entered = new Promise<void>((resolve) => {
+      controls.entered = resolve;
+    });
+    const execution = journal.runLogic('old', actor, async () => {
+      actor.emitChunk('before');
+      controls.entered();
+      return gate;
+    });
+    const outcome = execution.catch((error: unknown) => error);
+    await entered;
+    await journal.flush({ close: true });
+    const saved = await backend.loadEffects('closed');
+    expect(saved?.entries['old']).toMatchObject({
+      status: 'in_flight',
+      recordedPolicy: 'unsafe',
+      partialOutput: 'before',
+    });
+    const resumed = new DurableEffectJournal({ runId: 'closed', backend });
+    await resumed.load();
+    await expect(resumed.runLogic('old', actor, async () => 'must-not-run')).rejects.toBeInstanceOf(
+      DurableEffectInterruptedError,
+    );
+    const recovered = await backend.loadEffects('closed');
+    actor.emitChunk('late');
+    if (settlement === 'resolve') {
+      controls.finish('late result');
+    } else {
+      controls.fail(new Error('late rejection'));
+    }
+    await outcome;
+    await journal.flush({ close: true });
+    expect(await backend.loadEffects('closed')).toEqual(recovered);
+  },
+);

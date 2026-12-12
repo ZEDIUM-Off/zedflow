@@ -17,8 +17,14 @@
     "format": "vp fmt",
     "lint": "vp check --deny-warnings",
     "typecheck": "tsc --noEmit",
-    "check": "vp check --deny-warnings && tsc --noEmit && vp test run",
-    "zf": "node packages/cli/bin/zf.ts"
+    "check": "pnpm docs:verify && vp check --deny-warnings && tsc --noEmit && vp test run",
+    "zf": "node packages/cli/bin/zf.ts",
+    "docs:dev": "vitepress dev docs",
+    "docs:build": "vitepress build docs",
+    "docs:preview": "vitepress preview docs",
+    "docs:verify": "pnpm docs:build && pnpm pack:cli && bash scripts/docs/verify.sh",
+    "docs:check": "python3 -I scripts/docs/check.py",
+    "pack:cli": "pnpm docs:check && node scripts/pack-cli.ts"
   },
   "dependencies": {
     "@zf/cli": "workspace:*"
@@ -29,15 +35,20 @@
     "@types/node": "24.10.1",
     "@types/proper-lockfile": "4.1.4",
     "@zf/ai": "workspace:*",
+    "@zf/client": "workspace:*",
     "@zf/config": "workspace:*",
     "@zf/durable": "workspace:*",
     "@zf/kit": "workspace:*",
     "@zf/machines": "workspace:*",
+    "@zf/server": "workspace:*",
     "@zf/tools": "workspace:*",
+    "@zf/tui": "workspace:*",
+    "esbuild": "0.27.4",
     "octokit": "5.0.7",
     "proper-lockfile": "4.1.2",
     "typescript": "5.9.3",
     "vite-plus": "1.6.0",
+    "vitepress": "1.6.4",
     "xstate": "6.0.0-beta.11",
     "zod": "4.6.7"
   },

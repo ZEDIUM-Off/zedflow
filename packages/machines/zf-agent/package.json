@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@zf/ai": "workspace:*",
+    "@zf/client": "workspace:*",
     "@zf/config": "workspace:*",
     "@zf/kit": "workspace:*",
     "@zf/tools": "workspace:*",

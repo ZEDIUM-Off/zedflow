@@ -29,6 +29,7 @@ export interface OpenRunContextConfig<TLogic extends AnyActorLogic> {
   readonly signal?: AbortSignal;
   readonly restartLimit?: number;
   readonly persistWithinMs?: number;
+  readonly liveEventCapacity?: number;
   readonly resolveEffectPolicy?: EffectPolicyResolver;
   readonly inspect?: (event: InspectionEvent) => void;
 }
@@ -116,6 +117,9 @@ export const openRunContext = <TLogic extends AnyActorLogic>(
     store: config.store,
     journal,
     waitForTimers: config.waitForTimers,
+    ...(config.liveEventCapacity !== undefined
+      ? { liveEventCapacity: config.liveEventCapacity }
+      : {}),
     onSnapshot: (snapshot) => {
       refs.latestSnapshot = snapshot;
     },

@@ -9,6 +9,7 @@ import { RunDriver, assertActiveRun } from './run-driver.ts';
 import type {
   DurableRunResult,
   DurableRunnerOptions,
+  LiveRunConnection,
   RunExecutionOptions,
   StartRunOptions,
 } from './runner-contract.ts';
@@ -41,6 +42,14 @@ export class DurableRunner {
     return Promise.resolve(new DurableRunner({ ...options, backend }));
   }
 
+  /** Attaches without a lock using the owner's logic object; waiting runs need resume(). */
+  public attach<TLogic extends AnyActorLogic>(
+    runId: string,
+    logic: TLogic,
+  ): LiveRunConnection<TLogic> | undefined {
+    return this.#session.attach(assertValidRunId(runId), logic);
+  }
+
   public async start<TLogic extends AnyActorLogic>(
     options: StartRunOptions<TLogic>,
   ): Promise<DurableRunResult<TLogic>> {
@@ -63,7 +72,7 @@ export class DurableRunner {
     runId: string,
     logic: TLogic,
     event: EventFromLogic<TLogic>,
-    options: RunExecutionOptions = {},
+    options: RunExecutionOptions<TLogic> = {},
   ): Promise<DurableRunResult<TLogic>> {
     return this.#session.run(assertValidRunId(runId), { ...options, logic }, async (context) => {
       const restored = await context.restore();
@@ -90,7 +99,7 @@ export class DurableRunner {
   public async resume<TLogic extends AnyActorLogic>(
     runId: string,
     logic: TLogic,
-    options: RunExecutionOptions = {},
+    options: RunExecutionOptions<TLogic> = {},
   ): Promise<DurableRunResult<TLogic>> {
     return this.#session.run(assertValidRunId(runId), { ...options, logic }, async (context) =>
       this.stepUntilSettled(context, await context.restore()),

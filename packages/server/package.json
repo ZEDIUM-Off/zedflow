@@ -1,0 +1,18 @@
+{
+  "name": "@zf/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vp test run packages/server/",
+    "test:unit": "vp test run packages/server/src/",
+    "test:business": "vp test run packages/server/tests/"
+  },
+  "dependencies": {
+    "@zf/client": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

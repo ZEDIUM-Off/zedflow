@@ -1,3 +1,4 @@
+export { defineStore } from './store.ts';
 export { createClassifyCallActor, ModelClassifyCaller } from './actors/classify-call.ts';
 export type {
   ClassifyActorOptions,
@@ -139,3 +140,5 @@ export {
   type Skill,
 } from './skills/index.ts';
 export { createCodeRevisionTool } from './code/review.ts';
+export { getDocsPath, getSkillsPath, loadZedflowSkills, readDoc } from './handbook.ts';
+export { createProjectModule, type ProjectModuleOptions } from './code/client-module.ts';

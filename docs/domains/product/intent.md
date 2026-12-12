@@ -6,7 +6,7 @@ description: Read before you choose product behavior or assign execution respons
 
 ## Purpose
 
-The operator composes, runs, and inspects durable agentic state machines through Zedflow.
+The operator composes, runs, and inspects durable agentic [machines](terms/machine/TERM.md) through Zedflow.
 Code uses native XState v6 definitions and explicit model, tool, context, budget, and stop choices.
 The operator treats these requirements as intent rather than implementation evidence.
 
@@ -32,16 +32,9 @@ Code caches derived tool schemas separately from operator-authored configuration
 
 The operator composes `agentMachine.configure({ tools, autoStop: true, maxTokens, maxCostUsd })` inside larger workflows.
 Code invokes or spawns child machines through native XState APIs.
-Code persists each child machine as an independent durable run.
+Code persists each child machine as an independent durable [run](terms/run/TERM.md).
 Code exposes child progress through native snapshot observation rather than custom parent notifications.
 Code exposes self usage and recursive tree usage for inspection.
-
-| Term | Definition |
-|---|---|
-| Machine | Code defines a native XState statechart with explicit inputs and outputs. |
-| Machine package | Code exports machines and optional tools through an ordinary npm package. |
-| Run | Code identifies one durable machine execution with its own checkpoint, effects, metadata, and trace. |
-| Request | Code assembles system instructions, messages, tool schemas, and options for one model call. |
 
 Code keeps conversation history, turns, compaction, budgets, and stop conditions inside machine definitions.
 Code defines no conversation session entity in core storage.
