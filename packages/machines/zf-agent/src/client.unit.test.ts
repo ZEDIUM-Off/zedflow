@@ -1,4 +1,4 @@
-import { agentClientDefinition, agentMachine, agentPackage } from '@zf/machines/agent';
+import { agentClientDefinition, agentMachine, agentPackage } from './index.ts';
 import { bindKitActors, createFakeKitActors } from '@zf/kit';
 import { type ModelCatalog } from '@zf/ai';
 import { expect, test } from 'vite-plus/test';

@@ -74,7 +74,7 @@ The agent regenerates attestations after the final source, configuration, and te
 Code refuses incomplete, skipped, failed, or changing-input runs.
 
 ```sh
-for scope in config ai tools kit durable cli machines machines/zf-agent tests; do
+for scope in config ai tools client kit durable server tui cli machines machines/zf-agent tests; do
   python3 scripts/testing/attest.py "$scope" || exit 1
 done
 ```
