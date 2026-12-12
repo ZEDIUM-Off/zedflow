@@ -47,3 +47,11 @@ export type {
   RunListQuery,
   EffectSummary,
 } from './commands/runs-reader.ts';
+export {
+  LocalExecutionClient,
+  type LocalRunRequest,
+  type RunSummaryPayload,
+} from './client/local-execution.ts';
+export { exposedHost, type HostGrants } from './client/grants.ts';
+export { globalHost, registeredProjects, requireProject } from './client/projects.ts';
+export { clientRequest } from './client/request.ts';

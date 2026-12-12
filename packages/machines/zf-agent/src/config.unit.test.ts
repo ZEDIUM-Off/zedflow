@@ -1,3 +1,4 @@
+import { ModelRegistry, RegistryModelCatalog } from '@zf/ai';
 import { ConfigValidationError } from '@zf/config';
 import { describe, expect, test } from 'vite-plus/test';
 import { agentConfigSchema, defaultAgentConfig, parseAgentConfig } from './config.ts';
@@ -6,7 +7,7 @@ describe('agentConfigSchema', () => {
   test('provides complete defaults and accepts model references', () => {
     expect(parseAgentConfig({})).toEqual(defaultAgentConfig);
     expect(defaultAgentConfig).toMatchObject({
-      model: 'anthropic/claude-sonnet-4-5',
+      model: 'anthropic/claude-sonnet-4-6',
       thinking: 'off',
       systemPrompt: '',
       maxTurns: 12,
@@ -60,4 +61,9 @@ test('defaultModel is an overridable initial choice while fixed selection is opt
       modelSelection: 'fixed',
     }),
   ).toMatchObject({ model: 'local/explicit', modelSelection: 'fixed' });
+});
+
+test('the built-in initial selection resolves to a registered chat model without credentials', () => {
+  const catalog = new RegistryModelCatalog(new ModelRegistry());
+  expect(catalog.resolve(defaultAgentConfig.model)).toMatchObject({ enabled: true, type: 'chat' });
 });

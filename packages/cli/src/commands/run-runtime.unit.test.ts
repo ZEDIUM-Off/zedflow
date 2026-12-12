@@ -64,7 +64,7 @@ describe('RunRuntimeBuilder', () => {
       entry,
       parseCliArgs(['run', 'agent']).flags,
     );
-    expect(defaults.config['model']).toBe('anthropic/claude-sonnet-4-5');
+    expect(defaults.config['model']).toBe('anthropic/claude-sonnet-4-6');
   });
 
   test('resolves TS durable settings and binds nested machine actors recursively', async () => {

@@ -58,3 +58,22 @@ test('releases synchronous first matches and delayed subscriptions after abort',
   await release;
   expect(stop).toHaveBeenCalledTimes(2);
 });
+
+test('publishes the actual read, wait and event declarations without leaking host properties', () => {
+  const client = {
+    ...host(async () => () => {}),
+    send: async () => ({ status: 'applied' as const, persisted: true }),
+  };
+  const zedflow = createProjectModule(client, {
+    projectId: 'private-id',
+    runIds: ['child'],
+    commands: { child: ['GO'] },
+  });
+  const sdk = bindSdkModules({ zedflow });
+  expect(sdk.declaration).not.toContain('private-id');
+  expect(sdk.describe('zedflow.runs.read')).toContain('data: { [key: string]: unknown; }');
+  expect(sdk.describe('zedflow.runs.read')).toContain('events: Array<string>');
+  expect(sdk.describe('zedflow.runs.waitFor')).toContain('timeoutMs: number');
+  expect(sdk.describe('zedflow.runs.send')).toContain('type: string');
+  expect(sdk.describe('zedflow.runs.send')).toContain('persisted: boolean');
+});

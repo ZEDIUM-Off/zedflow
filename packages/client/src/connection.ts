@@ -8,12 +8,13 @@ export interface RunConnection {
   readonly disconnect: Unsubscribe;
 }
 
-/** Subscribe before reading: the host sends an initial snapshot as part of attachment. */
+/** Optional observer receives the initial snapshot and fragments even before subscribe resolves. */
 export const connectRun = async (
   client: ZedflowClient,
   target: RunTarget,
+  observe?: (update: RunUpdate) => void,
 ): Promise<RunConnection> => {
-  const connection = new RunObserver(target);
+  const connection = new RunObserver(target, observe);
   const unsubscribe = await client.subscribe(target, connection.receive);
   try {
     return connection.open(unsubscribe);
@@ -36,12 +37,20 @@ class RunObserver {
     };
   }, this.#lifetime.signal);
 
-  public constructor(target: RunTarget) {
+  public constructor(target: RunTarget, observe?: (update: RunUpdate) => void) {
     this.#target = target;
+    if (observe) {
+      const stop = this.#updates.subscribe(observe);
+      this.#lifetime.signal.addEventListener('abort', stop, { once: true });
+    }
   }
 
   public readonly receive = (update: RunUpdate): void => {
     if (this.#lifetime.signal.aborted || this.#invalid) {
+      return;
+    }
+    if (!this.#current && update.type !== 'snapshot') {
+      this.#fail('Missing initial run snapshot');
       return;
     }
     if (update.type !== 'snapshot' || this.#accept(update.view)) {

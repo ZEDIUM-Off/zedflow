@@ -262,3 +262,13 @@ describe('ConfigResolver model policy intersection', () => {
     ).toBe('local/explicit');
   });
 });
+
+test('keeps global project paths out of resolved machine input', () => {
+  const globalConfig = parseZedflowConfig({ projects: { sample: '../private' }, thinking: 'low' });
+  expect(globalConfig.projects).toEqual({ sample: '../private' });
+  const result = new ConfigResolver().resolve({
+    globalConfig,
+    schema: z.record(z.string(), z.unknown()),
+  });
+  expect(result.value).toEqual({ thinking: 'low' });
+});
