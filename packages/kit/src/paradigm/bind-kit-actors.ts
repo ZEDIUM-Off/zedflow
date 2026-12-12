@@ -1,3 +1,4 @@
+import { bindCodeCall, configureCodeCall, type CodeCallOptions } from '../code/index.ts';
 import { type AnyActorLogic, type AnyStateMachine, StateMachine } from 'xstate';
 import { createClassifyCallActor } from '../actors/classify-call.ts';
 import { createImageCallActor } from '../actors/image-call.ts';
@@ -34,6 +35,10 @@ export const toolCall = tagPlaceholder(
   'toolCall',
 );
 
+export const codeCall = Object.assign(tagPlaceholder(configureCodeCall(), 'codeCall'), {
+  configure: (options: CodeCallOptions) => tagPlaceholder(configureCodeCall(options), 'codeCall'),
+});
+
 const readPlaceholder = (logic: AnyActorLogic): KitActorKind | undefined => {
   if (!(KIT_ACTOR_PLACEHOLDER in logic)) {
     return undefined;
@@ -42,6 +47,7 @@ const readPlaceholder = (logic: AnyActorLogic): KitActorKind | undefined => {
   return kind === 'modelCall' ||
     kind === 'classifyCall' ||
     kind === 'imageCall' ||
+    kind === 'codeCall' ||
     kind === 'toolCall'
     ? kind
     : undefined;
@@ -59,7 +65,12 @@ export function bindKitActors(
   const bound: Record<string, AnyActorLogic> = {};
   for (const [name, logic] of Object.entries(machine.sources.actors)) {
     const kind = readPlaceholder(logic);
-    const replacement = kind === undefined ? undefined : actors[kind];
+    const replacement =
+      kind === 'codeCall'
+        ? bindCodeCall(logic, actors.codeCall)
+        : kind === undefined
+          ? undefined
+          : actors[kind];
     const next =
       replacement ?? (logic instanceof StateMachine ? bindKitActors(logic, actors) : logic);
     if (next !== logic) {

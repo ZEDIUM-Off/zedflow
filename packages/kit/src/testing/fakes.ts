@@ -1,3 +1,4 @@
+import type { CodeCallOptions } from '../code/index.ts';
 import type { ZedflowTool } from '@zf/tools';
 import type { ModelCallDelta } from '../actors/types.ts';
 import { createKitActors, type KitActors } from '../paradigm/kit-services.ts';
@@ -16,6 +17,7 @@ export { ScriptedToolExecutor } from './scripted-tool-executor.ts';
 export type { ScriptedToolHandler, ScriptedToolOutcome } from './scripted-tool-executor.ts';
 
 export interface FakeKitActorsOptions {
+  readonly code?: CodeCallOptions;
   readonly tools?: readonly ZedflowTool[];
   readonly modelResponses?: readonly ScriptedModelStep[];
   readonly classifyResponses?: readonly ScriptedClassifyStep[];
@@ -42,6 +44,7 @@ export const createFakeKitActors = (options: FakeKitActorsOptions = {}): FakeKit
     classifyCaller,
     imageCaller,
     toolExecutor,
+    code: { tools: options.tools ?? [], ...options.code },
     ...(options.onModelDelta !== undefined ? { onModelDelta: options.onModelDelta } : {}),
   });
   return { actors, modelCaller, classifyCaller, imageCaller, toolExecutor };
