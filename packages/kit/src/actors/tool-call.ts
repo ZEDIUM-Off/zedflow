@@ -19,6 +19,7 @@ export interface ToolExecuteOptions {
 }
 
 export interface ToolExecutor {
+  readonly tools?: readonly ZedflowTool[];
   readonly execute: (input: ToolCallInput, options?: ToolExecuteOptions) => Promise<ToolCallResult>;
 }
 
@@ -82,6 +83,10 @@ export class DirectToolExecutor implements ToolExecutor {
   public constructor(options: DirectToolExecutorOptions) {
     this.#tools = new Map(options.tools.map((tool) => [tool.name, tool]));
     this.#options = options;
+  }
+
+  public get tools(): readonly ZedflowTool[] {
+    return this.#options.tools;
   }
 
   public async execute(

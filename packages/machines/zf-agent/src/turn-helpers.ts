@@ -5,7 +5,10 @@ import {
   RequestAssembler,
   type RequestMessage,
   SystemPromptElement,
-  type ToolCallInput,
+  type CodeCallInput,
+  SkillsElement,
+  codemodeSpec,
+  type Skill,
   type ToolCallResult,
 } from '@zf/kit';
 import type { AgentConfigureInput, AgentContext } from './config.ts';
@@ -13,23 +16,38 @@ import type { AgentConfigureInput, AgentContext } from './config.ts';
 export const buildAgentModelCallInput = (
   context: AgentContext,
   buildRequest?: AgentConfigureInput['buildRequest'],
-): ModelCallInput => ({
-  modelRef: context.model,
-  thinkingLevel: context.thinking,
-  request: buildRequest
-    ? buildRequest(context)
-    : new RequestAssembler([
-        new SystemPromptElement(context.systemPrompt, 'system'),
-        new HistoryElement(context.messages, 'history'),
-        {
-          id: 'tools',
-          section: 'tools',
-          render: (draft) => ({ ...draft, tools: [...context.toolSpecs] }),
-        },
-      ]).assemble(),
-});
+  skills: readonly Skill[] = [],
+): ModelCallInput => {
+  const request =
+    buildRequest?.(context) ??
+    new RequestAssembler([
+      new SystemPromptElement(context.systemPrompt, 'system'),
+      new HistoryElement(context.messages, 'history'),
+    ]).assemble();
+  const additions = new RequestAssembler([
+    new SkillsElement(skills),
+    {
+      id: 'codemode',
+      section: 'tools',
+      render: (draft) => ({ ...draft, tools: [codemodeSpec] }),
+    },
+  ]).assemble();
+  return {
+    modelRef: context.model,
+    thinkingLevel: context.thinking,
+    request: {
+      ...request,
+      systemPrompt: [request.systemPrompt, additions.systemPrompt].filter(Boolean).join('\n\n'),
+      tools: additions.tools,
+      provenance: [
+        ...request.provenance.filter((p) => p.section !== 'tools'),
+        ...additions.provenance,
+      ],
+    },
+  };
+};
 
-export const selectNextAgentToolCall = (context: AgentContext): ToolCallInput => {
+export const selectNextAgentToolCall = (context: AgentContext): CodeCallInput => {
   const call = context.pendingToolCalls[0];
   const allowlist = context.toolSpecs.map((tool) => tool.name);
   return {
@@ -37,6 +55,13 @@ export const selectNextAgentToolCall = (context: AgentContext): ToolCallInput =>
     name: call?.name ?? 'unknown',
     arguments: call?.arguments ?? {},
     allowlist,
+    specs: context.toolSpecs,
+    ...(context.revision ? { revision: context.revision } : {}),
+    budget: {
+      tokens: context.maxTokens === null ? null : context.maxTokens - context.usage.totalTokens,
+      cost: context.maxCostUsd === null ? null : context.maxCostUsd - context.usage.costUsd,
+      calls: context.maxTurns - context.modelCalls,
+    },
   };
 };
 
