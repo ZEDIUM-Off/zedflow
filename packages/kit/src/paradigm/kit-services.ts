@@ -1,3 +1,4 @@
+import { configureCodeCall, type CodeActor, type CodeCallOptions } from '../code/index.ts';
 import type { AsyncActorLogic } from 'xstate';
 import {
   type ClassifyCaller,
@@ -29,6 +30,7 @@ import type {
 } from '../actors/types.ts';
 
 interface KitActorEntries {
+  readonly codeCall: CodeActor;
   readonly modelCall: AsyncActorLogic<ModelCallResult, ModelCallInput, ModelCallActorEvent>;
   readonly classifyCall: AsyncActorLogic<ClassifyCallResult, ClassifyCallInput>;
   readonly imageCall: AsyncActorLogic<ImageCallResult, ImageCallInput>;
@@ -40,6 +42,7 @@ export type KitActors = {
 };
 
 export interface CreateKitActorsInput {
+  readonly code?: CodeCallOptions;
   readonly modelCaller: ModelCaller;
   readonly classifyCaller?: ClassifyCaller;
   readonly imageCaller?: ImageCaller;
@@ -57,10 +60,20 @@ export const createKitActors = (input: CreateKitActorsInput): KitActors => {
   const modelOptions = input.onModelDelta !== undefined ? { onDelta: input.onModelDelta } : {};
   const classifyCaller = input.classifyCaller ?? new ModelClassifyCaller(input.modelCaller);
   const imageCaller = input.imageCaller ?? createUnconfiguredImageCaller();
-  return {
+  const actors = {
     modelCall: createModelCallActor(input.modelCaller, modelOptions),
     classifyCall: createClassifyCallActor(classifyCaller),
     imageCall: createImageCallActor(imageCaller),
+  };
+  return {
+    ...actors,
+    codeCall: configureCodeCall({
+      actors,
+      ...(input.toolExecutor
+        ? { toolExecutor: input.toolExecutor, tools: input.toolExecutor.tools ?? [] }
+        : {}),
+      ...input.code,
+    }),
     toolCall: createToolCallActor(
       input.toolExecutor ?? {
         execute: async () => {

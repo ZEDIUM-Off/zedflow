@@ -43,8 +43,9 @@ export class RunRuntimeBuilder {
     const parsed = { ...parseCliArgs(['run', entry.id]), flags };
     const { value: config } = await this.#store.resolveEntry(ctx, parsed, entry);
     const { logic: rawLogic, ...machine } = prepareRuntimeMachine(entry, config, flags.tools);
+    const durable = resolveDurable(ctx, config, flags);
     const actors = {
-      ...(await this.#actorFactory.build(ctx, entry.id, config, machine.tools)),
+      ...(await this.#actorFactory.build(ctx, entry.id, config, machine.tools, durable.runsDir)),
       ...ctx.kitActors,
     };
     const logic = rawLogic instanceof StateMachine ? bindKitActors(rawLogic, actors) : rawLogic;
@@ -52,7 +53,7 @@ export class RunRuntimeBuilder {
       config,
       logic,
       ...machine,
-      ...resolveDurable(ctx, config, flags),
+      ...durable,
     };
   }
 }

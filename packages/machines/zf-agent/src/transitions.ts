@@ -1,4 +1,4 @@
-import type { ModelCallResult, RequestMessage, ToolCallResult } from '@zf/kit';
+import type { ModelCallResult, RequestMessage, CodeCallResult } from '@zf/kit';
 import type { AgentContext } from './config.ts';
 import { accumulateAgentUsage, agentLimitReason } from './budgets.ts';
 import {
@@ -122,15 +122,28 @@ export const handleModelDone = (
 
 export const handleToolDone = (
   context: AgentContext,
-  output: ToolCallResult,
-): AgentTransition<'callingModel' | 'executingTools'> => {
+  output: CodeCallResult,
+): AgentTransition<'callingModel' | 'executingTools' | '#agent.stopped'> => {
   const messages = appendToolResultMessage(context.messages, output);
   const toolCallsExecuted = context.toolCallsExecuted + 1;
+  const update = {
+    ...(output.revision ? { revision: output.revision } : {}),
+    usage: (output.usage ?? []).reduce(accumulateAgentUsage, context.usage),
+    modelCalls: context.modelCalls + (output.usage?.length ?? 0),
+  };
+  const stopReason = agentLimitReason({ ...context, ...update });
+  if (stopReason) {
+    return {
+      target: '#agent.stopped',
+      context: { ...update, messages, pendingToolCalls: [], toolCallsExecuted, stopReason },
+    };
+  }
   const remaining = context.pendingToolCalls.slice(1);
   if (context.queuedSteering.length > 0) {
     return {
       target: 'callingModel',
       context: {
+        ...update,
         messages: consumeQueuedSteering(messages, context.queuedSteering),
         pendingToolCalls: [],
         queuedSteering: [],
@@ -142,10 +155,13 @@ export const handleToolDone = (
     return {
       target: 'executingTools',
       reenter: true,
-      context: { messages, pendingToolCalls: remaining, toolCallsExecuted },
+      context: { ...update, messages, pendingToolCalls: remaining, toolCallsExecuted },
     };
   }
-  return { target: 'callingModel', context: { messages, pendingToolCalls: [], toolCallsExecuted } };
+  return {
+    target: 'callingModel',
+    context: { ...update, messages, pendingToolCalls: [], toolCallsExecuted },
+  };
 };
 
 export const handleCompaction = (context: AgentContext): AgentTransition<'turn' | 'idle'> => {
@@ -155,6 +171,7 @@ export const handleCompaction = (context: AgentContext): AgentTransition<'turn' 
     return {
       target: 'turn',
       context: {
+        ...update,
         messages: consumeQueuedSteering(messages, context.queuedSteering),
         queuedSteering: [],
         pendingToolCalls: [],

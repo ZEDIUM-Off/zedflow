@@ -33,6 +33,7 @@ export const toCodemodeTool = (tool: ZedflowTool): CodemodeTool => ({
   name: tool.name,
   description: tool.description,
   inputSchema: { ...tool.inputSchema },
+  outputSchema: { ...tool.outputSchema },
   execute: async (args: unknown, context: CodemodeToolContext): Promise<unknown> => {
     const toolCallId = `codemode-${tool.name}-${Date.now()}`;
     const result = await tool.execute(args, createToolRunContext(toolCallId, context.signal));

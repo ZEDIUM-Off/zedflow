@@ -16,7 +16,17 @@ const expectedPackageDependencies: Record<string, readonly string[]> = {
     'zod',
   ],
   // Layer 2 (XState v6)
-  kit: ['@earendil-works/pi-agent-core', '@zf/ai', '@zf/config', '@zf/tools', 'xstate', 'zod'],
+  kit: [
+    '@earendil-works/pi-agent-core',
+    '@toon-format/toon',
+    'd3-dsv',
+    'esbuild',
+    '@zf/ai',
+    '@zf/config',
+    '@zf/tools',
+    'xstate',
+    'zod',
+  ],
   durable: ['@zf/config', 'proper-lockfile', 'xstate'],
   // Layer 3 (CLI centralizer)
   cli: [

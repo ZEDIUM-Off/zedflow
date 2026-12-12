@@ -4,7 +4,7 @@ import type { AssembledRequest, ImageAttachment, ModelToolCall } from '../reques
 
 export type { ImageAttachment, ModelToolCall };
 
-export type KitActorKind = 'modelCall' | 'classifyCall' | 'imageCall' | 'toolCall';
+export type KitActorKind = 'modelCall' | 'classifyCall' | 'imageCall' | 'toolCall' | 'codeCall';
 
 export interface ModelUsage {
   readonly inputTokens: number;

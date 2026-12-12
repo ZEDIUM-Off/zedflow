@@ -5,7 +5,13 @@ import {
   type ThinkingLevel,
   thinkingLevelSchema,
 } from '@zf/config';
-import type { AssembledRequest, ModelToolCall, RequestMessage, RequestToolSpec } from '@zf/kit';
+import type {
+  CodeCallOptions,
+  AssembledRequest,
+  ModelToolCall,
+  RequestMessage,
+  RequestToolSpec,
+} from '@zf/kit';
 import type { ZedflowTool } from '@zf/tools';
 import { z } from 'zod';
 
@@ -30,7 +36,7 @@ export const parseAgentConfig = (input: unknown): AgentConfig =>
   parseWithSchema(agentConfigSchema, input);
 export const defaultAgentConfig: Readonly<AgentConfig> = Object.freeze(parseAgentConfig({}));
 
-export interface AgentConfigureInput extends AgentConfigInput {
+export interface AgentConfigureInput extends AgentConfigInput, Omit<CodeCallOptions, 'tools'> {
   readonly tools?: readonly ZedflowTool[];
   readonly buildRequest?: (context: AgentContext) => AssembledRequest;
 }
@@ -56,6 +62,7 @@ export interface AgentContext {
   readonly model: ModelReference;
   readonly thinking: ThinkingLevel;
   readonly systemPrompt: string;
+  readonly revision?: string;
   readonly toolSpecs: readonly RequestToolSpec[];
   /** Cumulative model-call limit, including tool and steering iterations. */
   readonly maxTurns: number;
@@ -76,6 +83,7 @@ export interface AgentContext {
   readonly stopReason: AgentStopReason;
 }
 export interface AgentOutput {
+  readonly revision?: string;
   readonly lastError?: string | null;
   readonly turnCount: number;
   readonly lastReply: string;
