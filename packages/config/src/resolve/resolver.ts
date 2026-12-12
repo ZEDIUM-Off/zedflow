@@ -17,6 +17,7 @@ export interface CascadeLayer {
 export interface ResolveInput<TOutput> {
   readonly schema: ZodType<TOutput>;
   readonly machineId?: string | undefined;
+  readonly schemaModelExplicit?: boolean | undefined;
   readonly schemaDefaults?: Readonly<Record<string, unknown>> | undefined;
   readonly globalConfig?: ZedflowConfigInput | undefined;
   readonly globalSource?: string | undefined;
@@ -76,18 +77,23 @@ const buildCascadeLayers = <TOutput>(input: ResolveInput<TOutput>): readonly Cas
   ];
 };
 
-const applyModelDefault = (merged: Record<string, unknown>, tracker: ProvenanceTracker): void => {
-  const origin = tracker.get(typeof merged['model'] === 'object' ? 'model.provider' : 'model');
+const modelOriginKey = (name: string, value: unknown): string =>
+  typeof value === 'object' ? `${name}.provider` : name;
+
+const applyModelDefault = (
+  merged: Record<string, unknown>,
+  tracker: ProvenanceTracker,
+  schemaModelExplicit = false,
+): void => {
+  const origin = tracker.get(modelOriginKey('model', merged['model']));
   if (
     merged['defaultModel'] === undefined ||
-    (merged['model'] !== undefined && origin?.level !== 'schema-default')
+    (merged['model'] !== undefined && (schemaModelExplicit || origin?.level !== 'schema-default'))
   ) {
     return;
   }
   merged['model'] = merged['defaultModel'];
-  const source = tracker.get(
-    typeof merged['defaultModel'] === 'object' ? 'defaultModel.provider' : 'defaultModel',
-  );
+  const source = tracker.get(modelOriginKey('defaultModel', merged['defaultModel']));
   if (source) {
     tracker.record({ model: merged['model'] }, source);
   }
@@ -110,7 +116,7 @@ export class ConfigResolver {
       merged = mergeRecords(merged, layer.values);
       tracker.record(layer.values, layer.origin);
     }
-    applyModelDefault(merged, tracker);
+    applyModelDefault(merged, tracker, input.schemaModelExplicit);
     const parsed = input.schema.safeParse(merged);
     if (!parsed.success) {
       throw this.#validationError(parsed.error, tracker);

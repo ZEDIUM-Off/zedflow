@@ -48,5 +48,9 @@ export type {
   ZedflowConfig,
   ZedflowConfigInput,
 } from './schema/zedflow-config.ts';
-export { modelCatalogSchema, modelSelectionSchema } from './schema/model-policy.ts';
+export {
+  intersectModelCatalogConfig,
+  modelCatalogSchema,
+  modelSelectionSchema,
+} from './schema/model-policy.ts';
 export type { ModelCatalogConfig, ModelSelection } from './schema/model-policy.ts';

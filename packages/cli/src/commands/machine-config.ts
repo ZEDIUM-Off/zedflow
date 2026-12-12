@@ -1,13 +1,13 @@
-import { mergeRecords, parseWithSchema } from '@zf/config';
-import type { ModelCatalog } from '@zf/ai';
-import { agentConfigSchema, type AgentMachine } from '@zf/machines/agent';
-import { StateMachine, type AnyActorLogic } from 'xstate';
+import { mergeRecords, parseWithSchema, type ResolveInput } from '@zf/config';
+import { agentConfigSchema } from '@zf/machines/agent';
+import type { AnyActorLogic } from 'xstate';
 import { z, type ZodType } from 'zod';
 import type { DiscoveredMachine } from '../discovery/catalog.ts';
 import { isRecord } from '../loader/ts-loader.ts';
 
 export interface MachineConfigContract {
   readonly schema: ZodType;
+  readonly modelExplicit?: boolean;
   readonly defaults: Readonly<Record<string, unknown>>;
 }
 
@@ -54,9 +54,20 @@ const readLogicConfigContract = (
     return withSchemaDefaults({ schema: logic['configSchema'], defaults: {} });
   }
   if (isRecord(logic) && isRecord(logic['agentConfig'])) {
-    return { schema: agentConfigSchema, defaults: logic['agentConfig'] };
+    return {
+      schema: agentConfigSchema,
+      defaults: logic['agentConfig'],
+      modelExplicit: logic['agentModelExplicit'] === true,
+    };
   }
   return undefined;
+};
+
+export const readMachineResolutionDefaults = (
+  entry: DiscoveredMachine | undefined,
+): Pick<ResolveInput<unknown>, 'schemaDefaults' | 'schemaModelExplicit'> => {
+  const contract = readMachineConfigContract(entry);
+  return { schemaDefaults: contract?.defaults, schemaModelExplicit: contract?.modelExplicit };
 };
 
 export const parseMachineConfig = (
@@ -89,31 +100,4 @@ export const instantiateMachine = (
   return logic;
 };
 
-/** Bind only the agent's runtime host catalog; never serialize it as configuration. */
-export const bindMachineCatalog = (
-  logic: AnyActorLogic,
-  catalog: ModelCatalog | undefined,
-): AnyActorLogic => {
-  if (!catalog) {
-    return logic;
-  }
-  if (isAgentMachine(logic)) {
-    return logic.configure({ catalog });
-  }
-  return logic instanceof StateMachine
-    ? logic.provide({
-        actors: Object.fromEntries(
-          Object.entries(logic.sources.actors).map(([name, child]) => [
-            name,
-            bindMachineCatalog(child, catalog),
-          ]),
-        ),
-      })
-    : logic;
-};
-
-const isAgentMachine = (logic: AnyActorLogic): logic is AgentMachine =>
-  isRecord(logic) &&
-  logic['id'] === 'agent' &&
-  isRecord(logic['agentConfig']) &&
-  typeof logic['configure'] === 'function';
+export { bindMachineCatalog } from './machine-model-catalog.ts';

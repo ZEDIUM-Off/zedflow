@@ -114,3 +114,85 @@ describe('CLI model configuration binding', () => {
     }
   });
 });
+
+test('CLI defaults preserve an explicit derivative model and cannot widen definition restrictions', async () => {
+  const ws = await workspace();
+  try {
+    await writeFile(
+      join(ws.cwd, 'zedflow.config.ts'),
+      `
+      import { agentMachine } from '@zf/machines/agent';
+      export default {
+        defaultModel: 'local/global',
+        machines: { custom: agentMachine.configure({
+          model: 'local/project', modelSelection: 'fixed',
+          modelCatalog: { models: ['local/project', 'local/cli'] }
+        }) },
+        machineConfigs: { custom: { autoStop: true, modelSelection: 'selectable',
+          modelCatalog: { models: ['local/project', 'local/cli', 'local/disabled'] } } }
+      };
+    `,
+    );
+    const fake = createFakeKitActors({ modelResponses: [{ text: 'explicit definition' }] });
+    expect(
+      await run(ws, ['run', 'custom', '--ephemeral', '--prompt', 'hello', '--json'], fake.actors),
+    ).toMatchObject({ code: 0, stderr: '' });
+    expect(fake.modelCaller.calls.map((call) => call.modelRef)).toEqual(['local/project']);
+    const explicit = createFakeKitActors({ modelResponses: [{ text: 'CLI explicit' }] });
+    expect(
+      await run(
+        ws,
+        ['run', 'custom', '--ephemeral', '--prompt', 'hello', '--model', 'local/cli', '--json'],
+        explicit.actors,
+      ),
+    ).toMatchObject({ code: 0, stderr: '' });
+    expect(explicit.modelCaller.calls[0]?.modelRef).toEqual({ provider: 'local', id: 'cli' });
+    const denied = createFakeKitActors();
+    const result = await run(
+      ws,
+      ['run', 'custom', '--ephemeral', '--prompt', 'hello', '--model', 'local/disabled', '--json'],
+      denied.actors,
+    );
+    expect(result.code).toBe(1);
+    expect(`${result.stdout}${result.stderr}`).toContain('disabled');
+    expect(denied.modelCaller.calls).toHaveLength(0);
+  } finally {
+    await rm(ws.root, { recursive: true, force: true });
+  }
+});
+
+test('global catalog remains restrictive when project and CLI request broader allowlists', async () => {
+  const ws = await workspace();
+  try {
+    await writeFile(
+      join(ws.globalDir, 'zedflow.config.ts'),
+      `export default {
+      modelCatalog: { models: ['local/agent'], disabled: ['local/disabled'] }
+    };`,
+    );
+    const fake = createFakeKitActors();
+    const result = await run(
+      ws,
+      [
+        'run',
+        'agent',
+        '--ephemeral',
+        '--prompt',
+        'hello',
+        '--model',
+        'local/cli',
+        '--config',
+        JSON.stringify({
+          modelCatalog: { models: ['local/agent', 'local/cli'], disabled: [] },
+        }),
+        '--json',
+      ],
+      fake.actors,
+    );
+    expect(result.code).toBe(1);
+    expect(`${result.stdout}${result.stderr}`).toContain('disabled');
+    expect(fake.modelCaller.calls).toHaveLength(0);
+  } finally {
+    await rm(ws.root, { recursive: true, force: true });
+  }
+});

@@ -199,3 +199,66 @@ describe('ConfigResolver model defaults', () => {
     ).toEqual({ provider: 'local', id: 'explicit' });
   });
 });
+
+describe('ConfigResolver model policy intersection', () => {
+  const schema = z.record(z.string(), z.unknown());
+
+  test('definition, global, project, env and CLI restrictions only narrow; fixed cannot be relaxed', () => {
+    const resolved = new ConfigResolver().resolve({
+      schema,
+      machineId: 'agent',
+      schemaDefaults: {
+        model: 'local/a',
+        modelSelection: 'fixed',
+        modelCatalog: { providers: ['local'], models: ['local/a', 'local/b', 'local/c'] },
+      },
+      globalConfig: {
+        modelCatalog: { providers: ['local', 'remote'], disabled: ['local/b'] },
+        machineConfigs: { agent: { modelCatalog: { disabled: ['local/c'] } } },
+      },
+      projectConfig: {
+        defaults: { modelCatalog: { disabled: ['local/d'] }, modelSelection: 'selectable' },
+        modelCatalog: { disabled: [] },
+        machineConfigs: { agent: { modelCatalog: {} } },
+      },
+      envOverrides: { modelCatalog: { models: ['local/a', 'local/b', 'remote/a'] } },
+      cliOverrides: {
+        modelCatalog: { providers: ['local', 'remote'] },
+        modelSelection: 'selectable',
+      },
+    });
+    expect(resolved.value).toMatchObject({
+      modelSelection: 'fixed',
+      modelCatalog: {
+        providers: ['local'],
+        models: ['local/a', 'local/b'],
+        disabled: ['local/b', 'local/c', 'local/d'],
+      },
+    });
+  });
+
+  test('list modifiers and empty allowlists cannot expand catalog policy', () => {
+    for (const providers of [[], ['+remote'], ['local', '+remote']]) {
+      const resolved = new ConfigResolver().resolve({
+        schema,
+        globalConfig: { modelCatalog: { providers: ['local'] } },
+        projectConfig: { modelCatalog: { providers } },
+        cliOverrides: { modelCatalog: {} },
+      });
+      expect(resolved.value['modelCatalog']).toEqual({
+        providers: providers.includes('local') ? ['local'] : [],
+      });
+    }
+  });
+
+  test('definition explicit model is not a schema fallback for defaultModel', () => {
+    expect(
+      new ConfigResolver().resolve({
+        schema,
+        schemaDefaults: { model: 'local/explicit' },
+        schemaModelExplicit: true,
+        globalConfig: { defaultModel: 'local/default' },
+      }).value['model'],
+    ).toBe('local/explicit');
+  });
+});

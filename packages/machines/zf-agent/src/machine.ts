@@ -1,9 +1,8 @@
-import { intersectModelCatalogs } from '@zf/ai';
 import { defineMachinePackage, codeCall } from '@zf/kit';
-import { defineConfig } from '@zf/config';
+import { defineConfig, intersectModelCatalogConfig } from '@zf/config';
 import type { ZedflowTool } from '@zf/tools';
 import { agentSetup, buildAgentOutput } from './setup.ts';
-import { AgentModelPolicy } from './model-policy.ts';
+import { AgentModelPolicy, mergeAgentConfig } from './model-policy.ts';
 import type { AgentConfig, AgentConfigureInput, AgentContext, AgentInput } from './config.ts';
 import { agentConfigSchema, defaultAgentConfig, parseAgentConfig } from './config.ts';
 import {
@@ -27,8 +26,10 @@ class AgentDefinition {
   readonly #config: AgentConfigureInput;
 
   readonly #defaults: AgentConfig;
+  readonly #modelExplicit: boolean;
   readonly #policy: AgentModelPolicy;
-  public constructor(config: AgentConfigureInput, defaults: AgentConfig) {
+  public constructor(config: AgentConfigureInput, defaults: AgentConfig, modelExplicit: boolean) {
+    this.#modelExplicit = modelExplicit;
     this.#policy = new AgentModelPolicy(config);
     this.#defaults = defaults;
     this.#config = config;
@@ -39,10 +40,15 @@ class AgentDefinition {
       ...this.#defaults,
       tools: this.#config.tools ?? [],
       ...input,
+      modelCatalog: intersectModelCatalogConfig(this.#defaults.modelCatalog, input.modelCatalog),
+      modelSelection:
+        this.#defaults.modelSelection === 'fixed'
+          ? 'fixed'
+          : (input.modelSelection ?? this.#defaults.modelSelection),
       model:
         input.model !== undefined
           ? input.model
-          : input.defaultModel !== undefined
+          : !this.#modelExplicit && input.defaultModel !== undefined
             ? input.defaultModel
             : this.#defaults.model,
     });
@@ -76,7 +82,7 @@ class AgentDefinition {
         },
       },
       turn: {
-        initial: 'callingModel',
+        initial: 'checkingModel',
         on: {
           PROMPT: ({ reject }) => reject([{ type: 'agent.busy' }]),
           RESET: ({ reject }) => reject([{ type: 'agent.busy' }]),
@@ -85,6 +91,16 @@ class AgentDefinition {
           STOP: { target: '#agent.stopped', context: { stopReason: 'stopped' } },
         },
         states: {
+          checkingModel: {
+            always: ({ context }) => {
+              try {
+                this.#policy.validate(context.model, context.modelCatalog);
+                return { target: 'callingModel' };
+              } catch (error) {
+                return handleTurnError(context, error);
+              }
+            },
+          },
           callingModel: {
             invoke: {
               src: 'modelCall',
@@ -126,6 +142,7 @@ export type AgentMachine = BaseAgentMachine & {
   readonly configure: (overrides: AgentConfigureInput) => AgentMachine;
   readonly tools: readonly ZedflowTool[];
   readonly agentConfig: Readonly<AgentConfig>;
+  readonly agentModelExplicit: boolean;
 };
 
 const codeKeys = new Set([
@@ -156,7 +173,7 @@ const configureAgent = (config: AgentConfigureInput): AgentMachine => {
     ...(buildRequest ? { buildRequest } : {}),
   };
   return Object.assign(
-    new AgentDefinition(options, parsed).machine.provide({
+    new AgentDefinition(options, parsed, config.model !== undefined).machine.provide({
       actors: {
         codeCall: codeCall.configure({
           ...code,
@@ -168,14 +185,9 @@ const configureAgent = (config: AgentConfigureInput): AgentMachine => {
     {
       tools: options.tools,
       agentConfig: Object.freeze(parsed),
+      agentModelExplicit: config.model !== undefined,
       configure: (overrides: AgentConfigureInput): AgentMachine =>
-        configureAgent({
-          ...config,
-          ...overrides,
-          ...(config.catalog && overrides.catalog
-            ? { catalog: intersectModelCatalogs(config.catalog, overrides.catalog) }
-            : {}),
-        }),
+        configureAgent(mergeAgentConfig(config, overrides)),
     },
   );
 };

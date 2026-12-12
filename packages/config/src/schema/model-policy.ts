@@ -28,3 +28,34 @@ export const modelCatalogSchema = z.strictObject({
 export const modelSelectionSchema = z.enum(['selectable', 'fixed']);
 export type ModelCatalogConfig = z.output<typeof modelCatalogSchema>;
 export type ModelSelection = z.output<typeof modelSelectionSchema>;
+
+const intersectAllowlist = (
+  left: string[] | undefined,
+  right: string[] | undefined,
+): string[] | undefined =>
+  left === undefined
+    ? right
+    : right === undefined
+      ? left
+      : left.filter((key) => right.includes(key));
+
+/** Compose restrictions monotonically: allowlists intersect and denylists accumulate. */
+export const intersectModelCatalogConfig = (
+  first: ModelCatalogConfig | undefined,
+  second: ModelCatalogConfig | undefined,
+): ModelCatalogConfig | undefined => {
+  if (!first) {
+    return second;
+  }
+  if (!second) {
+    return first;
+  }
+  const providers = intersectAllowlist(first.providers, second.providers);
+  const models = intersectAllowlist(first.models, second.models);
+  const disabled = [...new Set([...(first.disabled ?? []), ...(second.disabled ?? [])])];
+  return {
+    ...(providers !== undefined ? { providers } : {}),
+    ...(models !== undefined ? { models } : {}),
+    ...(disabled.length ? { disabled } : {}),
+  };
+};

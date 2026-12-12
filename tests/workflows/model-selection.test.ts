@@ -7,7 +7,7 @@ import { agentMachine } from '@zf/machines/agent';
 import { agentMachine as legacyAgent } from '@zf/machines/zf-agent';
 import { describe, expect, test } from 'vite-plus/test';
 
-const catalog = () =>
+const catalog = (models?: string[]) =>
   new RegistryModelCatalog(
     new ModelRegistry({
       includeBuiltins: false,
@@ -15,7 +15,7 @@ const catalog = () =>
         providers: { local: { models: [{ id: 'a' }, { id: 'b' }, { id: 'disabled' }] } },
       },
     }),
-    { disabled: ['local/disabled'] },
+    { disabled: ['local/disabled'], ...(models ? { models } : {}) },
   );
 
 const configured = () => agentMachine.configure({ defaultModel: 'local/a', catalog: catalog() });
@@ -144,4 +144,72 @@ test('rebinding a broader host catalog cannot widen an injected restricted catal
   harness.send({ type: 'SET_MODEL', model: 'local/b' });
   expect(harness.snapshot().context.model).toBe('local/b');
   harness.stop();
+});
+
+test('explicit definition model wins over invocation defaultModel, but not explicit input model', () => {
+  const machine = agentMachine.configure({ model: 'local/a', catalog: catalog() });
+  for (const [input, expected] of [
+    [{ defaultModel: 'local/b' }, 'local/a'],
+    [{ defaultModel: 'local/a', model: 'local/b' }, 'local/b'],
+  ] as const) {
+    const harness = new MachineTestHarness(machine, { input }).start();
+    expect(harness.snapshot().context.model).toBe(expected);
+    harness.stop();
+  }
+});
+
+test('repeated configure, invocation and RESET cannot widen definition policy or relax fixed selection', () => {
+  const machine = configured()
+    .configure({
+      modelCatalog: { providers: ['local'], models: ['local/a', 'local/b'], disabled: ['local/b'] },
+      modelSelection: 'fixed',
+    })
+    .configure({ modelCatalog: {}, modelSelection: 'selectable' })
+    .configure({ modelCatalog: { providers: ['local', 'remote'], disabled: [] } });
+  const harness = new MachineTestHarness(machine, {
+    input: { modelCatalog: {}, modelSelection: 'selectable' },
+  }).start();
+  for (const reset of [false, true]) {
+    if (reset) {
+      harness.send({ type: 'RESET' });
+    }
+    expect(harness.snapshot().context).toMatchObject({
+      modelSelection: 'fixed',
+      modelCatalog: { providers: ['local'], models: ['local/a', 'local/b'], disabled: ['local/b'] },
+    });
+    for (const model of ['local/b', 'remote/a', 'local/disabled']) {
+      expect(harness.snapshot().check({ type: 'SET_MODEL', model }).status).toBe('rejected');
+    }
+  }
+  harness.stop();
+});
+
+test('a resumed selection disabled by the new host fails recoverably before any model call', async () => {
+  const root = await mkdtemp(join(process.cwd(), '.artifacts', 'model-narrow-resume-'));
+  try {
+    const firstFake = createFakeKitActors();
+    const firstMachine = bindKitActors(configured(), firstFake.actors);
+    const first = await DurableRunner.open(openFsBackend(root));
+    const started = await first.start({ logic: firstMachine });
+    await first.send(started.runId, firstMachine, { type: 'SET_MODEL', model: 'local/b' });
+    const fake = createFakeKitActors({ modelResponses: [{ text: 'recovered' }] });
+    const narrowed = bindKitActors(
+      configured().configure({ catalog: catalog(['local/a']) }),
+      fake.actors,
+    );
+    const next = await DurableRunner.open(openFsBackend(root));
+    const resumed = await next.resume(started.runId, narrowed);
+    expect(resumed.snapshot.context.model).toBe('local/b');
+    const denied = await next.send(started.runId, narrowed, { type: 'PROMPT', text: 'denied' });
+    expect(denied.snapshot.status).toBe('active');
+    expect(denied.snapshot.value).toBe('idle');
+    expect(denied.snapshot.context.lastError).toContain('disabled');
+    expect(fake.modelCaller.calls).toHaveLength(0);
+    await next.send(started.runId, narrowed, { type: 'SET_MODEL', model: 'local/a' });
+    const answered = await next.send(started.runId, narrowed, { type: 'PROMPT', text: 'retry' });
+    expect(answered.snapshot.context.lastReply).toBe('recovered');
+    expect(fake.modelCaller.calls.map((call) => call.modelRef)).toEqual(['local/a']);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
