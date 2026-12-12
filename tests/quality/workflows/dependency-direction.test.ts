@@ -19,6 +19,7 @@ const expectedPackageDependencies: Record<string, readonly string[]> = {
   kit: [
     '@earendil-works/pi-agent-core',
     '@toon-format/toon',
+    '@xstate/store',
     'd3-dsv',
     'esbuild',
     '@zf/ai',

@@ -7,6 +7,7 @@ description: Read when you build a workflow or contribute to the runtime.
 ## Owns
 
 - Compose [machines](kit-methodology.md) and [durable children](xstate-v6-guide.md).
+- Seed an [embedded store](stores.md).
 - Configure the [host and storage](architecture.md).
 - Read the [installed documentation](handbook.md).
 - Locate [upstream references](references.md) before extending the runtime.
