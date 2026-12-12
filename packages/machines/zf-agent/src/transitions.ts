@@ -127,6 +127,7 @@ export const handleToolDone = (
   const messages = appendToolResultMessage(context.messages, output);
   const toolCallsExecuted = context.toolCallsExecuted + 1;
   const update = {
+    lastExecution: { ordinal: toolCallsExecuted, ok: output.ok, durationMs: output.durationMs },
     ...(output.revision !== undefined ? { revision: output.revision } : {}),
     usage: (output.usage ?? []).reduce(accumulateAgentUsage, context.usage),
     modelCalls: context.modelCalls + (output.usage?.length ?? 0),

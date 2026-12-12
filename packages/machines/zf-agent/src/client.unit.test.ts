@@ -135,3 +135,25 @@ test('projects only text deltas and bounded code activity, never thoughts, calls
     expect(agentClientDefinition.emitted?.(event)).toBeUndefined();
   }
 });
+
+test('publishes progress counts and outcomes, never queued prompts, exceptions or raw results', () => {
+  const context = {
+    lastReply: '',
+    turnCount: 0,
+    model: 'fake/chat',
+    thinking: 'low',
+    usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, costUsd: 0 },
+    queuedSteering: ['private steering'],
+    lastError: 'private error',
+    lastExecution: { ordinal: 7, durationMs: 42, ok: false, output: 'private result' },
+    stopReason: 'budget_exceeded',
+  };
+  const data = agentClientDefinition.project({ status: 'done', value: 'stopped', context });
+  expect(data).toMatchObject({
+    pendingCount: 1,
+    turnFailed: true,
+    stopReason: 'budget_exceeded',
+    lastExecution: { ordinal: 7, durationMs: 42, ok: false },
+  });
+  expect(JSON.stringify(data)).not.toContain('private');
+});

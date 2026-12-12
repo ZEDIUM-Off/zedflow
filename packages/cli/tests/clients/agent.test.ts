@@ -51,6 +51,18 @@ const scripted = () => {
   return { fake, release };
 };
 
+const verifyUpdates = (updates: RunUpdate[]) => {
+  expect(updates).toContainEqual({
+    type: 'emitted',
+    event: { type: 'model.delta', text: 'Answer' },
+  });
+  expect(updates).toContainEqual({
+    type: 'emitted',
+    event: expect.objectContaining({ type: 'code.progress', phase: 'running' }) as unknown,
+  });
+  expect(JSON.stringify(updates)).not.toContain(secret);
+};
+
 test('agent streams across CodeCall, two clients, an in-flight model change and a reconnect', async () => {
   const { fake, release } = scripted();
   const options = { ...(await project(source)), structure: true, kitActors: fake.actors };
@@ -79,22 +91,18 @@ test('agent streams across CodeCall, two clients, an in-flight model change and 
   await expect
     .poll(async () => (await client.read(target)).status, { timeout: 10000 })
     .toBe('waiting');
-  expect(updates).toContainEqual({
-    type: 'emitted',
-    event: { type: 'model.delta', text: 'Answer' },
-  });
-  expect(updates).toContainEqual({
-    type: 'emitted',
-    event: expect.objectContaining({ type: 'code.progress', phase: 'running' }) as unknown,
-  });
-  expect(JSON.stringify(updates)).not.toContain(secret);
+  verifyUpdates(updates);
   expect(fake.modelCaller.calls.map((c) => c.modelRef)).toEqual([
     'anthropic/claude-sonnet-4-6',
     'anthropic/claude-haiku-4-5',
   ]);
   const reconnected = await connectRun(reader, target);
   onTestFinished(reconnected.disconnect);
-  expect(reconnected.view.get().data).toMatchObject({ lastReply: 'Answer', turnCount: 1 });
+  expect(reconnected.view.get().data).toMatchObject({
+    lastReply: 'Answer',
+    turnCount: 1,
+    lastExecution: { ordinal: 1, ok: true },
+  });
   expect((await (await openProject(options)).read(target)).data).toEqual(
     reconnected.view.get().data,
   );

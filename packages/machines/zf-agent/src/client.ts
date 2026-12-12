@@ -16,6 +16,18 @@ const context = z.object({
     costUsd: z.number(),
   }),
   revision: z.string().nullable().optional(),
+  lastExecution: z
+    .object({
+      ordinal: z.number().int().positive(),
+      ok: z.boolean(),
+      durationMs: z.number().nonnegative(),
+    })
+    .nullish(),
+  queuedSteering: z.array(z.unknown()).optional(),
+  lastError: z.string().nullish(),
+  stopReason: z
+    .enum(['max_turns', 'budget_exceeded', 'auto_stopped', 'completed', 'error', 'stopped'])
+    .optional(),
 });
 const state: z.ZodType<string | Readonly<Record<string, unknown>>> = z.union([
   z.string(),
@@ -33,12 +45,16 @@ export const agentClientDefinition = defineMachineClient({
   }),
   state: ({ value }) => value,
   status: ({ status }) => status,
-  project: ({ context }) => ({
+  project: ({ context, status }) => ({
     lastReply: context.lastReply,
     turnCount: context.turnCount,
     model: modelReferenceKey(context.model),
     thinking: context.thinking,
     usage: context.usage,
+    ...(context.lastExecution ? { lastExecution: context.lastExecution } : {}),
+    ...(context.queuedSteering?.length ? { pendingCount: context.queuedSteering.length } : {}),
+    ...(typeof context.lastError === 'string' ? { turnFailed: true } : {}),
+    ...(status === 'done' && context.stopReason ? { stopReason: context.stopReason } : {}),
     ...(context.revision ? { revision: context.revision } : {}),
   }),
   emitted: projectAgentEmission,

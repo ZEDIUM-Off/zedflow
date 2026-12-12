@@ -14,6 +14,7 @@ export const normalizeAgentTools = (tools: readonly ZedflowTool[]): readonly Req
 
 export const resetAgentHistory = (): Partial<AgentContext> => ({
   revision: null,
+  lastExecution: null,
   messages: [],
   pendingToolCalls: [],
   queuedSteering: [],

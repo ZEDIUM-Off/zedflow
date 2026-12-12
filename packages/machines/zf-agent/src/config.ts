@@ -94,6 +94,11 @@ export interface AgentContext {
   readonly queuedSteering: readonly string[];
   readonly turnCount: number;
   readonly toolCallsExecuted: number;
+  readonly lastExecution?: {
+    readonly ordinal: number;
+    readonly ok: boolean;
+    readonly durationMs: number;
+  } | null;
   readonly lastReply: string;
   readonly lastError: string | null;
   readonly usage: AgentUsage;
