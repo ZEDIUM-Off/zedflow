@@ -65,6 +65,7 @@ export const zedflowConfigSchema = z
     authProfile: z.string().min(1).optional(),
     auth: authProfileMapSchema.optional(),
     defaults: z.record(z.string(), z.unknown()).optional(),
+    projects: z.record(machineIdSchema, z.string().trim().min(1)).optional(),
     machines: z.record(machineIdSchema, registeredMachineLikeSchema).optional(),
     machineConfigs: z.record(machineIdSchema, z.record(z.string(), z.unknown())).optional(),
   })
@@ -88,6 +89,8 @@ export interface ZedflowConfig {
   readonly authProfile?: string | undefined;
   readonly auth?: AuthProfileMap | undefined;
   readonly defaults?: Readonly<Record<string, unknown>> | undefined;
+  /** Global host registry. Paths resolve against the global directory. */
+  readonly projects?: Readonly<Record<string, string>> | undefined;
   readonly machines?: Readonly<Record<string, RegisteredMachineLike>> | undefined;
   readonly machineConfigs?: Readonly<Record<string, Readonly<Record<string, unknown>>>> | undefined;
 }
@@ -104,6 +107,8 @@ export interface ZedflowConfigInput {
   readonly authProfile?: string | undefined;
   readonly auth?: AuthProfileMap | undefined;
   readonly defaults?: Readonly<Record<string, unknown>> | undefined;
+  /** Global host registry. Paths resolve against the global directory. */
+  readonly projects?: Readonly<Record<string, string>> | undefined;
   readonly machines?: Readonly<Record<string, RegisteredMachineLike>> | undefined;
   readonly machineConfigs?: Readonly<Record<string, Readonly<Record<string, unknown>>>> | undefined;
 }

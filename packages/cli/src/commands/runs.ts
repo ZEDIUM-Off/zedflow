@@ -1,5 +1,3 @@
-import { join } from 'node:path';
-import { CodeArchive } from '@zf/kit';
 import {
   formatFlatHuman,
   formatTreeHuman,
@@ -93,15 +91,13 @@ export class RunsCommand {
   async #code(ctx: CliContext, parsed: ParsedCliArgs): Promise<number> {
     const runId = parsed.subargs[1];
     const reader = this.#openReader(ctx, parsed);
-    const revision = runId ? (await reader.inspect(runId))?.revision : undefined;
-    if (!revision) {
+    const payload = runId ? await reader.code(runId) : undefined;
+    if (!payload) {
       ctx.presenter.error(
         'No workspace for this run. Usage: zf runs code <runId> [--dir <runsDir>]',
       );
       return 1;
     }
-    const workspace = new CodeArchive(join(reader.runsDir, '.code')).read(revision);
-    const payload = { runId, revision, ...workspace };
     ctx.presenter.data(payload, JSON.stringify(payload, null, 2));
     return 0;
   }

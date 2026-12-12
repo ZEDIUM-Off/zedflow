@@ -115,3 +115,14 @@ describe('parseCliArgs', () => {
     expect(() => parseCliArgs(['--json=true'])).toThrow(/does not accept a value/);
   });
 });
+
+test('keeps remote targets and explicit local grants separate', () => {
+  expect(
+    parseCliArgs(['--connect', '/runtime/s', '--project=p', 'tui', '--attach', 'run-1']).flags,
+  ).toMatchObject({ connect: '/runtime/s', project: 'p', attach: 'run-1' });
+  expect(
+    parseCliArgs(['serve', '.', '--allow-control', '--allow-start', '--socket', '/runtime/s'])
+      .flags,
+  ).toMatchObject({ allowControl: true, allowStart: true, socket: '/runtime/s' });
+  expect(parseCliArgs(['run', 'demo', '--zcp']).flags.zcp).toBe(true);
+});
