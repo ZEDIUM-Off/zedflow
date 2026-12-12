@@ -7,7 +7,7 @@ const expectedPackageDependencies: Record<string, readonly string[]> = {
   // Layer 1 (zero XState)
   client: [],
   server: ['@zf/client', 'zod'],
-  tui: ['@zf/client', '@earendil-works/pi-tui'],
+  tui: ['@zf/client', '@earendil-works/pi-coding-agent', '@earendil-works/pi-tui'],
   config: ['zod'],
   ai: ['@earendil-works/pi-ai', '@zf/config', 'proper-lockfile'],
   tools: [
