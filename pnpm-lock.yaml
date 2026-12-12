@@ -200,9 +200,15 @@ importers:
       '@zf/machines':
         specifier: workspace:*
         version: link:packages/machines
+      '@zf/server':
+        specifier: workspace:*
+        version: link:packages/server
       '@zf/tools':
         specifier: workspace:*
         version: link:packages/tools
+      '@zf/tui':
+        specifier: workspace:*
+        version: link:packages/tui
       esbuild:
         specifier: 0.27.4
         version: 0.27.4
@@ -263,9 +269,15 @@ importers:
       '@zf/machines':
         specifier: workspace:*
         version: link:../machines
+      '@zf/server':
+        specifier: workspace:*
+        version: link:../server
       '@zf/tools':
         specifier: workspace:*
         version: link:../tools
+      '@zf/tui':
+        specifier: workspace:*
+        version: link:../tui
       xstate:
         specifier: 6.0.0-beta.11
         version: 6.0.0-beta.11
@@ -359,6 +371,15 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
 
+  packages/server:
+    dependencies:
+      '@zf/client':
+        specifier: workspace:*
+        version: link:../client
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
   packages/tools:
     dependencies:
       '@earendil-works/pi-ai':
@@ -379,6 +400,15 @@ importers:
       zod:
         specifier: 4.6.7
         version: 4.6.7
+
+  packages/tui:
+    dependencies:
+      '@earendil-works/pi-tui':
+        specifier: 1.9.1
+        version: 1.9.1
+      '@zf/client':
+        specifier: workspace:*
+        version: link:../client
 
 packages:
 

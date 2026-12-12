@@ -6,6 +6,8 @@ import { expect, test } from 'vite-plus/test';
 const expectedPackageDependencies: Record<string, readonly string[]> = {
   // Layer 1 (zero XState)
   client: [],
+  server: ['@zf/client', 'zod'],
+  tui: ['@zf/client', '@earendil-works/pi-tui'],
   config: ['zod'],
   ai: ['@earendil-works/pi-ai', '@zf/config', 'proper-lockfile'],
   tools: [
@@ -33,6 +35,8 @@ const expectedPackageDependencies: Record<string, readonly string[]> = {
   durable: ['@zf/config', 'proper-lockfile', 'xstate'],
   // Layer 3 (CLI centralizer)
   cli: [
+    '@zf/server',
+    '@zf/tui',
     '@zf/client',
     '@statelyai/graph',
     '@zf/ai',
