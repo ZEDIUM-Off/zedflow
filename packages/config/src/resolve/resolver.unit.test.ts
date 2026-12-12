@@ -139,3 +139,63 @@ describe('ConfigResolver', () => {
     expect(resolved.provenance['machines']).toBeUndefined();
   });
 });
+
+describe('ConfigResolver model defaults', () => {
+  const schema = z.record(z.string(), z.unknown());
+
+  test('uses the scoped default only when no explicit model overrides the schema default', () => {
+    const resolved = new ConfigResolver().resolve({
+      schema,
+      machineId: 'agent',
+      schemaDefaults: { model: { provider: 'builtin', id: 'chat' } },
+      globalConfig: {
+        defaultModel: 'local/global',
+        machineConfigs: { agent: { defaultModel: 'local/global-agent' } },
+      },
+      projectConfig: {
+        defaultModel: 'local/project',
+        machineConfigs: { agent: { defaultModel: { provider: 'local', id: 'project-agent' } } },
+      },
+    });
+    expect(resolved.value['model']).toEqual({ provider: 'local', id: 'project-agent' });
+    expect(resolved.provenance['model.provider']).toMatchObject({
+      level: 'project',
+      scope: 'project',
+    });
+    expect(
+      new ConfigResolver().resolve({
+        schema,
+        schemaDefaults: { model: 'builtin/chat' },
+        globalConfig: { model: 'local/explicit' },
+        projectConfig: { defaultModel: 'local/default' },
+      }).value['model'],
+    ).toBe('local/explicit');
+  });
+
+  test('CLI model wins over machine defaults and model selection remains explicit', () => {
+    const resolved = new ConfigResolver().resolve({
+      schema,
+      machineId: 'agent',
+      schemaDefaults: { model: 'builtin/chat' },
+      globalConfig: { modelCatalog: { providers: ['local'] }, defaultModel: 'local/global' },
+      projectConfig: {
+        machineConfigs: { agent: { defaultModel: 'local/agent', modelSelection: 'fixed' } },
+      },
+      cliOverrides: { model: 'local/cli' },
+    });
+    expect(resolved.value).toMatchObject({
+      model: 'local/cli',
+      modelSelection: 'fixed',
+      modelCatalog: { providers: ['local'] },
+    });
+    expect(resolved.provenance['model']).toMatchObject({ level: 'cli', scope: 'cli' });
+    expect(
+      new ConfigResolver().resolve({
+        schema,
+        schemaDefaults: { model: 'builtin/chat' },
+        projectConfig: { defaultModel: 'local/default' },
+        cliOverrides: { model: { provider: 'local', id: 'explicit' } },
+      }).value['model'],
+    ).toEqual({ provider: 'local', id: 'explicit' });
+  });
+});

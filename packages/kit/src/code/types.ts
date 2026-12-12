@@ -1,14 +1,16 @@
 import type { AnyStateMachine } from 'xstate';
+import type { ModelCatalogConfig } from '@zf/config';
 import type { CodemodeCall, ToolMemoFn, ZedflowTool } from '@zf/tools';
 import type { RequestToolSpec } from '../request/pi-primitives.ts';
 import type { Skill } from '../skills/index.ts';
-import type { ToolCallInput, ToolCallResult, ModelUsage } from '../actors/types.ts';
+import type { ToolCallInput, ToolCallResult, ModelUsage, ModelCallInput } from '../actors/types.ts';
 import type { ToolExecutor } from '../actors/tool-call.ts';
 import type { KitActors } from '../paradigm/kit-services.ts';
 import type { Action } from './command.ts';
 import type { CodeArchive } from './archive.ts';
 
 export interface CodeCallInput extends ToolCallInput {
+  readonly modelCatalog?: ModelCatalogConfig;
   readonly revision?: string;
   readonly specs?: readonly RequestToolSpec[];
   readonly budget?: {
@@ -23,6 +25,8 @@ export interface CodeCallResult extends ToolCallResult {
   readonly usage?: readonly ModelUsage[];
 }
 export interface CodeCallOptions {
+  /** Host policy runs before every nested model, classification, or image actor is started. */
+  readonly validateModel?: (ref: ModelCallInput['modelRef']) => void;
   readonly archive?: CodeArchive;
   readonly tools?: readonly ZedflowTool[];
   readonly modules?: Readonly<Record<string, object>>;

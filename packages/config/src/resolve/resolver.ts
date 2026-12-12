@@ -76,6 +76,23 @@ const buildCascadeLayers = <TOutput>(input: ResolveInput<TOutput>): readonly Cas
   ];
 };
 
+const applyModelDefault = (merged: Record<string, unknown>, tracker: ProvenanceTracker): void => {
+  const origin = tracker.get(typeof merged['model'] === 'object' ? 'model.provider' : 'model');
+  if (
+    merged['defaultModel'] === undefined ||
+    (merged['model'] !== undefined && origin?.level !== 'schema-default')
+  ) {
+    return;
+  }
+  merged['model'] = merged['defaultModel'];
+  const source = tracker.get(
+    typeof merged['defaultModel'] === 'object' ? 'defaultModel.provider' : 'defaultModel',
+  );
+  if (source) {
+    tracker.record({ model: merged['model'] }, source);
+  }
+};
+
 export class ConfigResolver {
   readonly #title: string;
 
@@ -93,6 +110,7 @@ export class ConfigResolver {
       merged = mergeRecords(merged, layer.values);
       tracker.record(layer.values, layer.origin);
     }
+    applyModelDefault(merged, tracker);
     const parsed = input.schema.safeParse(merged);
     if (!parsed.success) {
       throw this.#validationError(parsed.error, tracker);

@@ -36,3 +36,10 @@ export { CredentialBarrier } from './pi/credential-barrier.ts';
 export type { SealedSecret, SealedSecretInput } from './pi/credential-barrier.ts';
 export { classifyProviderError, scrubErrorMessage } from './pi/diagnostics.ts';
 export type { ProviderDiagnostic, ProviderErrorKind } from './pi/diagnostics.ts';
+export {
+  RegistryModelCatalog,
+  modelReferenceKey,
+  isModelEnabled,
+  intersectModelCatalogs,
+} from './models/catalog.ts';
+export type { CatalogModel, CatalogProvider, ModelCatalog } from './models/catalog.ts';

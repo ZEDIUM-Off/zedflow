@@ -1,16 +1,10 @@
-import { defineMachinePackage, modelCall, codeCall } from '@zf/kit';
+import { intersectModelCatalogs } from '@zf/ai';
+import { defineMachinePackage, codeCall } from '@zf/kit';
 import { defineConfig } from '@zf/config';
 import type { ZedflowTool } from '@zf/tools';
-import { setup, types } from 'xstate';
-import type {
-  AgentConfig,
-  AgentConfigureInput,
-  AgentContext,
-  AgentInput,
-  AgentOutput,
-  ModelReference,
-  ThinkingLevel,
-} from './config.ts';
+import { agentSetup, buildAgentOutput } from './setup.ts';
+import { AgentModelPolicy } from './model-policy.ts';
+import type { AgentConfig, AgentConfigureInput, AgentContext, AgentInput } from './config.ts';
 import { agentConfigSchema, defaultAgentConfig, parseAgentConfig } from './config.ts';
 import {
   createInitialAgentContext,
@@ -29,55 +23,31 @@ import {
 } from './transitions.ts';
 import { buildAgentModelCallInput, selectNextAgentToolCall } from './turn-helpers.ts';
 
-const buildAgentOutput = (context: AgentContext): AgentOutput => ({
-  ...(context.revision ? { revision: context.revision } : {}),
-  turnCount: context.turnCount,
-  lastReply: context.lastReply,
-  lastError: context.lastError,
-  messages: context.messages,
-  toolCallsExecuted: context.toolCallsExecuted,
-  usage: context.usage,
-  stopReason: context.stopReason,
-});
-
-const agentSetup = setup({
-  schemas: {
-    input: types<AgentInput>(),
-    context: types<AgentContext>(),
-    events: {
-      PROMPT: types<{ readonly text: string }>(),
-      STEER: types<{ readonly text: string }>(),
-      SET_MODEL: types<{ readonly model: ModelReference }>(),
-      SET_THINKING: types<{ readonly thinking: ThinkingLevel }>(),
-      SET_TOOLS: types<{ readonly tools: readonly ZedflowTool[] }>(),
-      CANCEL: types<Record<string, never>>(),
-      RESET: types<Record<string, never>>(),
-      STOP: types<Record<string, never>>(),
-    },
-    output: types<AgentOutput>(),
-    rejections: {
-      'agent.busy': types<void>(),
-      'agent.idle': types<void>(),
-    },
-  },
-  actors: { modelCall, codeCall: codeCall.configure({}) },
-});
-
 class AgentDefinition {
   readonly #config: AgentConfigureInput;
 
   readonly #defaults: AgentConfig;
+  readonly #policy: AgentModelPolicy;
   public constructor(config: AgentConfigureInput, defaults: AgentConfig) {
+    this.#policy = new AgentModelPolicy(config);
     this.#defaults = defaults;
     this.#config = config;
   }
 
-  #initialContext(input: AgentInput): AgentContext {
-    return createInitialAgentContext({
+  #initialContext(input: AgentInput = {}): AgentContext {
+    const context = createInitialAgentContext({
       ...this.#defaults,
       tools: this.#config.tools ?? [],
       ...input,
+      model:
+        input.model !== undefined
+          ? input.model
+          : input.defaultModel !== undefined
+            ? input.defaultModel
+            : this.#defaults.model,
     });
+    this.#policy.validate(context.model, context.modelCatalog);
+    return context;
   }
 
   public readonly machine = agentSetup.createMachine({
@@ -85,7 +55,10 @@ class AgentDefinition {
     context: ({ input }) => this.#initialContext(input),
     initial: 'starting',
     on: {
-      SET_MODEL: ({ event }) => ({ context: { model: event.model } }),
+      SET_MODEL: ({ context, event, reject }) =>
+        this.#policy.accepts(context, event.model)
+          ? { context: { model: event.model } }
+          : reject([{ type: 'agent.modelRejected' }]),
       SET_THINKING: ({ event }) => ({ context: { thinking: event.thinking } }),
       SET_TOOLS: ({ event }) => ({ context: { toolSpecs: normalizeAgentTools(event.tools) } }),
     },
@@ -115,8 +88,14 @@ class AgentDefinition {
           callingModel: {
             invoke: {
               src: 'modelCall',
-              input: ({ context }) =>
-                buildAgentModelCallInput(context, this.#config.buildRequest, this.#config.skills),
+              input: ({ context }) => {
+                this.#policy.validate(context.model, context.modelCatalog);
+                return buildAgentModelCallInput(
+                  context,
+                  this.#config.buildRequest,
+                  this.#config.skills,
+                );
+              },
               onDone: ({ context, output }) => handleModelDone(context, output),
               onError: ({ context, event }) => handleTurnError(context, event.error),
             },
@@ -159,10 +138,11 @@ const codeKeys = new Set([
   'timeoutMs',
   'memoryLimitBytes',
   'maxCalls',
+  'validateModel',
 ]);
 
 const configureAgent = (config: AgentConfigureInput): AgentMachine => {
-  const { tools = [], buildRequest, ...rest } = config;
+  const { tools = [], buildRequest, catalog, ...rest } = config;
   const fields = Object.fromEntries(Object.entries(rest).filter(([key]) => !codeKeys.has(key)));
   const code = Object.fromEntries(
     Object.entries(rest).filter(([key, value]) => codeKeys.has(key) && value !== undefined),
@@ -171,23 +151,37 @@ const configureAgent = (config: AgentConfigureInput): AgentMachine => {
   const options = {
     ...parsed,
     ...code,
+    ...(catalog ? { catalog } : {}),
     tools: Object.freeze([...tools]),
     ...(buildRequest ? { buildRequest } : {}),
   };
   return Object.assign(
     new AgentDefinition(options, parsed).machine.provide({
-      actors: { codeCall: codeCall.configure({ ...code, ...(tools.length ? { tools } : {}) }) },
+      actors: {
+        codeCall: codeCall.configure({
+          ...code,
+          ...(tools.length ? { tools } : {}),
+          validateModel: (ref) => new AgentModelPolicy(options).validate(ref),
+        }),
+      },
     }),
     {
       tools: options.tools,
       agentConfig: Object.freeze(parsed),
       configure: (overrides: AgentConfigureInput): AgentMachine =>
-        configureAgent({ ...options, ...overrides }),
+        configureAgent({
+          ...config,
+          ...overrides,
+          ...(config.catalog && overrides.catalog
+            ? { catalog: intersectModelCatalogs(config.catalog, overrides.catalog) }
+            : {}),
+        }),
     },
   );
 };
 
-export const agentMachine = configureAgent(defaultAgentConfig);
+/** Configurable agent definition. Catalog availability is supplied by its host, never discovered here. */
+export const agentMachine = configureAgent({});
 export const agentPackage = defineMachinePackage({
   id: 'agent',
   version: '0.1.0',

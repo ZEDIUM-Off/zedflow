@@ -1,6 +1,7 @@
 import { mergeRecords, parseWithSchema } from '@zf/config';
-import { agentConfigSchema } from '@zf/machines';
-import type { AnyActorLogic } from 'xstate';
+import type { ModelCatalog } from '@zf/ai';
+import { agentConfigSchema, type AgentMachine } from '@zf/machines/agent';
+import { StateMachine, type AnyActorLogic } from 'xstate';
 import { z, type ZodType } from 'zod';
 import type { DiscoveredMachine } from '../discovery/catalog.ts';
 import { isRecord } from '../loader/ts-loader.ts';
@@ -87,3 +88,32 @@ export const instantiateMachine = (
   }
   return logic;
 };
+
+/** Bind only the agent's runtime host catalog; never serialize it as configuration. */
+export const bindMachineCatalog = (
+  logic: AnyActorLogic,
+  catalog: ModelCatalog | undefined,
+): AnyActorLogic => {
+  if (!catalog) {
+    return logic;
+  }
+  if (isAgentMachine(logic)) {
+    return logic.configure({ catalog });
+  }
+  return logic instanceof StateMachine
+    ? logic.provide({
+        actors: Object.fromEntries(
+          Object.entries(logic.sources.actors).map(([name, child]) => [
+            name,
+            bindMachineCatalog(child, catalog),
+          ]),
+        ),
+      })
+    : logic;
+};
+
+const isAgentMachine = (logic: AnyActorLogic): logic is AgentMachine =>
+  isRecord(logic) &&
+  logic['id'] === 'agent' &&
+  isRecord(logic['agentConfig']) &&
+  typeof logic['configure'] === 'function';

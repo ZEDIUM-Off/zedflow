@@ -1,4 +1,4 @@
-import { agentMachine, agentPackage } from '@zf/zf-agent';
+import { agentMachine, agentPackage } from './agent.ts';
 
 export type BuiltinMachinePackage = typeof agentPackage;
 
@@ -16,7 +16,7 @@ const BUILTIN_MACHINES: readonly BuiltinMachineDescriptor[] = Object.freeze([
     id: agentPackage.id,
     version: agentPackage.version,
     description: agentPackage.description,
-    packageName: '@zf/machines/zf-agent',
+    packageName: '@zf/machines/agent',
     machine: agentMachine,
     machinePackage: agentPackage,
   }),
