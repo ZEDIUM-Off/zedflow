@@ -1,4 +1,4 @@
-import { join, resolve } from 'node:path';
+import { join, posix, resolve } from 'node:path';
 import type { Skill } from '@zf/tools';
 import { readBounded } from './skills/files.ts';
 import { loadSkills } from './skills/load-skills.ts';
@@ -12,15 +12,29 @@ export const loadZedflowSkills = (): readonly Skill[] => loadSkills([getSkillsPa
 export const usesHandbook = (skills: readonly Skill[]): boolean =>
   skills.some((skill) => skill.filePath === join(getSkillsPath(), skill.name, 'SKILL.md'));
 
-/** Read only portable handbook pages. Never interpret a link as a project path. */
-export const readDoc = (page = 'index.md'): string => {
-  const path = page.split('#', 1)[0]?.replace(/^(?:\.\.\/\.\.\/)?docs\//, '') ?? '';
+const checkPage = (page: string): string => {
   if (
-    !/^(?:index|domains\/(?:[a-z][a-z0-9-]*\/)+(?:[a-z][a-z0-9-]*|DOMAIN|TERM|PROTOCOL|COLLECTION))\.md$/.test(
-      path,
+    !/^(?:index|domains\/(?:[a-z][a-z0-9-]*\/)+(?:[a-z][a-z0-9-]*|DOMAIN|TERM|PROTOCOL))\.md$/.test(
+      page,
     )
   ) {
     throw new Error('Expected index.md or a Markdown page under domains/');
   }
-  return readBounded(join(getDocsPath(), path));
+  return page;
+};
+
+const pageName = (link: string): string =>
+  link.split('#', 1)[0]?.replace(/^(?:\.\.\/\.\.\/)?docs\//, '') ?? '';
+
+/** Resolve a link within the installed handbook. No project directory participates. */
+export const readDoc = (page = 'index.md', from?: string): string => {
+  let path = pageName(page);
+  if (from !== undefined) {
+    const base = checkPage(pageName(from));
+    if (posix.isAbsolute(path) || path.includes('\\')) {
+      throw new Error('Expected a relative Markdown link');
+    }
+    path = path ? posix.join(posix.dirname(base), path) : base;
+  }
+  return readBounded(join(getDocsPath(), checkPage(path)));
 };

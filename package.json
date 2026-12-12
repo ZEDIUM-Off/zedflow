@@ -17,7 +17,7 @@
     "format": "vp fmt",
     "lint": "vp check --deny-warnings",
     "typecheck": "tsc --noEmit",
-    "check": "pnpm docs:check && vp check --deny-warnings && tsc --noEmit && vp test run",
+    "check": "pnpm docs:verify && vp check --deny-warnings && tsc --noEmit && vp test run",
     "zf": "node packages/cli/bin/zf.ts",
     "docs:dev": "vitepress dev docs",
     "docs:build": "vitepress build docs",

@@ -228,7 +228,7 @@ test('grounded artifacts cannot override a failing acceptance check in the evide
 test('loads skill bodies and their resources on demand without offering a second tool interface', async () => {
   const skills = loadSkills(['skills']);
   const source = `const files=await skills.list('zf-codecall');
-    return [files.includes('SKILL.md'),(await skills.read('zf-agent')).includes('# Zedflow agent'),(await docs.read('../../docs/domains/agents/runtime.md')).includes('modelCall')];`;
+    return [(await docs.read('../product/terms/run/TERM.md','domains/agents/DOMAIN.md')).includes('# Run') && files.includes('SKILL.md'),(await skills.read('zf-agent')).includes('# Zedflow agent'),(await docs.read('../../docs/domains/agents/runtime.md')).includes('modelCall')];`;
   const blocked = await execute({ skills: [] }, { source: `return docs.read('index.md')` });
   expect(blocked.error).toContain('docs');
   const result = await execute({ skills }, { source });

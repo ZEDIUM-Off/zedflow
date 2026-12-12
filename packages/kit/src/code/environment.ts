@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import {
   bindSdkModules,
   type CodemodeTool,
@@ -102,12 +103,14 @@ const helpersFor = (ctx: CodeContext, describe: Environment['describe']): Codemo
     ? [
         {
           name: 'docs.read',
-          signature: '(page:string):Promise<string>',
-          execute: (page: unknown) => {
-            if (typeof page !== 'string') {
-              throw new Error('Expected a documentation page');
-            }
-            return readDoc(page);
+          spread: true,
+          signature: '(page:string,from?:string):Promise<string>',
+          execute: (args: unknown) => {
+            const [page, from] = z
+              .tuple([z.string()], z.string())
+              .refine((parts) => parts.length <= 2)
+              .parse(args);
+            return readDoc(page, from);
           },
         },
       ]

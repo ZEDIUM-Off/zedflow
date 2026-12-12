@@ -29,6 +29,7 @@ const author = agentMachine.configure({ skills: loadZedflowSkills() });
 Code supplies skill descriptions and a reading instruction to the model.
 Inside `codemode`, read a skill with `await skills.read('zf-codecall')`.
 Pass its documentation link to `await docs.read('../../docs/domains/agents/runtime.md')`.
+Follow a relative link with `await docs.read(link, sourcePage)`.
 Code reads a bounded Markdown page from the installation.
 Use `skills.read` for recipe files inside a skill directory.
 

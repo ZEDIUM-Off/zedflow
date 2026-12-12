@@ -38,3 +38,14 @@ test.each([
 ])('refuses non-handbook path %s', (path) => {
   expect(() => readDoc(path)).toThrow('Expected index.md');
 });
+
+test('resolves cross-domain links within the installation and rejects escapes', () => {
+  const from = '../../docs/domains/development/handbook.md';
+  expect(readDoc('../product/terms/machine/TERM.md#use', from)).toEqual(
+    readDoc('domains/product/terms/machine/TERM.md'),
+  );
+  expect(readDoc('#contributors', from)).toEqual(readDoc(from));
+  expect(() => readDoc('../../../README.md', from)).toThrow('Expected');
+  expect(() => readDoc('/index.md', from)).toThrow('relative');
+  expect(() => readDoc('index.md', '../outside.md')).toThrow('Expected');
+});

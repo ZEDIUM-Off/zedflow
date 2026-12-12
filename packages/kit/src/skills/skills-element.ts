@@ -14,7 +14,7 @@ export class SkillsElement implements RequestElement {
       'Resolve resources relative to the configured skill directory.',
     );
     const handbook = usesHandbook(skills)
-      ? '\nFor Zedflow tasks only, start at await docs.read("index.md"). Pass skill links starting with ../../docs/ to docs.read(link). Resolve page links relative to the containing page under docs/.'
+      ? '\nFor Zedflow tasks only, start at await docs.read("index.md"). Pass skill links starting with ../../docs/ to docs.read(link). Follow a relative page link with await docs.read(link, sourcePage).'
       : '';
     this.#prompt =
       metadata.length === 0
