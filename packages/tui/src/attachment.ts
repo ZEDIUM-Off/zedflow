@@ -6,7 +6,6 @@ export class Attachment {
   readonly #context: TuiContext;
   readonly #fail: (error: unknown) => void;
   #connection: RunConnection | undefined;
-  #unsubscribe: (() => void) | undefined;
   #current: RunView | undefined;
   #recovering = false;
 
@@ -23,20 +22,30 @@ export class Attachment {
   };
 
   public async open(): Promise<void> {
-    const connection = await connectRun(this.#context.client, this.#context.target);
+    let attached = false;
+    let interrupted = false;
+    const connection = await connectRun(this.#context.client, this.#context.target, (update) => {
+      if (!attached && update.type === 'gap') {
+        interrupted = true;
+      }
+      if (!interrupted) {
+        this.#receive(update);
+      }
+    });
+    attached = true;
+    if (interrupted) {
+      connection.disconnect();
+      throw new Error('Gap during attachment. Reconnect for a fresh snapshot.');
+    }
     if (this.#context.closed()) {
       connection.disconnect();
       return;
     }
     this.#connection = connection;
     this.#recovering = false;
-    this.#snapshot(connection.view.get());
-    this.#unsubscribe = connection.updates.subscribe(this.#receive);
   }
 
   public close(): void {
-    this.#unsubscribe?.();
-    this.#unsubscribe = undefined;
     this.#connection?.disconnect();
     this.#connection = undefined;
   }
@@ -79,6 +88,10 @@ export class Attachment {
         text: `Gap: ${dropped} update(s) lost. Reattaching; transient output cannot be reconstructed.`,
       },
     ]);
-    await this.open();
+    // Finish delivering this gap before installing a listener on the same live source.
+    await Promise.resolve();
+    if (!this.#context.closed()) {
+      await this.open();
+    }
   }
 }

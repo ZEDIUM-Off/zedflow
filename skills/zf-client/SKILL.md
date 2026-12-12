@@ -9,3 +9,4 @@ description: Expose a Zedflow actor, observe a run or build a custom application
 - [Bind a reactive view](../../docs/domains/clients/reactivity.md).
 - [Send an event during an effect](../../docs/domains/clients/live-events.md).
 - [Implement a protocol client](../../docs/domains/clients/zcp.md).
+- [Customize the terminal](../../docs/domains/clients/terminal.md).

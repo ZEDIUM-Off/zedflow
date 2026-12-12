@@ -294,3 +294,39 @@ describe('runTui capability and cleanup boundaries', () => {
     expect(terminal.state.starts).toBe(0);
   });
 });
+
+it('renders an early fragment that arrives before subscription acknowledgement', async () => {
+  const fake = fakeClient();
+  const app = session({
+    ...fake.client,
+    subscribe: async (target, receive) => {
+      const stop = await fake.client.subscribe(target, receive);
+      receive({ type: 'emitted', event: { type: 'model.delta', text: 'Early fragment' } });
+      return stop;
+    },
+  });
+  await flush();
+  expect(app.terminal.screen.text()).toContain('Early fragment');
+});
+
+it('follows opaque model menu cursors without sending a page action as an event', async () => {
+  const fake = fakeClient();
+  const app = session({
+    ...fake.client,
+    query: async ({ cursor }) =>
+      cursor === 'cursor'
+        ? { items: [{ provider: 'a', id: 'second' }] }
+        : { items: [{ provider: 'a', id: 'first' }], nextCursor: 'cursor' },
+  });
+  await flush();
+  app.submit('/model');
+  await flush();
+  app.terminal.state.input?.('\u001b[B');
+  app.terminal.state.input?.('\r');
+  await flush();
+  expect(fake.state.sent).toEqual([]);
+  expect(app.terminal.screen.text()).toContain('a/second');
+  app.terminal.state.input?.('\r');
+  await flush();
+  expect(fake.state.sent[0]?.event).toEqual({ type: 'SET_MODEL', model: 'a/second' });
+});
