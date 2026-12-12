@@ -1,4 +1,3 @@
-// @ts-expect-error codeCall resolves this virtual runtime module.
 import { modelCall } from 'zf:kit';
 import { setup, createActor, toPromise, createAsyncLogic, types } from 'xstate';
 
@@ -13,7 +12,7 @@ import {
   type Node,
   type Verification,
 } from './evidence-artifacts.ts';
-const defaultCall = modelCall as Caller;
+const defaultCall: Caller = modelCall;
 
 /** Five model calls. Grounding is necessary; the caller's acceptance verifier establishes correctness. */
 // The native machine keeps its transitions together for inspection.

@@ -62,7 +62,7 @@ export interface AgentContext {
   readonly model: ModelReference;
   readonly thinking: ThinkingLevel;
   readonly systemPrompt: string;
-  readonly revision?: string;
+  readonly revision?: string | null;
   readonly toolSpecs: readonly RequestToolSpec[];
   /** Cumulative model-call limit, including tool and steering iterations. */
   readonly maxTurns: number;

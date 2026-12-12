@@ -23,7 +23,7 @@ const USAGE_TEXT = [
   '',
   'Commands:',
   '  run       Run or resume a durable state machine',
-  '  runs      List, inspect, or read traces for durable runs',
+  '  runs      List, inspect, or read code and traces for durable runs',
   '  config    Validate, inspect, or get layered configuration',
   '  auth      Manage provider credentials (login [--oauth], status, logout, --profile/--machine)',
   '  models    List or check registered models',

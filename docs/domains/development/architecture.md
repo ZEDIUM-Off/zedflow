@@ -50,7 +50,7 @@ The operator uses these command groups:
 | Group | Contract |
 |---|---|
 | `run` | Code executes registered, built-in, or direct-path machines and resumes durable runs. |
-| `runs` | Code lists trees, inspects runs, and reads traces. |
+| `runs` | Code lists trees, inspects runs, and reads traces and archived workspaces. |
 | `config` | Code validates, inspects, and reads resolved configuration through `validate`, `inspect`, and `get`. |
 | `auth` | Code handles credential login, status, and logout. |
 | `models` | Code lists models and checks availability. |
@@ -73,6 +73,7 @@ Code keeps child machine persistence separate from parent checkpoints.
 | `<runId>/effects.jsonl` | Code appends effect journal events and repairs incomplete tails during recovery. |
 | `<runId>/meta.json` | Code stores run identity, parent linkage, status, and self usage. |
 | `<runId>/trace.jsonl` | Code appends bounded, batched inspection frames for that run. |
+| `.code/<sha256>` | Code deduplicates compressed sources, stores and revision manifests. Agent checkpoints reference [codeCall revisions](code-call.md#recover-and-inspect). |
 | `_requests/<sha256>.json` | Code atomically admits a request through exclusive POSIX `wx` creation. |
 
 Code acquires a per-run execution lease rather than a global index lock.

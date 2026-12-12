@@ -44,7 +44,7 @@ const operations = {
       context: z.record(z.string(), z.unknown()).optional(),
       temperature: z.number().optional(),
     }),
-    result: '{label:string;modelRef:string;raw:string;confidence?:number}',
+    result: '{label:string;modelRef:string;raw:string;confidence?:number;usage?:Usage}',
   },
   imageCall: {
     input: z.strictObject({
@@ -100,6 +100,16 @@ interface Binding {
   readonly declaration: string;
   readonly call: CodemodeTool;
 }
+// Limit the VM and its durable journal to public response fields.
+const publicResult = (result: unknown): unknown => {
+  if (typeof result !== 'object' || !result || !('thinking' in result)) {
+    return result;
+  }
+  const { thinking, ...visible } = result;
+  void thinking;
+  return visible;
+};
+
 const kitBindings = (ctx: CodeContext): Binding[] =>
   Object.entries(operations).flatMap(([name, op]) => {
     const logic = ctx.options.actors?.[name as keyof typeof operations];
@@ -113,7 +123,8 @@ const kitBindings = (ctx: CodeContext): Binding[] =>
         declaration: `export function ${name}(input:${input}):Promise<${op.result}>;`,
         call: {
           name: `__kit_${name}`,
-          execute: (args, { signal }) => runActor(logic, op.input.parse(args), signal),
+          execute: (args, { signal }) =>
+            runActor(logic, op.input.parse(args), signal).then(publicResult),
         },
       },
     ];

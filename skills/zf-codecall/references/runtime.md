@@ -33,10 +33,24 @@ export async function main() {
 ```
 
 Choose a configured, authenticated model before executing the example.
-`modelCall` accepts kit `ModelCallInput` and returns kit `ModelCallResult`.
+Inspect `await api('zf:kit')` for the available actors and their public signatures.
 Inspect `stopReason` and `errorMessage` before accepting `text`.
-Treat `thinking` as private provider data; return checkable artifacts instead.
+Return checkable artifacts, not provider thinking.
 
 Import native actors from `xstate`: `setup`, `createActor`, `toPromise`, and `createAsyncLogic`.
 Use global `text` for text output and `fmt.toon` for compact structured formatting.
 Use `api(query)` to inspect tool contracts; its query shape follows the host's discovery API.
+
+## SDK and workspace data
+
+Read `await api('zf:sdk')` to list installed bindings.
+Query a full member path before using a new method, then import the named binding from `zf:sdk`.
+For Octokit, use `per_page`, not `perPage`; stringify large integer identifiers before returning them.
+The host owns authentication and transport.
+Never pass credentials through workspace files or call arguments.
+
+Keep reusable JSON data with `store(key, value)` and read it with `load(key)`.
+Only successful executions commit store writes.
+Use `parse.csv`, `parse.tsv`, `parse.json` and `parse.toon` to read text.
+Use the matching `fmt` methods to serialize the subset needed for the answer.
+Await each effect or a group of independent model calls before returning.

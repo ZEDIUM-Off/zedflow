@@ -27,23 +27,20 @@ interface PiBuiltin<TInput> {
 
 const textSchema: JsonSchemaObject = { type: 'string' };
 
-const render = (result: AgentToolResult<unknown>): string =>
-  result.content
-    .filter((part) => part.type === 'text')
-    .map((part) => part.text)
-    .join('\n');
-
 export const normalizeBuiltin = <TInput>(tool: PiBuiltin<TInput>): ZedflowTool<TInput> => {
   const inputSchema = JSON.parse(JSON.stringify(tool.parameters)) as JsonSchemaObject;
   const validateInput = (input: unknown): TInput => {
     validateJsonSchema(inputSchema, input);
     return input as TInput;
   };
-  const outputSchema = JSON.parse(
-    JSON.stringify(tool.outputSchema ?? textSchema),
-  ) as JsonSchemaObject;
-  const format = (output: unknown): string =>
-    typeof output === 'string' ? output : JSON.stringify(output);
+  const schema = tool.outputSchema ?? textSchema;
+  const outputSchema = JSON.parse(JSON.stringify(schema)) as JsonSchemaObject;
+  const render = (result: AgentToolResult<unknown>): string =>
+    result.content
+      .filter((part) => part.type === 'text')
+      .map((part) => part.text)
+      .join('\n');
+
   return {
     name: tool.name,
     description: tool.description,
@@ -51,7 +48,7 @@ export const normalizeBuiltin = <TInput>(tool: PiBuiltin<TInput>): ZedflowTool<T
     inputSchema,
     outputSchema,
     validateInput,
-    format,
+    format: (output) => (typeof output === 'string' ? output : JSON.stringify(output)),
     execute: async (input: unknown, ctx: ToolRunContext) => {
       const result = await tool.execute(ctx.toolCallId, validateInput(input), ctx.signal);
       const text = render(result);

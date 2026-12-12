@@ -138,3 +138,11 @@ export const settleInterruptedEntry = async (
   await persist(patchEntry(input.entry, { status: 'failed', error: error.message }, now));
   throw error;
 };
+
+// A stopped async actor has no committed result. Leave the effect in flight for recovery.
+export const committableError = (error: unknown): string => {
+  if (error instanceof DOMException && error.name === 'AbortError') {
+    throw error;
+  }
+  return error instanceof Error ? error.message : String(error);
+};

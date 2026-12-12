@@ -10,6 +10,7 @@ import { assertValidRunId } from '../backends/layout.ts';
 import {
   type PartialFlusher,
   createPartialFlusher,
+  committableError,
   resolveOccurrenceKey,
   settleInterruptedEntry,
 } from './effect-journal-helpers.ts';
@@ -167,7 +168,10 @@ export class DurableEffectJournal {
     }
     const entry = patchEntry(existing, { attempts: existing.attempts + 1 }, this.#now);
     await this.#persist({ kind: 'entry', entry });
-    return this.#executeWithCapture(existing.key, actor, exec);
+    return this.#executeWithCapture(existing.key, actor, async () => {
+      const output = await exec();
+      return resolution?.formatResumed?.(output, existing.partialOutput) ?? output;
+    });
   }
 
   async #executeWithCapture(
@@ -191,7 +195,7 @@ export class DurableEffectJournal {
       await settleIfPresent(getCur(), { status: 'committed', output }, save, this.#now);
       return output;
     } catch (error: unknown) {
-      const msg = error instanceof Error ? error.message : String(error);
+      const msg = committableError(error);
       await settleIfPresent(getCur(), { status: 'failed', error: msg }, save, this.#now);
       throw error;
     } finally {

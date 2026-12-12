@@ -60,7 +60,7 @@ const agentSetup = setup({
       'agent.idle': types<void>(),
     },
   },
-  actors: { modelCall, codeCall },
+  actors: { modelCall, codeCall: codeCall.configure({}) },
 });
 
 class AgentDefinition {
@@ -149,32 +149,24 @@ export type AgentMachine = BaseAgentMachine & {
   readonly agentConfig: Readonly<AgentConfig>;
 };
 
+const codeKeys = new Set([
+  'modules',
+  'skills',
+  'machines',
+  'actors',
+  'archive',
+  'toolExecutor',
+  'timeoutMs',
+  'memoryLimitBytes',
+  'maxCalls',
+]);
+
 const configureAgent = (config: AgentConfigureInput): AgentMachine => {
-  const {
-    tools = [],
-    buildRequest,
-    modules,
-    skills,
-    machines,
-    actors,
-    archive,
-    toolExecutor,
-    timeoutMs,
-    memoryLimitBytes,
-    maxCalls,
-    ...fields
-  } = config;
-  const code = {
-    ...(modules ? { modules } : {}),
-    ...(skills ? { skills } : {}),
-    ...(machines ? { machines } : {}),
-    ...(actors ? { actors } : {}),
-    ...(archive ? { archive } : {}),
-    ...(toolExecutor ? { toolExecutor } : {}),
-    ...(timeoutMs !== undefined ? { timeoutMs } : {}),
-    ...(memoryLimitBytes !== undefined ? { memoryLimitBytes } : {}),
-    ...(maxCalls !== undefined ? { maxCalls } : {}),
-  };
+  const { tools = [], buildRequest, ...rest } = config;
+  const fields = Object.fromEntries(Object.entries(rest).filter(([key]) => !codeKeys.has(key)));
+  const code = Object.fromEntries(
+    Object.entries(rest).filter(([key, value]) => codeKeys.has(key) && value !== undefined),
+  );
   const parsed = parseAgentConfig(fields);
   const options = {
     ...parsed,

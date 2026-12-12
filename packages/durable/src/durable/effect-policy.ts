@@ -15,6 +15,7 @@ export interface EffectInterruptionContext {
 
 export interface EffectPolicyResolution {
   readonly policy: EffectReplayPolicy;
+  readonly formatResumed?: (output: unknown, partialOutput: string) => unknown;
   readonly formatInterrupted?: (context: EffectInterruptionContext) => unknown;
 }
 

@@ -1,4 +1,4 @@
-import type { ModelCallInput, ModelCallResult } from '@zf/kit';
+import type { modelCall } from 'zf:kit';
 
 export interface Artifact {
   readonly answer: string;
@@ -32,7 +32,7 @@ export interface Context {
 export interface EvidenceResult extends Context {
   readonly verified: boolean;
 }
-export type Caller = (input: ModelCallInput) => Promise<ModelCallResult>;
+export type Caller = typeof modelCall;
 
 const isEvidence = (items: unknown): items is Artifact['evidence'] =>
   Array.isArray(items) &&
@@ -86,7 +86,7 @@ const requestFor = (
   input: EvidenceInput,
   stage: string,
   parents: readonly Node[],
-): ModelCallInput['request'] => ({
+): Parameters<Caller>[0]['request'] => ({
   systemPrompt:
     'Return ONLY JSON {"answer":string,"evidence":[{"source":string,"quote":string}]}. Cite exact source quotes. Give no private reasoning. Generate an independent answer, aggregate complementary parent evidence, or refine the parent answer according to stage.',
   messages: [

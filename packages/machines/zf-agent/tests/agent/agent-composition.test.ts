@@ -55,7 +55,11 @@ test('configure composes defaults and buildRequest stays outside serializable sn
   const harness = new MachineTestHarness(fake.machine, { input: { prompt: 'Run' } }).start();
   const output = await harness.waitForDone();
   expect(output.stopReason).toBe('auto_stopped');
-  expect(fake.fakes.modelCaller.calls[0]?.request).toEqual(custom);
+  expect(fake.fakes.modelCaller.calls[0]?.request).toMatchObject({
+    systemPrompt: custom.systemPrompt,
+    messages: custom.messages,
+    tools: [{ name: 'codemode' }],
+  });
   expect(fake.fakes.modelCaller.calls[0]?.thinkingLevel).toBe('high');
   expect(configured.agentConfig.systemPrompt).toBe('Base');
   assertJsonSerializable(harness.snapshot().context);

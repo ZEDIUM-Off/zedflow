@@ -34,6 +34,9 @@ const selectTools = ({ options, input }: CodeContext): CodemodeTool[] => {
       });
     }
   }
+  if ([...selected.keys()].some((name) => name.startsWith('__'))) {
+    throw new Error('Reserved internal tool prefix');
+  }
   return [...selected.values()].filter((t) => !input.allowlist || input.allowlist.includes(t.name));
 };
 
@@ -59,27 +62,54 @@ const catalog =
     sdk: ReturnType<typeof bindSdkModules>,
   ) =>
   (query: string): string => {
-    const selected = tools.filter(
-      (t) => query === 'tools' || t.name === query || `tools.${t.name}` === query,
-    );
-    if (selected.length) {
-      return renderDeclarations({ tools: selected });
+    const names = Object.keys(ctx.options.modules ?? {}).join(', ');
+    if (!query) {
+      return `tools: ${tools.map((t) => t.name).join(', ')}\nModules: ${Object.keys(modules).join(', ')}\nSDK: ${names}. Query a module, tool, SDK member path, or search phrase.`;
     }
-    if (query === 'globals') {
-      return runtimeDeclarations;
+    if (query === 'tools' && !tools.length) {
+      return 'No tools configured.';
     }
     if (query === 'zf:sdk') {
-      return Object.keys(ctx.options.modules ?? {}).join(', ');
+      return names;
     }
-    if (Object.hasOwn(modules, query)) {
-      return modules[query]?.declaration ?? '';
-    }
-    if (query) {
-      return query.includes(' ') ? sdk.describe({ query }) : sdk.describe(query);
-    }
-    return `tools: ${tools.map((t) => t.name).join(', ')}\nModules: ${Object.keys(modules).join(', ')}\nSDK: ${Object.keys(ctx.options.modules ?? {}).join(', ')}. Query a module, tool, SDK member path, or search phrase.`;
+    return describeMember(query, tools, modules, sdk);
   };
+const describeMember = (
+  query: string,
+  tools: CodemodeTool[],
+  modules: CompileCodeInput['modules'],
+  sdk: ReturnType<typeof bindSdkModules>,
+): string => {
+  const selected = tools.filter(
+    (t) => query === 'tools' || t.name === query || `tools.${t.name}` === query,
+  );
+  if (selected.length) {
+    return renderDeclarations({ tools: selected });
+  }
+  if (query === 'globals') {
+    return runtimeDeclarations;
+  }
+  if (Object.hasOwn(modules, query)) {
+    return modules[query]?.declaration ?? '';
+  }
+  return query.includes(' ') ? sdk.describe({ query }) : sdk.describe(query);
+};
 
+const helpersFor = (ctx: CodeContext, describe: Environment['describe']): CodemodeTool[] => [
+  ...skillBindings(ctx),
+  {
+    name: 'api',
+    signature: '(query?:string):Promise<string>',
+    execute: (q) => describe(typeof q === 'string' ? q : '').slice(0, 32000),
+  },
+];
+const declarations = (tools: CodemodeTool[], helpers: CodemodeTool[]): string =>
+  runtimeDeclarations +
+  (tools.length ? '' : 'declare var tools:{};\n') +
+  renderDeclarations({ tools, globals: helpers }).replace(
+    'declare const tools:',
+    'declare var tools:',
+  );
 export const environment = (ctx: CodeContext): Environment => {
   const sdk = bindSdkModules(ctx.options.modules ?? {});
   const tools = selectTools(ctx);
@@ -94,33 +124,17 @@ export const environment = (ctx: CodeContext): Environment => {
     },
   };
   const describe = catalog(tools, modules, ctx, sdk);
-  const helpers: CodemodeTool[] = [
-    ...skillBindings(ctx),
-    {
-      name: 'api',
-      signature: '(query?:string):Promise<string>',
-      execute: (q) => describe(typeof q === 'string' ? q : '').slice(0, 32000),
-    },
-  ];
+  const helpers = helpersFor(ctx, describe);
   const globals = [...host.globals, ...helpers];
-  const effects = new Map([...globals, ...sdk.calls].map((t) => [t.name, t]));
+
   const policies = new Map(ctx.options.tools?.map((t) => [t.name, t.replay]));
   checkNames([...tools, ...globals, ...sdk.calls]);
   return {
     tools: [...tools, ...sdk.calls],
     globals,
     describe,
-    effects,
-    declarations: {
-      modules,
-      globals:
-        runtimeDeclarations +
-        (tools.length ? '' : 'declare var tools:{};\n') +
-        renderDeclarations({ tools, globals: helpers }).replace(
-          'declare const tools:',
-          'declare var tools:',
-        ),
-    },
+    effects: new Map([...globals, ...sdk.calls].map((t) => [t.name, t])),
+    declarations: { modules, globals: declarations(tools, helpers) },
     policy: (name) =>
       policies.get(name) ??
       (globals.some((g) => g.name === name) && !name.startsWith('__machine_') ? 'safe' : 'unsafe'),

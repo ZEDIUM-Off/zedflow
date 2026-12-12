@@ -9,6 +9,8 @@ export interface CompileCodeInput {
   >;
   /** Entry is an async function body (static imports allowed), instead of an exported async main(). */
   readonly snippet?: boolean;
+  /** Opt in to additional TypeScript hygiene diagnostics without changing strict execution. */
+  readonly lint?: boolean;
 }
 
 export interface InspectQuery {

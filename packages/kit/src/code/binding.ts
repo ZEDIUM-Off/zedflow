@@ -5,7 +5,10 @@ const settings = new WeakMap<object, CodeCallOptions>();
 
 export const configureCodeCall = (options: CodeCallOptions = {}): CodeActor => {
   const actor = createCodeCallActor(options);
-  settings.set(actor, options);
+  settings.set(
+    actor,
+    Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined)),
+  );
   return actor;
 };
 

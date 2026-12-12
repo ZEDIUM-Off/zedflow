@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import ts from 'typescript';
+import { transformSync } from 'esbuild';
 import { describe, expect, test } from 'vite-plus/test';
 
 interface CallInput {
@@ -25,15 +25,17 @@ interface Recipe {
 
 const loadRecipe = async (): Promise<Recipe> => {
   const source = readFileSync('skills/zf-graph-of-thoughts/recipes/sort-graph.ts', 'utf8');
-  const compiled = ts
-    .transpileModule(source, {
-      compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.ESNext },
-    })
-    .outputText.replace(
+  const bound = source
+    .replace(
       "import { modelCall } from 'zf:kit';",
       'const modelCall = () => { throw new Error("Inject test caller"); };',
     )
     .replace("from 'xstate'", `from '${import.meta.resolve('xstate')}'`);
+  const { code: compiled } = transformSync(bound, {
+    loader: 'ts',
+    format: 'esm',
+    target: 'es2023',
+  });
   return import(
     /* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`
   ) as Promise<Recipe>;

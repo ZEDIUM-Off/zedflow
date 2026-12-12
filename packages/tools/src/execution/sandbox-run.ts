@@ -15,12 +15,21 @@ import type { CodeExecutionOptions } from './options.ts';
 export interface DeliveredOutcome {
   readonly call: CodemodeHostCall;
   readonly outcome: CodemodeOutcome;
+  readonly durationMs: number;
 }
 
 export interface CompletedExecution {
   readonly result: CodemodeResult;
   readonly deliveries: readonly DeliveredOutcome[];
 }
+
+const concurrent = (
+  call: CodemodeHostCall,
+  environment: ExecutionEnvironment,
+  options: CodeExecutionOptions,
+): boolean =>
+  environment.policies.get(`${call.target}:${call.name}`) === 'safe' &&
+  options.concurrent?.(call.name) === true;
 
 /** Serial delivery makes call IDs also the durable delivery sequence, including parallel calls. */
 export class JournaledSandboxRun {
@@ -35,6 +44,7 @@ export class JournaledSandboxRun {
   #verification: Promise<void> | undefined;
   #run: CodemodeRun | undefined;
   #issued = 0;
+  #now = 0;
   #settled = false;
 
   public constructor(
@@ -87,8 +97,23 @@ export class JournaledSandboxRun {
       this.#lifetime.stop('sandbox', 'Code execution call order or maxCalls limit violated');
       return;
     }
-    this.#queue = this.#queue
-      .then(() => this.#answer(call))
+    try {
+      this.#options.onIssue?.(call);
+    } catch (error) {
+      this.#fail(error);
+      return;
+    }
+    // Execute independent safe actors concurrently, but deliver in stable issue order.
+    const ready = concurrent(call, this.#environment, this.#options)
+      ? this.#verification
+      : this.#queue;
+    const previous = this.#queue;
+    this.#queue = Promise.all([previous, (ready ?? previous).then(() => this.#answer(call))])
+      .then(([, delivery]) => {
+        if (delivery && !this.#settled) {
+          this.#deliver(call, delivery);
+        }
+      })
       .catch((error: unknown) => {
         if (!this.#settled) {
           this.#fail(error);
@@ -96,7 +121,7 @@ export class JournaledSandboxRun {
       });
   }
 
-  async #answer(call: CodemodeHostCall): Promise<void> {
+  async #answer(call: CodemodeHostCall): Promise<CommittedDelivery | undefined> {
     this.#lifetime.check();
     if (this.#run?.finished) {
       return;
@@ -111,32 +136,35 @@ export class JournaledSandboxRun {
     const delivery = await this.#journal.answer(call, policy, () => this.#executeHost(call));
     this.#lifetime.check();
     this.#unsafeInFlight.delete(call.id);
-    this.#deliver(call, delivery);
+    return delivery;
   }
 
   #deliver(call: CodemodeHostCall, delivery: CommittedDelivery): void {
-    this.#deliveries.push({ call, outcome: delivery.outcome });
-    this.#options.onDelivery?.(call, delivery.outcome);
-    this.#run?.deliver(delivery.seq, delivery.now, call.id, delivery.outcome);
+    const { outcome, durationMs } = delivery;
+    this.#deliveries.push({ call, outcome, durationMs });
+    this.#options.onDelivery?.(call, outcome, durationMs);
+    this.#now = Math.max(this.#now, delivery.now);
+    this.#run?.deliver(delivery.seq, this.#now, call.id, delivery.outcome);
   }
 
   async #executeHost(call: CodemodeHostCall): Promise<unknown> {
-    this.#lifetime.check();
-    if (this.#effects.signal.aborted) {
-      throw new RunInterrupted('aborted', 'Script ended before host call completed');
-    }
+    this.#checkActive();
     if (this.#environment.policies.get(`${call.target}:${call.name}`) !== 'safe') {
       this.#unsafeInFlight.add(call.id);
     }
-    const value = await this.#options.execute(
-      call,
-      AbortSignal.any([this.#lifetime.signal, this.#effects.signal]),
-    );
+    const signal = AbortSignal.any([this.#lifetime.signal, this.#effects.signal]);
+    try {
+      return await this.#options.execute(call, signal);
+    } finally {
+      this.#checkActive();
+    }
+  }
+
+  #checkActive(): void {
     this.#lifetime.check();
     if (this.#effects.signal.aborted) {
       throw new RunInterrupted('aborted', 'Script ended before host call completed');
     }
-    return value;
   }
 
   #fail(error: unknown): void {
@@ -151,7 +179,7 @@ export class JournaledSandboxRun {
     if (this.#unsafeInFlight.size > 0) {
       throw new RunInterrupted(
         'sandbox',
-        'interrupted unsafe call: outcome unknown; automatic retry blocked',
+        'interrupted unsafe call: outcome unknown; await all promises before returning. Automatic retry blocked',
       );
     }
     if (!result.ok && result.error.kind !== 'script') {

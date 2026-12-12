@@ -34,11 +34,13 @@ describe('agent tool resolution and input builders', () => {
     expect(input.modelRef).toEqual(BASE_MODEL);
     expect(input.thinkingLevel).toBe('medium');
     expect(input.request.systemPrompt).toContain('Help carefully');
-    expect(input.request.tools.map((tool) => tool.name)).toEqual(['read', 'grep', 'find', 'ls']);
+    expect(input.request.tools.map((tool) => tool.name)).toEqual(['codemode']);
     expect(input.request.messages).toHaveLength(1);
-    expect(input.request.tools[0]?.parameters).toEqual(createReadOnlyTools('.')[0]?.inputSchema);
+    expect(input.request.tools[0]?.parameters).toHaveProperty('properties.source');
     const custom = { ...input.request, systemPrompt: 'Override' };
-    expect(buildAgentModelCallInput(ctx, () => custom).request).toBe(custom);
+    expect(
+      buildAgentModelCallInput(ctx, () => ({ ...custom, tools: ctx.toolSpecs })).request,
+    ).toMatchObject({ systemPrompt: 'Override', tools: input.request.tools });
   });
 
   test('selectNextAgentToolCall returns first pending call with allowlist', () => {
@@ -49,7 +51,7 @@ describe('agent tool resolution and input builders', () => {
         { id: 'tc-2', name: 'grep', arguments: { pattern: 'foo' } },
       ],
     };
-    expect(selectNextAgentToolCall(ctx)).toEqual({
+    expect(selectNextAgentToolCall(ctx)).toMatchObject({
       toolCallId: 'tc-1',
       name: 'read',
       arguments: { path: 'a.ts' },

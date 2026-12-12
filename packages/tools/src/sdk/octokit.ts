@@ -59,7 +59,9 @@ const bindMethod = (moduleName: string, client: object, method: SdkMethod): Boun
         assertJsonInput(args);
         validateJsonSchema(method.inputSchema, args);
         try {
-          return encodeWire(responseValue(await Reflect.apply(fn, group, [args])));
+          const params = { ...record(args), request: { signal: context.signal } };
+          const response: unknown = await Reflect.apply(fn, group, [params]);
+          return encodeWire(responseValue(response));
         } catch {
           throw new Error(`SDK call failed: ${path.join('.')}`);
         }

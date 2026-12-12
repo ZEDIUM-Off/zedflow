@@ -14,6 +14,7 @@ export const digest = (value: unknown): string =>
     .digest('hex');
 
 interface ExecutionDeclaration extends Omit<CodemodeTool, 'execute'> {
+  readonly concurrent: boolean;
   readonly policy: 'safe' | 'unsafe';
 }
 
@@ -31,6 +32,7 @@ const declaration = (tool: CodemodeTool, options: CodeExecutionOptions): Executi
   ...(tool.outputSchema === undefined ? {} : { outputSchema: tool.outputSchema }),
   ...(tool.spread === undefined ? {} : { spread: tool.spread }),
   ...(tool.signature === undefined ? {} : { signature: tool.signature }),
+  concurrent: options.concurrent?.(tool.name) === true,
   policy: options.policy(tool.name) === 'safe' ? ('safe' as const) : ('unsafe' as const),
 });
 

@@ -33,6 +33,8 @@ export class DeclarationStore {
     return text;
   };
 
+  public realpath = (path: string): string => ts.sys.realpath?.(path) ?? path;
+
   public fileExists = (name: string): boolean => this.allowed(name) && ts.sys.fileExists(name);
 
   public resolve(specifier: string, containing: string): ts.ResolvedModuleFull | undefined {

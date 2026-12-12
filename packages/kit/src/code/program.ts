@@ -1,12 +1,6 @@
-import {
-  compileCode,
-  formatSource,
-  runCode,
-  type CodemodeResult,
-  type CodemodeCall,
-} from '@zf/tools';
+import { compileCode, formatSource, runCode, type CodemodeResult } from '@zf/tools';
 import type { CodeWorkspace } from './archive.ts';
-import { dispatch } from './dispatch.ts';
+import { dispatch, observe, reserve } from './dispatch.ts';
 import { environment, type Environment } from './environment.ts';
 import { runtimeSource } from './runtime.ts';
 import type { CodeContext } from './types.ts';
@@ -16,7 +10,6 @@ export interface Report {
   readonly ok: boolean;
   readonly text: string;
   readonly workspace?: CodeWorkspace;
-  readonly calls?: readonly CodemodeCall[];
   readonly output?: unknown;
 }
 const render = (value: unknown): string =>
@@ -26,19 +19,23 @@ const report = (result: CodemodeResult, workspace: CodeWorkspace): Report => {
   const lines = result.output.map((item) =>
     item.type === 'text' ? item.text : `Image: ${item.mimeType}`,
   );
-  const calls = result.calls;
   if (!result.ok) {
-    return { ok: false, text: [result.error.message, ...lines].join('\n'), calls };
+    return { ok: false, text: [result.error.message, ...lines].join('\n') };
   }
   const store = { ...workspace.store, ...result.storeWrites.set };
   for (const key of result.storeWrites.delete) {
     delete store[key];
   }
+  if (Buffer.byteLength(JSON.stringify(store)) > 4 * 1024 * 1024) {
+    return {
+      ok: false,
+      text: 'Store exceeds 4 MiB. Changes discarded; host effects may already have run.',
+    };
+  }
   const text = [...lines, render(result.value)].join('\n').trimEnd();
   return {
     ok: true,
     text,
-    calls,
     workspace: { ...workspace, store },
     ...(result.value === undefined ? {} : { output: result.value }),
   };
@@ -62,6 +59,9 @@ const execute = async (
     maxCalls: options.maxCalls ?? 100,
     policy: env.policy,
     execute: dispatch(ctx, env),
+    onIssue: reserve(ctx),
+    onDelivery: observe(ctx),
+    concurrent: (name) => name.startsWith('__kit_'),
   });
   return report(result, workspace);
 };
@@ -73,7 +73,9 @@ const fileAction = (workspace: CodeWorkspace, command: CodeCommand): Report => {
     throw new Error(`Unknown file: ${file}`);
   }
   if (command.action === 'read') {
-    return { ok: true, text: source };
+    const line = (command.line ?? 1) - 1;
+    const column = (command.column ?? 1) - 1;
+    return { ok: true, text: source.split('\n').slice(line).join('\n').slice(column) };
   }
   const text = formatSource(source);
   return {
@@ -105,7 +107,20 @@ export const runProgram = async (
   if (command.action === 'api') {
     return { ok: true, text: env.describe(command.query ?? '') };
   }
-  const program = compileCode({ ...workspace, ...env.declarations });
+  return compile(ctx, env, workspace, command);
+};
+const verification = new Set<CodeCommand['action']>(['check', 'lint']);
+const compile = async (
+  ctx: CodeContext,
+  env: Environment,
+  workspace: CodeWorkspace,
+  command: CodeCommand,
+): Promise<Report> => {
+  const program = compileCode({
+    ...workspace,
+    ...env.declarations,
+    lint: command.action === 'lint',
+  });
   if (command.action === 'inspect') {
     return {
       ok: true,
@@ -117,10 +132,10 @@ export const runProgram = async (
       }),
     };
   }
-  if (program.code === undefined || program.diagnostics.length) {
+  if (program.code === undefined) {
     return { ok: false, text: program.diagnostics.join('\n') };
   }
-  if (command.action === 'check') {
+  if (verification.has(command.action)) {
     return { ok: true, text: 'TypeScript: no errors.' };
   }
   return execute(ctx, env, workspace, program.code);

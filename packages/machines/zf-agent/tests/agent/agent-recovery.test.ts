@@ -44,7 +44,16 @@ describe('@zf/zf-agent recovery and interrupted tool flows', () => {
   test('feeds interrupted tool result with partial output back to model for recovery', async () => {
     const fake = createFakeKitActors({
       modelResponses: [
-        { text: '', toolCalls: [{ id: 'tc-1', name: 'bash', arguments: { cmd: 'deploy' } }] },
+        {
+          text: '',
+          toolCalls: [
+            {
+              id: 'tc-1',
+              name: 'codemode',
+              arguments: { source: "return await tools.bash({command:'deploy'})" },
+            },
+          ],
+        },
         { text: 'Saw interruption after step 1; verified state and finished.' },
       ],
       toolHandlers: {
@@ -156,8 +165,16 @@ describe('@zf/zf-agent mid-turn STEER flows', () => {
         {
           text: '',
           toolCalls: [
-            { id: 'tc-1', name: 'read', arguments: { path: 'one.ts' } },
-            { id: 'tc-2', name: 'read', arguments: { path: 'two.ts' } },
+            {
+              id: 'tc-1',
+              name: 'codemode',
+              arguments: { source: "return await tools.read({path:'one.ts'})" },
+            },
+            {
+              id: 'tc-2',
+              name: 'codemode',
+              arguments: { source: "return await tools.read({path:'two.ts'})" },
+            },
           ],
         },
         { text: 'Redirected after first tool' },

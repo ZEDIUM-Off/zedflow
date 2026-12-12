@@ -137,3 +137,4 @@ export {
   listSkillFiles,
   type Skill,
 } from './skills/index.ts';
+export { createCodeRevisionTool } from './code/review.ts';

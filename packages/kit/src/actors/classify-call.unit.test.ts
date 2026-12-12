@@ -25,6 +25,7 @@ describe('ModelClassifyCaller & createClassifyCallActor', () => {
     expect(result.label).toBe('bug');
     expect(result.confidence).toBe(0.92);
     expect(result.reasoning).toBe('Mentions stack trace');
+    expect(result.usage?.totalTokens).toBe(15);
   });
 
   test('falls back to plain label text and enforces Zod schema validation', async () => {

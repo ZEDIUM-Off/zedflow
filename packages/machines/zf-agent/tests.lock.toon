@@ -1,17 +1,17 @@
 schema: 1
 scope: "@zf/zf-agent"
 runtime: v24.16.0/linux/arm64
-inputsSha256: aaf7497cee1a11791a9f4ec1cd5f2d1e827a66cf3e44c6077f865059f9ec685d
+inputsSha256: 0ad4f20482a1564858d47274203a3508c88932124b80179170c42a7928e15fcd
 files[12]{path,sha256,result,passed}:
   "packages/machines/zf-agent/src/budgets.unit.test.ts",854f4e8b105a46acf6aff0db02c7dbff424a661556f78e2cb64a3cbad5911da1,passed,2
   "packages/machines/zf-agent/src/config.unit.test.ts",fc53ceadbf91a9844bf9b86a6de040f1c23495d47fba0ab2dd1b0cdd71e5a680,passed,2
   "packages/machines/zf-agent/src/helpers.unit.test.ts",1d9e664d95fabd5882c7aa4c01bf6999ce3020bc946df18b6c4235932d64c85b,passed,3
-  "packages/machines/zf-agent/src/machine.unit.test.ts",0f4167adec4490f86b26727e41a44796ba4a9c9adcc864ec1237681df1356b98,passed,8
+  "packages/machines/zf-agent/src/machine.unit.test.ts",975b53ecf3f87ede9544c617770158f6579a44ed58a608c1ec59ef9013d8ec39,passed,8
   "packages/machines/zf-agent/src/transitions.unit.test.ts",6a5ff5034fce0ee9a9bcfef34bca005c7182b5ed59b206c6e02b46aa57e039e9,passed,6
-  "packages/machines/zf-agent/src/turn-helpers.unit.test.ts",a5df21dd5cf186cb769f4280a76df33560cb35dd916ce5a44138b0d3773b4a94,passed,5
-  "packages/machines/zf-agent/tests/agent/agent-budgets.test.ts",c12b6b6b8ce653f185cdd91aa0889d516011ff854bba865c2b75d217e2891f66,passed,3
-  "packages/machines/zf-agent/tests/agent/agent-composition.test.ts",f6a0294128c2977dd221a4b406def701c0c1f82587bf7d81aaf21c2d6a1b526b,passed,3
+  "packages/machines/zf-agent/src/turn-helpers.unit.test.ts",f9a06d73e487451c92eca5c5793b7cf7fa4f4ea241639f05b4d3c952f3449b2f,passed,5
+  "packages/machines/zf-agent/tests/agent/agent-budgets.test.ts",29d8fa3a3fffe7df342fa12f7bce8c8afc7e7873c0689787ca8296c7e3d51293,passed,4
+  "packages/machines/zf-agent/tests/agent/agent-composition.test.ts",8a80b8e3a370dd94928ee8bcd7244354b69d4d53bd04a7c0cdd0c201b6d43397,passed,3
   "packages/machines/zf-agent/tests/agent/agent-errors.test.ts",f81246f3c7a45b072c882f30fc49a2294cba627c3e5486c077160e9929164231,passed,2
-  "packages/machines/zf-agent/tests/agent/agent-loop.test.ts",aed90f39e9e89d0f47faa2b261fcc00b649b9a41d59dfd2cca3d9e5e3c4573cd,passed,4
-  "packages/machines/zf-agent/tests/agent/agent-recovery.test.ts",bdb8a74d9fb2bdebcdc58d392cae895f44a02c4dde801adc6e4896727a079677,passed,6
-  "packages/machines/zf-agent/tests/agent/agent-tools.test.ts",ad707ebca06f7b9f5a0e049feb603faa56ecc6974f03f1f7438b4bb41bcdc0b6,passed,2
+  "packages/machines/zf-agent/tests/agent/agent-loop.test.ts",5adf75018842c885fb0b1ddb33bc226cf2bf58dffcd488009d37fbdeff8fd660,passed,4
+  "packages/machines/zf-agent/tests/agent/agent-recovery.test.ts",8792849cd8947451799ace2bd702235ffeff819635effd410206641c274db53b,passed,6
+  "packages/machines/zf-agent/tests/agent/agent-tools.test.ts",d014120923bfaad63d6ce5feb808c6e221967644b25a455a79406bea68e8148f,passed,2

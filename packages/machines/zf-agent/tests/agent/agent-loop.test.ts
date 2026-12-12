@@ -9,7 +9,16 @@ describe('@zf/zf-agent Pi-loop and multi-tool flows', () => {
   test('executes full Pi loop across multi-turn conversation and preserves history', async () => {
     const fake = createFakeKitActors({
       modelResponses: [
-        { text: '', toolCalls: [{ id: 'tc-1', name: 'read', arguments: { path: 'a.ts' } }] },
+        {
+          text: '',
+          toolCalls: [
+            {
+              id: 'tc-1',
+              name: 'codemode',
+              arguments: { source: "return await tools.read({path:'a.ts'})" },
+            },
+          ],
+        },
         { text: 'File a.ts exports alpha.' },
         { text: 'Earlier we read a.ts which exports alpha.' },
       ],
@@ -17,7 +26,7 @@ describe('@zf/zf-agent Pi-loop and multi-tool flows', () => {
     });
     const machine = agentPackage
       .createLogic(parseAgentConfig({}))
-      .provide({ actors: { modelCall: fake.actors.modelCall, toolCall: fake.actors.toolCall } });
+      .provide({ actors: { modelCall: fake.actors.modelCall, codeCall: fake.actors.codeCall } });
     const harness = new MachineTestHarness(machine, {
       input: { model: INITIAL_MODEL, tools: createCodingTools('.') },
     }).start();
@@ -41,8 +50,16 @@ describe('@zf/zf-agent Pi-loop and multi-tool flows', () => {
         {
           text: '',
           toolCalls: [
-            { id: 'tc-1', name: 'read', arguments: { path: 'first.ts' } },
-            { id: 'tc-2', name: 'read', arguments: { path: 'second.ts' } },
+            {
+              id: 'tc-1',
+              name: 'codemode',
+              arguments: { source: "return await tools.read({path:'first.ts'})" },
+            },
+            {
+              id: 'tc-2',
+              name: 'codemode',
+              arguments: { source: "return await tools.read({path:'second.ts'})" },
+            },
           ],
         },
         { text: 'Combined first and second.' },
@@ -60,7 +77,7 @@ describe('@zf/zf-agent Pi-loop and multi-tool flows', () => {
     );
 
     expect(settled.context.toolCallsExecuted).toBe(2);
-    expect(fake.toolExecutor.calls.map((c) => c.toolCallId)).toEqual(['tc-1', 'tc-2']);
+    expect(fake.toolExecutor.calls.map((c) => c.toolCallId)).toEqual(['tc-1:1', 'tc-2:1']);
     expect(settled.context.lastReply).toBe('Combined first and second.');
     harness.stop();
   });
@@ -88,7 +105,7 @@ describe('@zf/zf-agent dynamic controls and RESET flows', () => {
     const secondCall = fake.modelCaller.calls[1];
     expect(secondCall?.modelRef).toEqual({ provider: 'fake', id: 'model-v2' });
     expect(secondCall?.thinkingLevel).toBe('high');
-    expect(secondCall?.request.tools.map((t) => t.name)).toEqual(['read', 'grep', 'find', 'ls']);
+    expect(secondCall?.request.tools.map((t) => t.name)).toEqual(['codemode']);
     harness.stop();
   });
 

@@ -91,16 +91,22 @@ const validateClassificationResult = <TLabel extends string>(
     assertJsonSerializable(parsed, 'classifyCall.result');
     return parsed;
   }
-  const allowed: readonly string[] = options.allowedLabels ?? input.labels;
+  return checkLabel<TLabel>(result, options.allowedLabels ?? input.labels);
+};
+const checkLabel = <TLabel extends string>(
+  result: ClassifyCallResult,
+  allowed: readonly string[],
+): ClassifyCallResult<TLabel> => {
   if (allowed.length > 0 && !allowed.includes(result.label)) {
     throw new Error(
       `Classification label "${result.label}" is not in allowed labels [${allowed.join(', ')}]`,
     );
   }
   const checked = defaultResultSchema.parse(result);
-  assertJsonSerializable(checked, 'classifyCall.result');
+  assertJsonSerializable(result, 'classifyCall.result');
   return {
     label: checked.label as TLabel,
+    ...(result.usage ? { usage: result.usage } : {}),
     ...(checked.confidence !== undefined ? { confidence: checked.confidence } : {}),
     ...(checked.probabilities !== undefined ? { probabilities: checked.probabilities } : {}),
     ...(checked.reasoning !== undefined ? { reasoning: checked.reasoning } : {}),
@@ -137,7 +143,10 @@ export class ModelClassifyCaller implements ClassifyCaller {
       },
       callOptions,
     );
-    return parseClassificationJson(response.text, input.labels, response.modelRef);
+    return {
+      ...parseClassificationJson(response.text, input.labels, response.modelRef),
+      usage: response.usage,
+    };
   }
 }
 

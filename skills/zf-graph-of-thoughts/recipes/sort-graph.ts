@@ -1,6 +1,4 @@
-// @ts-expect-error codeCall resolves this virtual runtime module.
 import { modelCall } from 'zf:kit';
-import type { ModelCallInput, ModelCallResult } from '@zf/kit';
 import { setup, createActor, toPromise, createAsyncLogic, types } from 'xstate';
 
 interface GraphInput {
@@ -25,8 +23,8 @@ interface GraphContext {
   readonly nodes: readonly Candidate[];
 }
 
-type Caller = (input: ModelCallInput) => Promise<ModelCallResult>;
-const defaultCall = modelCall as Caller;
+type Caller = typeof modelCall;
+const defaultCall: Caller = modelCall;
 
 interface GraphResult {
   readonly verified: boolean;
@@ -39,7 +37,7 @@ interface GraphResult {
 const requestFor = (
   values: readonly number[],
   parents: readonly Candidate[],
-): ModelCallInput['request'] => ({
+): Parameters<Caller>[0]['request'] => ({
   systemPrompt:
     'Sort integers ascending. Return ONLY a JSON array, preserving every duplicate. Reconcile parent candidates when provided. Return no reasoning.',
   messages: [{ role: 'user', content: JSON.stringify({ values, parents }), timestamp: Date.now() }],

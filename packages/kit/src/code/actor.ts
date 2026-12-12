@@ -3,7 +3,7 @@ import { tagActorReplayPolicy, redactSensitive } from '@zf/config';
 import { createAsyncLogic, type AsyncActorLogic } from 'xstate';
 import type { ToolCallActorEvent } from '../actors/tool-call.ts';
 import { assertJsonSerializable } from '../actors/types.ts';
-import { CodeArchive, type CodeWorkspace } from './archive.ts';
+import { archivedOutput, archiveFor, type CodeWorkspace } from './archive.ts';
 import { runProgram, type Report } from './program.ts';
 import { parseCommand, updateWorkspace } from './workspace.ts';
 import type { CodeCallInput, CodeCallOptions, CodeCallResult, CodeContext } from './types.ts';
@@ -16,6 +16,23 @@ const failure = (error: unknown): Report => ({
   text: String(redactSensitive(error instanceof Error ? error.message : String(error))),
 });
 
+const save = (ctx: CodeContext, report: Report, workspace?: CodeWorkspace): string | undefined => {
+  const {
+    input: { toolCallId, revision: parent },
+    options,
+  } = ctx;
+  const text = limitText(report.text);
+  return workspace
+    ? options.archive?.save(report.workspace ?? workspace, {
+        ...(parent ? { parent } : {}),
+        ok: report.ok,
+        toolCallId,
+        text,
+        ...archivedOutput(report.output),
+        calls: ctx.calls,
+      })
+    : parent;
+};
 const finish = (
   ctx: CodeContext,
   report: Report,
@@ -23,20 +40,11 @@ const finish = (
   workspace?: CodeWorkspace,
 ): CodeCallResult => {
   const {
-    input: { name, toolCallId, revision: parent },
-    options,
+    input: { name, toolCallId },
     usage,
   } = ctx;
   const text = limitText(report.text);
-  const revision = workspace
-    ? options.archive?.save(report.workspace ?? workspace, {
-        ...(parent ? { parent } : {}),
-        ok: report.ok,
-        toolCallId,
-        text,
-        calls: report.calls ?? [],
-      })
-    : parent;
+  const revision = save(ctx, report, workspace);
   const result: CodeCallResult = {
     name,
     toolCallId,
@@ -44,7 +52,7 @@ const finish = (
     outcome: report.ok ? 'completed' : 'failed',
     durationMs: Date.now() - started,
     ...(revision ? { revision } : {}),
-    ...(usage.length ? { usage } : {}),
+    ...(usage.size ? { usage: [...usage.values()] } : {}),
     ...(report.output !== undefined && report.text.length <= 32000
       ? { output: report.output }
       : {}),
@@ -54,51 +62,70 @@ const finish = (
   return result;
 };
 
+class UnreadableRevision extends Error {}
+
+const restoreWorkspace = (
+  { input, options }: CodeContext,
+  reset = false,
+): CodeWorkspace | undefined => {
+  if (!input.revision || reset) {
+    return;
+  }
+  try {
+    return options.archive?.read(input.revision);
+  } catch {
+    throw new UnreadableRevision(
+      'Missing or corrupt code revision. Use reset: true to start a new workspace.',
+    );
+  }
+};
+
 const run = async (ctx: CodeContext): Promise<CodeCallResult> => {
   const started = Date.now();
   const { input, options } = ctx;
-  let workspace: CodeWorkspace | undefined;
   try {
     assertJsonSerializable(input, 'codeCall.input');
     if (input.name !== 'codemode') {
       throw new Error('Only codemode is available. Discover capabilities with action: api.');
     }
-    const command = parseCommand(input.arguments);
-    workspace = updateWorkspace(
-      input.revision ? options.archive?.read(input.revision) : undefined,
-      command,
-    );
-    const report = await runProgram(ctx, workspace, command);
+    const command = parseCommand(input.arguments, options.skills);
+    const workspace = updateWorkspace(restoreWorkspace(ctx, command.reset), command);
+    const report = await runProgram(ctx, workspace, command).catch(failure);
     return finish(ctx, report, started, workspace);
   } catch (error) {
-    return finish(ctx, failure(error), started, workspace);
+    const failed = finish(ctx, failure(error), started);
+    return error instanceof UnreadableRevision ? { ...failed, revision: null } : failed;
   }
 };
 
+const outputEvent = ({ name, toolCallId }: CodeCallInput, chunk: string): ToolCallActorEvent => ({
+  type: 'tool.output',
+  name,
+  toolCallId,
+  chunk,
+});
+
 export const createCodeCallActor = (config: CodeCallOptions = {}): CodeActor => {
-  const options = { ...config, archive: config.archive ?? new CodeArchive() };
   return tagActorReplayPolicy(
     createAsyncLogic<CodeCallResult, CodeCallInput, ToolCallActorEvent>({
       id: 'codeCall',
-      run: async ({ input, signal }, enq) => {
+      run: async ({ input, signal, system }, enq) => {
         const attempt = await enq.step('codeScope', () => randomUUID());
-        return run({
+        const result = await run({
           input,
-          options,
+          options: { ...config, archive: config.archive ?? archiveFor(system) },
           signal,
-          usage: [],
+          usage: new Map(),
+          calls: [],
           attempt,
-          memo: (key, value) =>
-            enq.step(key, () => (typeof value === 'function' ? (value as () => never)() : value)),
-          output: (chunk) => {
-            enq.emit({
-              type: 'tool.output',
-              name: input.name,
-              toolCallId: input.toolCallId,
-              chunk,
-            });
-          },
+          memo: <T>(key: string, value: T | (() => T | Promise<T>)) =>
+            enq.step(key, () =>
+              typeof value === 'function' ? (value as () => T | Promise<T>)() : value,
+            ),
+          output: (chunk) => enq.emit(outputEvent(input, chunk)),
         });
+        signal.throwIfAborted();
+        return result;
       },
     }),
     'safe',

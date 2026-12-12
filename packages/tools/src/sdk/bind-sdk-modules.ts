@@ -6,7 +6,7 @@ import { bindPlain } from './plain.ts';
 import { assertPlainObject } from './wire.ts';
 
 /** Host instances stay in Node. Every returned call is unsafe unless the host explicitly grants replay. */
-export const bindSdkModules = (modules: Readonly<Record<string, object>>): SdkBinding => {
+const createBinding = (modules: Readonly<Record<string, object>>): SdkBinding => {
   assertPlainObject(modules);
   const entries = Object.entries(modules);
   entries.forEach(([name, value]) => validateModule(name, value));
@@ -35,4 +35,16 @@ const validateModule = (name: string, value: object): void => {
   if (typeof value !== 'object' || value === null) {
     throw new Error(`SDK module ${name} must be an object`);
   }
+};
+
+// Instances and their captured credentials have the same lifetime as the host configuration.
+const bindings = new WeakMap<object, SdkBinding>();
+export const bindSdkModules = (modules: Readonly<Record<string, object>>): SdkBinding => {
+  const cached = bindings.get(modules);
+  if (cached) {
+    return cached;
+  }
+  const binding = createBinding(modules);
+  bindings.set(modules, binding);
+  return binding;
 };

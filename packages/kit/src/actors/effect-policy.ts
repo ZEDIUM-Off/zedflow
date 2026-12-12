@@ -15,6 +15,7 @@ export interface KitEffectInterruptionContext {
 
 export interface KitEffectPolicyResolution {
   readonly policy: ToolReplayPolicy;
+  readonly formatResumed?: (output: unknown, partialOutput: string) => unknown;
   readonly formatInterrupted?: (context: KitEffectInterruptionContext) => unknown;
 }
 
@@ -25,12 +26,12 @@ interface ToolCallMeta {
   readonly name: string;
 }
 
-const isToolCallActor = (actor: AnyActor): boolean => {
+const hasActorId = (actor: AnyActor, id: string): boolean => {
   if (!('logic' in actor)) {
     return false;
   }
   const logic: unknown = (actor as { readonly logic?: unknown }).logic;
-  return typeof logic === 'object' && logic !== null && 'id' in logic && logic.id === 'toolCall';
+  return typeof logic === 'object' && logic !== null && 'id' in logic && logic.id === id;
 };
 
 const readNonEmptyString = (record: Record<string, unknown>, key: string): string => {
@@ -70,16 +71,33 @@ const formatInterruptedToolResult = (
   durationMs: 0,
 });
 
+const withPartial = (output: unknown, partialOutput: string): unknown =>
+  partialOutput &&
+  typeof output === 'object' &&
+  output !== null &&
+  'ok' in output &&
+  output.ok === false
+    ? { ...output, text: partialOutput }
+    : output;
+
 export const createKitEffectPolicyResolver = (
   tools: readonly ZedflowTool[] = [],
 ): KitEffectPolicyResolver => {
   const policies = new Map(tools.map((tool) => [tool.name, tool.replay]));
   return (actor: AnyActor): KitEffectPolicyResolution | undefined => {
     const declared = readActorReplayPolicy(actor);
+    if (declared === 'safe' && hasActorId(actor, 'codeCall')) {
+      const meta = extractToolCallMeta(actor);
+      return {
+        policy: declared,
+        formatResumed: withPartial,
+        formatInterrupted: (context) => formatInterruptedToolResult(meta, context),
+      };
+    }
     if (declared !== undefined) {
       return { policy: declared };
     }
-    if (isToolCallActor(actor)) {
+    if (hasActorId(actor, 'toolCall')) {
       const meta = extractToolCallMeta(actor);
       const policy = policies.get(meta.name) ?? 'unsafe';
       return {

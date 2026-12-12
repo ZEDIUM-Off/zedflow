@@ -26,15 +26,18 @@ const collectDiagnostics = (
   if (!program) {
     return ['Unable to create virtual TypeScript program.'];
   }
-  return ts
-    .getPreEmitDiagnostics(program)
-    .filter(
-      (diagnostic) =>
-        !(
-          diagnostic.file?.isDeclarationFile && diagnostic.file.fileName.includes('/node_modules/')
-        ),
-    )
-    .map((diagnostic) => formatDiagnostic(diagnostic, project));
+  const files = program
+    .getSourceFiles()
+    .filter((file) => file.fileName.startsWith('/__codecall__/'));
+  const diagnostics = [
+    ...program.getOptionsDiagnostics(),
+    ...program.getGlobalDiagnostics(),
+    ...files.flatMap((file) => [
+      ...program.getSyntacticDiagnostics(file),
+      ...program.getSemanticDiagnostics(file),
+    ]),
+  ];
+  return diagnostics.map((diagnostic) => formatDiagnostic(diagnostic, project));
 };
 
 export const compileCode = (input: CompileCodeInput): CompileCodeResult => {

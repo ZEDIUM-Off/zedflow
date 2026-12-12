@@ -14,6 +14,7 @@ import {
 import {
   summarizeEffects,
   readSnapshotFields,
+  readRevision,
   readTraceFile,
   parseTraceLines,
 } from './runs-details.ts';
@@ -35,6 +36,7 @@ export interface RunTreeNode {
 }
 
 export interface RunInspectPayload {
+  readonly revision?: string;
   readonly runId: string;
   readonly machineId: string;
   readonly status: string;
@@ -133,11 +135,13 @@ export class RunStoreReader {
     },
   ): RunInspectPayload {
     const snap = readSnapshotFields(checkpoint);
+    const revision = readRevision(checkpoint);
     return {
       runId,
       machineId: entry?.machineId ?? checkpoint?.machineId ?? 'unknown',
       status: entry?.status ?? snap.status,
       state: snap.value,
+      ...(revision ? { revision } : {}),
       steps: this.#readSteps(checkpoint, entry),
       effects: summarizeEffects(related.effectsState),
       children: related.children,

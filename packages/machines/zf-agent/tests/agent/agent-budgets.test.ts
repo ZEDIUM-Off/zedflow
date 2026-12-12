@@ -11,7 +11,11 @@ const usage = {
   cacheWrite: 0,
   costUsd: 0.1,
 };
-const call = { id: 'tc-1', name: 'read', arguments: { path: 'a.ts' } };
+const call = {
+  id: 'tc-1',
+  name: 'codemode',
+  arguments: { source: "return await tools.read({path:'a.ts'})" },
+};
 
 test('enforces cumulative token and cost budgets after every model completion, before executing tools', async () => {
   for (const limit of [{ maxTokens: 24 }, { maxCostUsd: 0.2 }]) {
@@ -71,5 +75,26 @@ test('usage accumulates between user turns and includes error results', async ()
     stopReason: 'budget_exceeded',
     usage: { totalTokens: 36 },
   });
+  harness.stop();
+});
+
+test('reserves the remaining calls before launching parallel kit actors and charges delivered usage once', async () => {
+  const source = `import {modelCall} from 'zf:kit';
+    const ask=()=>modelCall({modelRef:'fake/nested',request:{systemPrompt:'',messages:[],tools:[],provenance:[]}});
+    const settled=await Promise.allSettled([ask(),ask(),ask()]);
+    return settled.map(s=>s.status==='fulfilled'?s.value.text:String(s.reason));`;
+  const fake = fakeMachine(agentMachine.configure({ maxTurns: 3 }), {
+    modelResponses: [
+      { toolCalls: [{ ...call, arguments: { source } }], usage },
+      { text: 'A', usage },
+      { text: 'B', usage },
+    ],
+  });
+  const harness = new MachineTestHarness(fake.machine, { input: { prompt: 'Gather' } }).start();
+  const output = await harness.waitForDone(10000);
+  expect(output.stopReason).toBe('max_turns');
+  expect(output.usage.totalTokens).toBe(36);
+  expect(output.messages.at(-1)?.content).toContain('Model budget exhausted');
+  expect(fake.fakes.modelCaller.calls).toHaveLength(3);
   harness.stop();
 });

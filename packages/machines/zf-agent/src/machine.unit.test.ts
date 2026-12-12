@@ -107,15 +107,24 @@ describe('agent machine Pi-loop steering and stopping', () => {
     expect(fake.modelCaller.calls).toHaveLength(2);
     harness.stop();
   });
-
+});
+describe('Steering code executions', () => {
   test('handles Pi-style STEER between tool calls by dropping remaining tools', async () => {
     const fake = createFakeKitActors({
       modelResponses: [
         {
           text: '',
           toolCalls: [
-            { id: 'tc-1', name: 'read', arguments: { path: 'a.ts' } },
-            { id: 'tc-2', name: 'read', arguments: { path: 'b.ts' } },
+            {
+              id: 'tc-1',
+              name: 'codemode',
+              arguments: { source: "return await tools.read({path:'a.ts'})" },
+            },
+            {
+              id: 'tc-2',
+              name: 'codemode',
+              arguments: { source: "return await tools.read({path:'b.ts'})" },
+            },
           ],
         },
         { text: 'Steered after first tool' },
@@ -145,7 +154,16 @@ describe('agent machine Pi-loop steering and stopping', () => {
   test('stops cleanly with final output including toolCallsExecuted', async () => {
     const fake = createFakeKitActors({
       modelResponses: [
-        { text: '', toolCalls: [{ id: 'tc-1', name: 'read', arguments: { path: 'a.ts' } }] },
+        {
+          text: '',
+          toolCalls: [
+            {
+              id: 'tc-1',
+              name: 'codemode',
+              arguments: { source: "return await tools.read({path:'a.ts'})" },
+            },
+          ],
+        },
         { text: 'Final answer' },
       ],
       toolHandlers: { read: () => ({ text: 'ok' }) },
@@ -168,6 +186,6 @@ test('configure validates every layer, leaves defaults unchanged, and binds only
   const configured = agentMachine.configure({ maxTurns: 3 }).configure({ autoStop: true });
   expect(configured.agentConfig).toMatchObject({ maxTurns: 3, autoStop: true });
   expect(agentMachine.agentConfig).toMatchObject({ maxTurns: 12, autoStop: false });
-  expect(Object.keys(configured.sources.actors)).toEqual(['modelCall', 'toolCall']);
+  expect(Object.keys(configured.sources.actors)).toEqual(['modelCall', 'codeCall']);
   expect(agentPackage.config?.parse({ maxTurns: 3 })).toMatchObject({ maxTurns: 3 });
 });

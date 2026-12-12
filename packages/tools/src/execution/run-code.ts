@@ -56,7 +56,9 @@ const runJournaled = async (
   });
   lifetime.check();
   if (!executed) {
-    completed.deliveries.forEach(({ call, outcome }) => options.onDelivery?.(call, outcome));
+    completed.deliveries.forEach(({ call, outcome, durationMs }) =>
+      options.onDelivery?.(call, outcome, durationMs),
+    );
   }
   return completed.result;
 };

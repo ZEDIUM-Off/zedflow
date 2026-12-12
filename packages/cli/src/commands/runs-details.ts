@@ -81,3 +81,10 @@ export const parseTraceLines = (raw: string | undefined): readonly unknown[] => 
   }
   return events;
 };
+
+export const readRevision = (checkpoint: StoredCheckpoint | undefined): string | undefined => {
+  const snapshot: unknown = checkpoint?.checkpoint.snapshot;
+  const context = isRecord(snapshot) ? snapshot['context'] : undefined;
+  const value = isRecord(context) ? context['revision'] : undefined;
+  return typeof value === 'string' && /^[a-f0-9]{64}$/.test(value) ? value : undefined;
+};

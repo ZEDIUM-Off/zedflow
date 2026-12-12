@@ -28,12 +28,15 @@ const sealCredentials = async (
 };
 
 export class LiveActorFactory {
+  readonly #runsDir: string | undefined;
+  public constructor(runsDir?: string) {
+    this.#runsDir = runsDir;
+  }
   public async build(
     ctx: CliContext,
     machineId: string,
     config: Readonly<Record<string, unknown>>,
     tools: readonly ZedflowTool[],
-    runsDir = ctx.paths.runsDir('project'),
   ): Promise<KitActors> {
     const store = new LayeredCredentialStore({
       paths: ctx.paths,
@@ -46,7 +49,9 @@ export class LiveActorFactory {
     const registry = new ModelRegistry({ credentials: store.toPiCredentialStore() });
     await registry.loadFromPaths(ctx.paths);
     return createKitActors({
-      code: { archive: new CodeArchive(join(runsDir, '.code')) },
+      code: {
+        archive: new CodeArchive(this.#runsDir ? join(this.#runsDir, '.code') : undefined),
+      },
       modelCaller: new PiModelCaller({ registry, credentials: barrier }),
       classifyCaller: new PiClassifyCaller({ registry, credentials: barrier }),
       imageCaller: new PiImageCaller({ registry, credentials: barrier }),

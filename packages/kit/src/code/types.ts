@@ -1,5 +1,5 @@
 import type { AnyStateMachine } from 'xstate';
-import type { ToolMemoFn, ZedflowTool } from '@zf/tools';
+import type { CodemodeCall, ToolMemoFn, ZedflowTool } from '@zf/tools';
 import type { RequestToolSpec } from '../request/pi-primitives.ts';
 import type { Skill } from '../skills/index.ts';
 import type { ToolCallInput, ToolCallResult, ModelUsage } from '../actors/types.ts';
@@ -17,7 +17,8 @@ export interface CodeCallInput extends ToolCallInput {
   };
 }
 export interface CodeCallResult extends ToolCallResult {
-  readonly revision?: string;
+  /** Null discards an unreadable cursor; absent retains the last valid workspace. */
+  readonly revision?: string | null;
   readonly usage?: readonly ModelUsage[];
 }
 export interface CodeCallOptions {
@@ -39,5 +40,6 @@ export interface CodeContext {
   readonly memo: ToolMemoFn;
   readonly signal: AbortSignal;
   readonly output: (chunk: string) => void;
-  readonly usage: ModelUsage[];
+  readonly usage: Map<number, ModelUsage>;
+  readonly calls: CodemodeCall[];
 }

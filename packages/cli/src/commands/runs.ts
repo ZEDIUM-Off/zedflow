@@ -1,3 +1,5 @@
+import { join } from 'node:path';
+import { CodeArchive } from '@zf/kit';
 import {
   formatFlatHuman,
   formatTreeHuman,
@@ -33,11 +35,14 @@ export class RunsCommand {
     if (action === 'inspect') {
       return this.#inspect(ctx, parsed);
     }
+    if (action === 'code') {
+      return this.#code(ctx, parsed);
+    }
     if (action === 'trace') {
       return this.#trace(ctx, parsed);
     }
     ctx.presenter.error(
-      'Usage: zf runs <list|inspect <runId>|trace <runId>> [--dir <runsDir>] [--flat] [--json] [--status <status>] [--machine <id>] [--limit <n>]',
+      'Usage: zf runs <list|inspect <runId>|code <runId>|trace <runId>> [--dir <runsDir>] [--flat] [--json] [--status <status>] [--machine <id>] [--limit <n>]',
     );
     return 1;
   }
@@ -82,6 +87,22 @@ export class RunsCommand {
       return 1;
     }
     ctx.presenter.data(payload, formatInspectHuman(payload));
+    return 0;
+  }
+
+  async #code(ctx: CliContext, parsed: ParsedCliArgs): Promise<number> {
+    const runId = parsed.subargs[1];
+    const reader = this.#openReader(ctx, parsed);
+    const revision = runId ? (await reader.inspect(runId))?.revision : undefined;
+    if (!revision) {
+      ctx.presenter.error(
+        'No workspace for this run. Usage: zf runs code <runId> [--dir <runsDir>]',
+      );
+      return 1;
+    }
+    const workspace = new CodeArchive(join(reader.runsDir, '.code')).read(revision);
+    const payload = { runId, revision, ...workspace };
+    ctx.presenter.data(payload, JSON.stringify(payload, null, 2));
     return 0;
   }
 

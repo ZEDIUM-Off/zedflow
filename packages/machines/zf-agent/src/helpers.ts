@@ -13,6 +13,7 @@ export const normalizeAgentTools = (tools: readonly ZedflowTool[]): readonly Req
   new RequestAssembler([new ToolListElement(tools)]).assemble().tools;
 
 export const resetAgentHistory = (): Partial<AgentContext> => ({
+  revision: null,
   messages: [],
   pendingToolCalls: [],
   queuedSteering: [],

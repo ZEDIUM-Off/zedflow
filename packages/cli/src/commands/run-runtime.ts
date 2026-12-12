@@ -33,7 +33,6 @@ const resolveDurable = (
 
 export class RunRuntimeBuilder {
   readonly #store = new ConfigDocumentStore();
-  readonly #actorFactory = new LiveActorFactory();
 
   public async prepare(
     ctx: CliContext,
@@ -45,7 +44,12 @@ export class RunRuntimeBuilder {
     const { logic: rawLogic, ...machine } = prepareRuntimeMachine(entry, config, flags.tools);
     const durable = resolveDurable(ctx, config, flags);
     const actors = {
-      ...(await this.#actorFactory.build(ctx, entry.id, config, machine.tools, durable.runsDir)),
+      ...(await new LiveActorFactory(durable.ephemeral ? undefined : durable.runsDir).build(
+        ctx,
+        entry.id,
+        config,
+        machine.tools,
+      )),
       ...ctx.kitActors,
     };
     const logic = rawLogic instanceof StateMachine ? bindKitActors(rawLogic, actors) : rawLogic;

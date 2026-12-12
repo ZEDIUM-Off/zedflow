@@ -1,13 +1,13 @@
 schema: 1
 scope: "@zf/cli"
 runtime: v24.16.0/linux/arm64
-inputsSha256: f734fae28af49581c090e01a9479de542178aaa82cb592bff7a871115141fce2
+inputsSha256: 542772c724d0f0be134abbf91912610e91877cd84da9e05c87de5f558eabc8e5
 files[33]{path,sha256,result,passed}:
   "packages/cli/src/args/parser.unit.test.ts",a3742098bba2f90d6b1e037ac2d01f334a7408a576692288e49feb5173bf273d,passed,5
   "packages/cli/src/command.unit.test.ts",829253c2236698eccbd015c47848ea6508b0d816af33afcdc81681af9d0a0110,passed,3
-  "packages/cli/src/commands/auth-interaction.unit.test.ts",791c9feacbfd04ed15375911dd1701d45639922b4aa291f8f2a5f73adf39b74a,passed,3
+  "packages/cli/src/commands/auth-interaction.unit.test.ts",93e3d2a667abd5a5e0be5e0bf37d8270085510c7f1f97c5f2892f5076a51f659,passed,7
   "packages/cli/src/commands/auth-status.unit.test.ts",001e2ba20cc46ea8b5df5bdb12644147f9cb5a134a6cdf3388d14d34d0f89766,passed,3
-  "packages/cli/src/commands/auth.unit.test.ts",47a829fcd66e0a0e0565ef9b80e8200ad8a4c73ba0d636dc88f5e279e8bcf51f,passed,5
+  "packages/cli/src/commands/auth.unit.test.ts",65485a2e3e6bfc8ad88aac39165353049aa11bf3e8397fad70e4e5fbe71899fd,passed,6
   "packages/cli/src/commands/config-store.unit.test.ts",26bf6f9baacb1f99e90bf571e19c8224dd164a00abe3b1287a169bf0844c3c14,passed,4
   "packages/cli/src/commands/config.unit.test.ts",2dec702e6b31d28f503ab2c5e24c6a2c87b2bdba076b4249aa3e667970d76dfd,passed,2
   "packages/cli/src/commands/context.unit.test.ts",843d25486bffde047654dad25add8d368501fdc7b4da8edee19d4629a5ad9567,passed,1

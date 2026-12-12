@@ -48,12 +48,12 @@ export const buildAgentModelCallInput = (
 };
 
 export const selectNextAgentToolCall = (context: AgentContext): CodeCallInput => {
-  const call = context.pendingToolCalls[0];
+  const call = context.pendingToolCalls[0] ?? { id: 'unknown', name: 'unknown', arguments: {} };
   const allowlist = context.toolSpecs.map((tool) => tool.name);
   return {
-    toolCallId: call?.id ?? 'unknown',
-    name: call?.name ?? 'unknown',
-    arguments: call?.arguments ?? {},
+    toolCallId: call.id,
+    name: call.name,
+    arguments: call.arguments,
     allowlist,
     specs: context.toolSpecs,
     ...(context.revision ? { revision: context.revision } : {}),

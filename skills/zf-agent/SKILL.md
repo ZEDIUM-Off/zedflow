@@ -14,5 +14,5 @@ For programmable tool orchestration, select `zf-codecall` when configured.
 For native state-machine work, select `zf-xstate` when configured.
 For bounded multi-model candidate synthesis, select `zf-graph-of-thoughts` when configured.
 
-Read [capitalization guidance](references/capitalization.md) when writing user-facing Zedflow text.
+Read [capitalization guidance](references/capitalization.md) only in a separate engineering run that extracts a reusable machine.
 Keep this resource unloaded during unrelated tool execution.

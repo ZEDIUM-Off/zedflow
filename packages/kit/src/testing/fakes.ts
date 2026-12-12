@@ -38,13 +38,14 @@ export const createFakeKitActors = (options: FakeKitActorsOptions = {}): FakeKit
   const modelCaller = new ScriptedModelCaller(options.modelResponses ?? []);
   const classifyCaller = new ScriptedClassifyCaller(options.classifyResponses ?? []);
   const imageCaller = new ScriptedImageCaller(options.imageResponses ?? []);
-  const toolExecutor = new ScriptedToolExecutor(options.toolHandlers ?? {}, options.tools ?? []);
+  const tools = options.tools ?? [];
+  const toolExecutor = new ScriptedToolExecutor(options.toolHandlers ?? {}, tools);
   const actors = createKitActors({
     modelCaller,
     classifyCaller,
     imageCaller,
     toolExecutor,
-    code: { tools: options.tools ?? [], ...options.code },
+    code: { tools, ...options.code },
     ...(options.onModelDelta !== undefined ? { onModelDelta: options.onModelDelta } : {}),
   });
   return { actors, modelCaller, classifyCaller, imageCaller, toolExecutor };

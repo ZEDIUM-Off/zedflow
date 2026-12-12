@@ -21,13 +21,15 @@ Read the [architecture guide](architecture.md) for machine registration and conf
 | `modelCall` | Code performs one model call without forcing tool execution. |
 | `classifyCall` | Code returns a schema-validated classification. |
 | `imageCall` | Code performs an image-capable model call. |
+| `codeCall` | Code checks and executes a virtual TypeScript workspace with configured capabilities. |
 | `toolCall` | Code executes one validated tool invocation with durable memo and output forwarding. |
 
 The operator imports only required placeholders into `setup({ actors })`.
 Code tags placeholders so `bindKitActors(machine, actors)` recognizes them independently of registration names.
 Code binds placeholders recursively through registered child machines.
 Code preserves custom actors and leaves the original machine unchanged.
-Code rejects execution through an unbound placeholder with an actionable diagnostic.
+Code rejects unbound service calls.
+Code can execute a standalone `codeCall` with only its locally configured capabilities.
 
 ```ts
 import { bindKitActors, createKitActors, modelCall, toolCall } from '@zf/kit';
@@ -93,6 +95,8 @@ const researcher = agentMachine.configure({
 ```
 
 Code exposes configured tools through `researcher.tools`.
+The model sees only `codemode`.
+Read the [codeCall guide](code-call.md) for SDKs, skills, TypeScript programs and recovery.
 Code keeps executable tools and `buildRequest` hooks outside serializable context.
 The operator provides `prompt` through invocation input for immediate execution.
 Code uses `autoStop: true` to finish after a reply without tool calls.

@@ -43,7 +43,9 @@ Both recipes use five model calls without retries.
 Choose authenticated model references for `generate`, `aggregate`, and `refine` before execution.
 Use distinct references when you need multiple models.
 Read the recipe through `await skills.read('zf-graph-of-thoughts', 'recipes/sort-graph.ts')`.
-Place its contents in the codeCall module files as `sort-graph.ts`.
+Attach the recipe to the same `codemode` request as your `files` object.
+Use `resources: [{skill: "zf-graph-of-thoughts", path: "recipes/sort-graph.ts", file: "sort-graph.ts"}]`.
+This copies the configured source without repeating its contents in the request.
 Provide `main.ts` as the entry module:
 
 ```ts

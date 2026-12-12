@@ -14,6 +14,7 @@ export interface JournalHeader {
 
 export interface CommittedDelivery {
   readonly seq: number;
+  readonly durationMs: number;
   readonly now: number;
   readonly outcome: CodemodeOutcome;
 }
@@ -60,14 +61,7 @@ export class ExecutionJournal {
   ): Promise<CommittedDelivery> {
     this.#lifetime.check();
     const key = `codeExecution:v1:call:${call.id}`;
-    const identity = digest({ call, policy });
-    const stored = await this.#memo(`${key}:identity`, identity);
-    if (identity !== stored) {
-      throw new RunInterrupted(
-        'sandbox',
-        'Code execution call arguments or order changed; replay refused',
-      );
-    }
+    await this.#verifyCall(key, call, policy);
     return this.#memo(`${key}:committed`, async () => {
       const started = await this.#memo(`${key}:started`, this.#attempt);
       this.#lifetime.check();
@@ -77,10 +71,28 @@ export class ExecutionJournal {
           `interrupted unsafe call ${call.id}: outcome unknown; automatic retry blocked`,
         );
       }
+      const begin = performance.now();
       const outcome = await this.#execute(execute);
       this.#lifetime.check();
-      return { seq: call.id, now: Date.now(), outcome };
+      return {
+        seq: call.id,
+        now: Date.now(),
+        durationMs: Math.round(performance.now() - begin),
+        outcome,
+      };
     });
+  }
+
+  async #verifyCall(key: string, call: CodemodeHostCall, policy: 'safe' | 'unsafe'): Promise<void> {
+    const identity = digest({ call, policy });
+    const stored = await this.#memo(`${key}:identity`, identity);
+    if (identity !== stored) {
+      throw new RunInterrupted(
+        'sandbox',
+        'Code execution call arguments or order changed; replay refused',
+      );
+    }
+    this.#lifetime.check();
   }
 
   async #execute(execute: () => Promise<unknown>): Promise<CodemodeOutcome> {

@@ -1,3 +1,4 @@
+import { createRecoveryTools, createRecordTool } from '../support/recovery-tools.ts';
 import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -5,6 +6,7 @@ import { promisify } from 'node:util';
 import { DurableRunner, openFsBackend } from '@zf/durable';
 import {
   bindKitActors,
+  CodeArchive,
   createFakeKitActors,
   createKitActors,
   createKitEffectPolicyResolver,
@@ -13,7 +15,7 @@ import {
   type ScriptedModelStep,
 } from '@zf/kit';
 import { agentMachine, agentPackage } from '@zf/machines/zf-agent';
-import { defineTool, type ZedflowTool } from '@zf/tools';
+import { type ZedflowTool } from '@zf/tools';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 import { setup, types, type SnapshotFrom } from 'xstate';
 import { TsModuleLoader } from '@zf/cli';
@@ -57,40 +59,10 @@ const runCli = async (
   return { code, stdout: out.join(''), stderr: err.join('') };
 };
 
-const createRecoveryTools = () => {
-  const stats = { unsafeCalls: 0, safeCalls: 0, memoCalls: 0 };
-  const unsafeAbort = new AbortController();
-  const safeAbort = new AbortController();
-  const deployStep = defineTool({
-    name: 'deploy_step',
-    description: 'Unsafe side-effecting deploy step',
-    replay: 'unsafe',
-    run: async (_input: { env: string }, api): Promise<string> => {
-      stats.unsafeCalls += 1;
-      api.output('step 1 applied\n');
-      setTimeout(() => unsafeAbort.abort(), 15);
-      return new Promise<string>(() => undefined);
-    },
-  });
-  const fetchToken = defineTool({
-    name: 'fetch_token',
-    description: 'Safe idempotent token fetch',
-    replay: 'safe',
-    run: async (_input: Record<string, unknown>, api): Promise<{ token: string }> => {
-      stats.safeCalls += 1;
-      const token = await api.memo('nonce', () => {
-        stats.memoCalls += 1;
-        return `tok-${String(stats.memoCalls)}`;
-      });
-      if (stats.safeCalls === 1) {
-        setTimeout(() => safeAbort.abort(), 15);
-        return new Promise<{ token: string }>(() => undefined);
-      }
-      return { token };
-    },
-  });
-  return { tools: [deployStep, fetchToken], stats, unsafeAbort, safeAbort };
-};
+const codeStep = (id: string, source: string): ScriptedModelStep => ({
+  toolCalls: [{ id, name: 'codemode', arguments: { source } }],
+  usage,
+});
 
 const openRecoverySession = async (
   runsDir: string,
@@ -99,6 +71,7 @@ const openRecoverySession = async (
 ) => {
   const modelCaller = new ScriptedModelCaller(responses);
   const actors = createKitActors({
+    code: { archive: new CodeArchive(join(runsDir, '.code')) },
     modelCaller,
     toolExecutor: new DirectToolExecutor({ tools }),
   });
@@ -160,21 +133,6 @@ const workflow = setup({ actors: { child } }).createMachine({ id: 'workflow', in
   states: { open: { invoke: { src: 'child', input: { prompt: 'Hello' }, onDone: { target: 'done' } } }, done: { type: 'final' } } });
 export default defineZedflowConfig({ thinking: 'high', machines: { workflow } });`;
 
-const createRecordTool = () => {
-  const stats = { committedCalls: 0 };
-  const record = defineTool({
-    name: 'record',
-    description: 'Record once',
-    replay: 'unsafe',
-    run: (input: { value: number }): { recorded: number } => {
-      stats.committedCalls += 1;
-      return { recorded: input.value };
-    },
-    format: (output) => `Recorded ${String(output.recorded)}`,
-  });
-  return { record, stats };
-};
-
 afterEach(async () => {
   await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
 });
@@ -232,7 +190,7 @@ describe('Zedflow v2 end-to-end stack workflows', () => {
       runsDir,
       [record],
       [
-        { toolCalls: [{ id: 'record-1', name: 'record', arguments: { value: 7 } }], usage },
+        codeStep('record-1', "return 'Recorded '+(await tools.record({value:7})).recorded"),
         () => new Promise(() => undefined),
       ],
     );
@@ -266,6 +224,37 @@ describe('Zedflow v2 end-to-end stack workflows', () => {
     ).toContain('Recorded 7');
     await assertStoredRuns(runsDir, await next.runner.backend.list());
     await assertRunTree(stopped.runId, (args) => runCli(args, ws));
+  });
+
+  test('reopens the CLI workspace and reads its archived source and trace after resume', async () => {
+    const ws = await makeWorkspace();
+    const archive = () => new CodeArchive(join(ws.cwd, '.zedflow/runs/.code'));
+    const fakes = createFakeKitActors({
+      code: { archive: archive() },
+      modelResponses: [codeStep('save', "store('n',21);return true"), { text: 'Saved' }],
+    });
+    const first = await runCli(['run', 'agent', '--prompt', 'Save', '--json'], ws, fakes.actors);
+    expect(first.code, first.stderr).toBe(0);
+    const { runId } = JSON.parse(first.stdout) as { runId: string };
+    const source = "return Number(load('n'))*2";
+    const next = createFakeKitActors({
+      code: { archive: archive() },
+      modelResponses: [codeStep('read', source), { text: 'Done' }],
+    });
+    const resumed = await runCli(
+      ['run', 'agent', '--resume', runId, '--prompt', 'Double', '--json'],
+      ws,
+      next.actors,
+    );
+    expect(resumed.code, resumed.stderr).toBe(0);
+    const code = await runCli(['runs', 'code', runId, '--json'], ws);
+    expect(code.code, code.stderr).toBe(0);
+    expect(JSON.parse(code.stdout)).toMatchObject({
+      runId,
+      files: { 'main.ts': source },
+      trace: { toolCallId: 'read', text: '42', ok: true },
+      store: { n: 21 },
+    });
   });
 
   test('runs agent durably across turns and writes readable JSONL traces', async () => {
@@ -342,7 +331,7 @@ describe('Zedflow v2 end-to-end stack workflows', () => {
     const runsDir = join(ws.cwd, '.zedflow', 'runs');
     const { tools, stats, unsafeAbort } = createRecoveryTools();
     const s1 = await openRecoverySession(runsDir, tools, [
-      { toolCalls: [{ id: 'tc-u', name: 'deploy_step', arguments: { env: 'prod' } }] },
+      codeStep('tc-u', "return await tools.deploy_step({env:'prod'})"),
     ]);
     const started = await s1.runner.start({ logic: s1.machine, requestId: 'req-start-1' });
     expect((await s1.runner.start({ logic: s1.machine, requestId: 'req-start-1' })).runId).toBe(
@@ -380,7 +369,13 @@ describe('Zedflow v2 end-to-end stack workflows', () => {
     const runsDir = join(ws.cwd, '.zedflow', 'runs');
     const { tools, stats, safeAbort } = createRecoveryTools();
     const s1 = await openRecoverySession(runsDir, tools, [
-      { toolCalls: [{ id: 'tc-s', name: 'fetch_token', arguments: {} }] },
+      codeStep(
+        'tc-s',
+        `import {modelCall} from 'zf:kit';
+        const answer=await modelCall({modelRef:'fake/a',request:{systemPrompt:'',messages:[],tools:[],provenance:[]}});
+        return [answer.text,await tools.fetch_token({})];`,
+      ),
+      { text: 'Committed model result', usage },
     ]);
     const started = await s1.runner.start({ logic: s1.machine, requestId: 'req-safe-start' });
     const crashed = await s1.runner.send(
@@ -392,12 +387,19 @@ describe('Zedflow v2 end-to-end stack workflows', () => {
     expect(crashed.status).toBe('stopped');
     expect(stats).toMatchObject({ safeCalls: 1, memoCalls: 1 });
     const s2 = await openRecoverySession(runsDir, tools, [{ text: 'Token ready.' }]);
-    expect((await s2.runner.resume(started.runId, s2.machine)).snapshot.context.lastReply).toBe(
-      'Token ready.',
-    );
+    const resumed = await s2.runner.resume(started.runId, s2.machine);
+    expect(resumed.snapshot.context).toMatchObject({
+      lastReply: 'Token ready.',
+      modelCalls: 3,
+      usage: { totalTokens: 25 },
+    });
+    expect(s2.modelCaller.calls).toHaveLength(1);
     expect(stats).toMatchObject({ safeCalls: 2, memoCalls: 1 });
-    expect(
-      s2.modelCaller.calls[0]?.request.messages.find((m) => m.role === 'toolResult')?.content,
-    ).toContain('tok-1');
+    const content = s2.modelCaller.calls[0]?.request.messages.find(
+      (m) => m.role === 'toolResult',
+    )?.content;
+    expect(content).toContain('Committed model result');
+    expect(content).toContain('tok-1');
+    expect(content).not.toContain('secret-marker');
   });
 });

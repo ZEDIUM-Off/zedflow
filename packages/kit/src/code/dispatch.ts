@@ -42,21 +42,40 @@ const emptyUsage: ModelUsage = {
   cacheWrite: 0,
   totalTokens: 0,
 };
-const reserveCall = ({ input: { budget }, usage }: CodeContext): number => {
-  const total = usage.reduce(
-    (sum, item) => ({ tokens: sum.tokens + item.totalTokens, cost: sum.cost + item.costUsd }),
-    { tokens: 0, cost: 0 },
-  );
-  if (
-    budget &&
-    (usage.length >= budget.calls ||
-      total.tokens >= (budget.tokens ?? Infinity) ||
-      total.cost >= (budget.cost ?? Infinity))
-  ) {
-    throw new SafeExecutionError('Model budget exhausted');
+const displayName = (name: string): string => {
+  const prefix = '__zf_sdk_';
+  if (!name.startsWith(prefix)) {
+    return name.replace(/^__kit_|^__machine_/, '');
   }
-  return usage.push(emptyUsage) - 1;
+  const path = JSON.parse(Buffer.from(name.slice(prefix.length), 'hex').toString()) as string[];
+  return path.join('.');
 };
+const exhausted = 'Model budget exhausted';
+export const reserve =
+  ({
+    input: { budget },
+    usage,
+    calls,
+  }: CodeContext): NonNullable<CodeExecutionOptions['onIssue']> =>
+  ({ name, id }) => {
+    calls.push({ name: displayName(name), status: 'cancelled', durationMs: 0 });
+    if (!name.startsWith('__kit_')) {
+      return;
+    }
+    const total = [...usage.values()].reduce(
+      (sum, item) => ({ tokens: sum.tokens + item.totalTokens, cost: sum.cost + item.costUsd }),
+      { tokens: 0, cost: 0 },
+    );
+    if (
+      budget &&
+      (usage.size >= budget.calls ||
+        total.tokens >= (budget.tokens ?? Infinity) ||
+        total.cost >= (budget.cost ?? Infinity))
+    ) {
+      return;
+    }
+    usage.set(id, emptyUsage);
+  };
 
 export const dispatch =
   (ctx: CodeContext, env: Environment): CodeExecutionOptions['execute'] =>
@@ -65,16 +84,30 @@ export const dispatch =
     if (!effect) {
       return invokeTool(ctx, call, signal);
     }
-    const index = call.name.startsWith('__kit_') ? reserveCall(ctx) : undefined;
-    const value: unknown = await effect.execute(call.args, { signal });
-    if (
-      index !== undefined &&
-      value &&
-      typeof value === 'object' &&
-      'usage' in value &&
-      value.usage
-    ) {
-      ctx.usage[index] = value.usage as ModelUsage;
+    if (call.name.startsWith('__kit_') && !ctx.usage.has(call.id)) {
+      throw new SafeExecutionError(exhausted);
     }
-    return value;
+    return effect.execute(call.args, { signal });
   };
+
+export const observe =
+  (ctx: CodeContext): NonNullable<CodeExecutionOptions['onDelivery']> =>
+  (call, outcome, durationMs) => {
+    ctx.calls[call.id - 1] = {
+      name: displayName(call.name),
+      status: outcome.ok ? 'ok' : 'error',
+      durationMs,
+    };
+    if (!call.name.startsWith('__kit_')) {
+      return;
+    }
+    if (outcome.ok) {
+      ctx.usage.set(call.id, readUsage(outcome.value));
+    } else if (outcome.message !== exhausted) {
+      ctx.usage.set(call.id, emptyUsage);
+    }
+  };
+const readUsage = (value: unknown): ModelUsage =>
+  value && typeof value === 'object' && 'usage' in value && value.usage
+    ? (value.usage as ModelUsage)
+    : emptyUsage;

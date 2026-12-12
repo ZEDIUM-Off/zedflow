@@ -5,7 +5,14 @@ export interface CodeExecutionOptions {
   readonly tools: readonly CodemodeTool[];
   readonly globals: readonly CodemodeTool[];
   readonly store?: Readonly<Record<string, unknown>>;
-  readonly onDelivery?: (call: CodemodeHostCall, outcome: CodemodeOutcome) => void;
+  /** Reserve resources in issue order, even when an existing per-call memo will supply the answer. */
+  readonly onIssue?: (call: CodemodeHostCall) => void;
+  readonly onDelivery?: (
+    call: CodemodeHostCall,
+    outcome: CodemodeOutcome,
+    durationMs: number,
+  ) => void;
+  readonly concurrent?: (name: string) => boolean;
   readonly signal: AbortSignal;
   readonly timeoutMs: number;
   readonly memoryLimitBytes: number;

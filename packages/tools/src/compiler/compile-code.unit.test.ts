@@ -285,3 +285,12 @@ describe('compileCode strict virtual program', () => {
     );
   });
 });
+
+test('lint adds unused declarations and control flow checks without polluting execution settings', () => {
+  const source = 'const unused=1;return 42;return 43;';
+  const lint = compileCode(input(source, { snippet: true, lint: true }));
+  expect(lint.diagnostics.join('\n')).toContain('TS6133');
+  expect(lint.diagnostics.join('\n')).toContain('TS7027');
+  expect(compileCode(input(source, { snippet: true })).diagnostics).toEqual([]);
+  expect(compileCode(input('return 42', { snippet: true, lint: true })).diagnostics).toEqual([]);
+});

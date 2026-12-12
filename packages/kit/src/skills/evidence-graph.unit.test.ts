@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import ts from 'typescript';
+import { transformSync } from 'esbuild';
 import { describe, expect, test } from 'vite-plus/test';
 
 interface Artifact {
@@ -28,8 +28,10 @@ interface Recipe {
   ) => Promise<Result>;
 }
 
-const moduleUrl = (source: string): string =>
-  `data:text/javascript;base64,${Buffer.from(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.ESNext } }).outputText).toString('base64')}`;
+const moduleUrl = (source: string): string => {
+  const { code } = transformSync(source, { loader: 'ts', format: 'esm', target: 'es2023' });
+  return `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`;
+};
 const loadRecipe = async (): Promise<Recipe> => {
   const base = 'skills/zf-graph-of-thoughts/recipes/';
   const helpers = moduleUrl(readFileSync(`${base}evidence-artifacts.ts`, 'utf8'));

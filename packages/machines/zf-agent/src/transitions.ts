@@ -127,7 +127,7 @@ export const handleToolDone = (
   const messages = appendToolResultMessage(context.messages, output);
   const toolCallsExecuted = context.toolCallsExecuted + 1;
   const update = {
-    ...(output.revision ? { revision: output.revision } : {}),
+    ...(output.revision !== undefined ? { revision: output.revision } : {}),
     usage: (output.usage ?? []).reduce(accumulateAgentUsage, context.usage),
     modelCalls: context.modelCalls + (output.usage?.length ?? 0),
   };
@@ -171,7 +171,6 @@ export const handleCompaction = (context: AgentContext): AgentTransition<'turn' 
     return {
       target: 'turn',
       context: {
-        ...update,
         messages: consumeQueuedSteering(messages, context.queuedSteering),
         queuedSteering: [],
         pendingToolCalls: [],

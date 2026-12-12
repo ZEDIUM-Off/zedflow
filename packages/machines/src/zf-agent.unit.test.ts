@@ -1,4 +1,3 @@
-import { createReadOnlyTools } from '@zf/tools';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   agentConfigSchema,
@@ -26,17 +25,16 @@ describe('@zf/machines/zf-agent subpath re-exports', () => {
   });
 
   test('re-exports turn input helpers usable with initial context', () => {
-    const context = createInitialAgentContext({
-      model: { provider: 'fake', id: 'chat' },
-      tools: createReadOnlyTools('.'),
-    });
+    const context = {
+      ...createInitialAgentContext({ model: { provider: 'fake', id: 'chat' } }),
+      toolSpecs: ['read', 'grep', 'find', 'ls'].map((name) => ({
+        name,
+        description: name,
+        parameters: {},
+      })),
+    };
     const modelInput = buildAgentModelCallInput(context);
-    expect(modelInput.request.tools.map((tool) => tool.name)).toEqual([
-      'read',
-      'grep',
-      'find',
-      'ls',
-    ]);
+    expect(modelInput.request.tools.map((tool) => tool.name)).toEqual(['codemode']);
     expect(selectNextAgentToolCall(context).allowlist).toEqual(['read', 'grep', 'find', 'ls']);
   });
 });

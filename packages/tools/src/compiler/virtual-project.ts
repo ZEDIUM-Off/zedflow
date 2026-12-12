@@ -21,6 +21,16 @@ export const compilerOptions: ts.CompilerOptions = {
   moduleDetection: ts.ModuleDetectionKind.Force,
 };
 
+const lintOptions: ts.CompilerOptions = {
+  ...compilerOptions,
+  noUnusedLocals: true,
+  noUnusedParameters: true,
+  noFallthroughCasesInSwitch: true,
+  noImplicitReturns: true,
+  allowUnreachableCode: false,
+  allowUnusedLabels: false,
+};
+
 export class VirtualProject {
   public readonly documents = new Map<string, SourceDocument>();
   public readonly errors: string[] = [];
@@ -49,13 +59,13 @@ export class VirtualProject {
     }
     this.#texts.set(
       virtualRoot + '__trusted__/contract.ts',
-      `import { main } from ${JSON.stringify(this.entry)}; const result: Promise<unknown> = main(); export {};`,
+      `import { main } from ${JSON.stringify(this.entry)}; const result: Promise<unknown> = main(); void result; export {};`,
     );
   }
 
   public host(): ts.LanguageServiceHost {
     return {
-      getCompilationSettings: () => compilerOptions,
+      getCompilationSettings: () => (this.input.lint ? lintOptions : compilerOptions),
       getScriptFileNames: () => [...this.#texts.keys()],
       getScriptVersion: () => '0',
       getScriptSnapshot: this.snapshot,
