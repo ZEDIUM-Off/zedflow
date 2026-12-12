@@ -1,7 +1,7 @@
 import type { ActorSnapshot, ActorSource, CheckResult, PublicEvent, Unsubscribe } from '@zf/client';
 import { clientValue } from './immutable.ts';
 import type { ClientActor } from './types.ts';
-import { subscribeClientActor } from './subscribe.ts';
+import { subscribeDirectActor } from '@zf/client';
 
 interface Projection<State, Data, Event, Emitted> {
   readonly read: (snapshot: unknown) => Omit<ActorSnapshot<State, Data>, 'version'>;
@@ -36,9 +36,13 @@ const subscribeEmitted = <Event, Emitted>(
   // Direct attachment observes only this actor's emissions, never arbitrary children.
   const subscription = project
     ? actor.on?.('*', (event) => {
-        const projected = project(event);
-        if (projected !== undefined) {
-          receive(projected);
+        try {
+          const projected = project(event);
+          if (projected !== undefined) {
+            receive(projected);
+          }
+        } catch {
+          /* Invalid notifications do not interrupt the actor. */
         }
       })
     : undefined;
@@ -70,7 +74,7 @@ export const clientSource = <State, Data, Event extends PublicEvent, Emitted>(
   const read = versioned(projection.read);
   return {
     getSnapshot: () => read(actor.getSnapshot()),
-    subscribe: (receive) => subscribeClientActor(actor, (snapshot) => receive(read(snapshot))),
+    subscribe: (receive) => subscribeDirectActor(actor, (snapshot) => receive(read(snapshot))),
     send: (event) => actor.send(projection.parseEvent(event)),
     check: (event) => clientValue(nativeCheck(actor, projection.parseEvent(event))),
     subscribeEmitted: (receive) => subscribeEmitted(actor, projection.emitted, receive),

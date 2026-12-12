@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vite-plus/test';
 import { createActor } from 'xstate';
 import { createModelCallActor } from '../actors/model-call.ts';
 import { createModelCallClient } from './native.ts';
-import { subscribeClientActor } from './subscribe.ts';
+import { subscribeDirectActor } from '@zf/client';
 
 const input = {
   modelRef: 'fake/chat',
@@ -31,7 +31,7 @@ test('inspection filters actor identity, releases cleanly and isolates listener 
     throw new Error('projection failure');
   });
   try {
-    const release = subscribeClientActor(actor, receive);
+    const release = subscribeDirectActor(actor, receive);
     inspect?.({ type: '@xstate.transition', actorRef: {}, snapshot: 'child' });
     inspect?.({ type: '@xstate.actor', actorRef: actor, snapshot: 'initial' });
     expect(receive).not.toHaveBeenCalled();
@@ -40,8 +40,9 @@ test('inspection filters actor identity, releases cleanly and isolates listener 
     ).not.toThrow();
     expect(receive).toHaveBeenCalledExactlyOnceWith('next');
     expect(actor.subscribe).not.toHaveBeenCalled();
-    expect(vi.getTimerCount()).toBe(1);
-    expect(() => vi.runAllTimers()).toThrow('projection failure');
+    expect(vi.getTimerCount()).toBe(0);
+    inspect?.({ type: '@xstate.transition', actorRef: actor, snapshot: undefined });
+    expect(receive).toHaveBeenLastCalledWith('snapshot');
     release();
     expect(unsubscribe).toHaveBeenCalledOnce();
   } finally {

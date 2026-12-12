@@ -1,3 +1,4 @@
+import { subscribeDirectActor } from './subscribe-direct.ts';
 import type { Unsubscribe } from './readable.ts';
 
 /** JSON-compatible values for adapters that cross a serialization boundary. */
@@ -75,10 +76,8 @@ export const directActorSource = <NativeSnapshot, State, Event, Emitted = never,
   project: DirectProjection<NativeSnapshot, State, Event, Emitted, Data>,
 ): ActorSource<State, Event, Emitted, Data> => ({
   getSnapshot: () => project.snapshot(actor.getSnapshot()),
-  subscribe: (receive) => {
-    const subscription = actor.subscribe((snapshot) => receive(project.snapshot(snapshot)));
-    return typeof subscription === 'function' ? subscription : () => subscription.unsubscribe();
-  },
+  subscribe: (receive) =>
+    subscribeDirectActor(actor, (snapshot) => receive(project.snapshot(snapshot))),
   send: (event) => actor.send(event),
   ...(project.check ? { check: project.check } : {}),
   ...(project.emitted ? { subscribeEmitted: project.emitted } : {}),

@@ -1,5 +1,5 @@
-import type { Unsubscribe } from '@zf/client';
-import type { ClientActor } from './types.ts';
+import type { Unsubscribe } from './readable.ts';
+import type { DirectActor } from './actor-source.ts';
 
 interface InspectableActor {
   readonly getPersistedSnapshot: () => unknown;
@@ -23,26 +23,27 @@ const isInspectable = (actor: object): actor is InspectableActor =>
   'inspect' in actor.system &&
   typeof actor.system.inspect === 'function';
 
-/** beta.11 passive observers still report handled child errors. Inspection never owns errors. */
-export const subscribeClientActor = <Event>(
-  actor: ClientActor<Event>,
-  receive: (snapshot: unknown) => void,
+/** XState beta.11 passive observers can report already handled child errors.
+ * Inspect the exact actor, leaving error ownership to its parent and native subscribers. */
+export const subscribeDirectActor = <Snapshot, Event>(
+  actor: DirectActor<Snapshot, Event>,
+  receive: (snapshot: Snapshot) => void,
 ): Unsubscribe => {
+  const publish = (snapshot: Snapshot): void => {
+    try {
+      receive(snapshot);
+    } catch {
+      // A broken projection must not interrupt the producer. Explicit reads still report errors.
+    }
+  };
   if (isInspectable(actor)) {
     const subscription = actor.system.inspect((event) => {
       if (event.type === '@xstate.transition' && event.actorRef === actor) {
-        try {
-          receive(event.snapshot);
-        } catch (error) {
-          // Projection/listener failures must not become actor execution failures.
-          setTimeout(() => {
-            throw error;
-          });
-        }
+        publish(event.snapshot === undefined ? actor.getSnapshot() : (event.snapshot as Snapshot));
       }
     });
     return () => subscription.unsubscribe();
   }
-  const subscription = actor.subscribe(receive);
+  const subscription = actor.subscribe(publish);
   return typeof subscription === 'function' ? subscription : () => subscription.unsubscribe();
 };

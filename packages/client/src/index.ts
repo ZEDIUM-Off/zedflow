@@ -1,3 +1,4 @@
+export { subscribeDirectActor } from './subscribe-direct.ts';
 export { createActorClient } from './actor-client.ts';
 export type { ActorClient, ActorClientOptions, CommandBuilders } from './actor-client.ts';
 export { directActorSource } from './actor-source.ts';
