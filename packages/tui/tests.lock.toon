@@ -1,13 +1,16 @@
 schema: 1
 scope: "@zf/tui"
 runtime: v24.16.0/linux/arm64
-inputsSha256: bd34ac7b1b265c983168c254ee6d70d1344bad001fe040cc6e71ae2bb40dea77
-files[8]{path,sha256,result,passed}:
-  "packages/tui/src/agent.unit.test.ts",eb43afaa37e2f7614247c794ead4e02b9491a9b1dfe376fa4c21b2e85d748344,passed,4
+inputsSha256: c20581c516ed374f482d5a37eb71ba97fb048c1897cc020f80d516ca0025a9a4
+files[11]{path,sha256,result,passed}:
+  "packages/tui/src/agent.unit.test.ts",46e572d06d5a0de9b4146af9314fa531081ce9910d8b54c2e3172b603c4b3baa,passed,4
   "packages/tui/src/attachment.unit.test.ts",44d991f53d90d94fb3876713d7bf8718372c65a86daaaab929d6524326cd849f,passed,5
   "packages/tui/src/extensions.unit.test.ts",9bfbe04f53c19c5c8a6915d50b92ccb34a2b26b3f14e7df9359361c68adc6f1e,passed,5
   "packages/tui/src/models.unit.test.ts",2131ea4c755f70a4fa7ead64937bd19d144dea3f2035b70e54e6d426ce8c47aa,passed,8
+  "packages/tui/src/picker.unit.test.ts",27f8f709833845f767f9dec7122a7976738686e959ba57d9f32c89bce95b4526,passed,4
+  "packages/tui/src/presentation.unit.test.ts",61ea0ab2b13af54d8a3c9be097fb64432589e9dd56152ff0c40393de01da6ed9,passed,12
   "packages/tui/src/safe-text.unit.test.ts",067a20279ea5513d23fa466030f32e67ee1e14d27e1b4fe45f49e1eed323fd3b,passed,3
   "packages/tui/src/send.unit.test.ts",1cf88e8e726e2e9b1b5cb136158b84ff6be82d79dc9ef48443ddfb720205ed65,passed,8
-  "packages/tui/tests/run-tui-lifecycle.test.ts",f7490cf2a5d5516c79b412e951367a50908c5779c3fe0d026266c70585a28fda,passed,18
-  "packages/tui/tests/run-tui.test.ts",7120a7c6145ad56309f5fc817e94334459eae7f8ff9bbb4b0a6798c93cb8a729,passed,13
+  "packages/tui/tests/pi-terminal.test.ts",172719ed03c70af9e614c3b3ef02ec00552e500e92fc6d0fce636d5cb2be744c,passed,16
+  "packages/tui/tests/run-tui-lifecycle.test.ts",7f1c3c97c2db5bb79bbeca00f28c74f026b881c074081220c825d11234f64f0a,passed,18
+  "packages/tui/tests/run-tui.test.ts",80665306484f97fd30cfdf23c10ddbd394197da33f0ad69712713bf900cc5919,passed,13

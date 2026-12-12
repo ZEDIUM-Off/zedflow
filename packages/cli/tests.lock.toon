@@ -1,7 +1,7 @@
 schema: 1
 scope: "@zf/cli"
 runtime: v24.16.0/linux/arm64
-inputsSha256: aec7f2a5ad521c965d42116c582f31f826b3615c9c456bbd837091e4acb213c7
+inputsSha256: 235edd775b0369645e64b55af55551c5f7ae585e7f485674e4363f5eb08cd59b
 files[48]{path,sha256,result,passed}:
   "packages/cli/src/args/parser.unit.test.ts",aa1c054b72b012615edc2ef3965410597882a688d7d490b33fa6d8e9b4e1bbfe,passed,6
   "packages/cli/src/client/projects.unit.test.ts",e1fa47a6d003edbc7b2b7de1cb010237d0e1bff47dda04759ee0dd621a8a3282,passed,2
@@ -41,7 +41,7 @@ files[48]{path,sha256,result,passed}:
   "packages/cli/src/loader/module-hooks.unit.test.ts",af5a148440c52afbbf2318b26c3a5138dbe91939a9e11933a57f7dd8539d2fab,passed,1
   "packages/cli/src/loader/ts-loader.unit.test.ts",b80d0bf58dcb05bad1bef70ce87189cc62f10043836551bd48a5138efa134c81,passed,3
   "packages/cli/src/output/presenter.unit.test.ts",70138b8092d1067bf78faedff0cfebb51fd6b5c4444debceebcb3edf6927ff5f,passed,2
-  "packages/cli/tests/clients/agent.test.ts",b3fb8c9ba39210dce4f552e728218d9dc5b4f49da456a6d12834399e1f10d2d7,passed,3
+  "packages/cli/tests/clients/agent.test.ts",431f37556faf2e20c635bcab61c1e79241c1c238f1d3a5f7cd40f79ce95ec696,passed,3
   "packages/cli/tests/clients/cli.test.ts",e3057180c35c0e8e17e8018960671530fc3494720cdb1b189ccecca60d787013,passed,5
   "packages/cli/tests/clients/structure.test.ts",f431f720af2151df40c47abf3071c601d21c4679d39ada80cbdcd52cd24a98d1,passed,2
   "packages/cli/tests/commands/cli-workflows.test.ts",d71a63911e49741a4c3e6c03609929d40ba0d7776902b9a524b8a477e1283d73,passed,9
