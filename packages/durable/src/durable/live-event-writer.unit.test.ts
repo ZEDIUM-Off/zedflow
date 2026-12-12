@@ -57,3 +57,28 @@ describe('LiveEventWriter', () => {
     });
   });
 });
+
+test('does not admit or apply a taken request when already aborted', async () => {
+  const backend = new MemoryCheckpointBackend();
+  const session = new RunnerSession({ backend }, async () => undefined);
+  const writer = new LiveEventWriter(session.store, Date.now);
+  let completion: Promise<unknown> | undefined;
+  await session.run('aborted-write', { logic: machine }, async (context) => {
+    const current = await context.initialize(undefined);
+    const receipt = context.live.send({ type: 'ADD' }, { requestId: 'not-admitted' });
+    completion = receipt.completion;
+    const token = await context.awaitNextEvent();
+    const request = token === undefined ? undefined : context.live.events.take(token);
+    if (request === undefined) {
+      throw new Error('Missing live request');
+    }
+    context.live.cancel();
+    expect(await writer.apply(context, current, request)).toBe(current);
+    expect(await backend.loadRequest('send:aborted-write:not-admitted')).toBeUndefined();
+    expect((await backend.load('aborted-write'))?.checkpoint.snapshot).toMatchObject({
+      context: { count: 0 },
+    });
+    return { runId: 'aborted-write', ...current, status: 'stopped' };
+  });
+  expect(await completion).toEqual({ status: 'cancelled', persisted: false });
+});

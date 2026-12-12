@@ -26,13 +26,14 @@ export class LiveEventWriter {
       context.live.events.settle(request, { status: 'rejected', persisted: false, checkResult });
       return current;
     }
+    if (context.adapter.events.isAborted) {
+      return current;
+    }
     if (!(await this.#admit(context.identity.runId, request.receipt.requestId))) {
       context.live.events.settle(request, { status: 'duplicate', persisted: false });
       return current;
     }
-    if (context.adapter.events.isAborted) {
-      return current;
-    }
+    // Admission is durable: cancellation must not strand an admitted request without its commit.
     return this.#commit(context, current, request, checkResult);
   }
 

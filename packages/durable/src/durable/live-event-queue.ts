@@ -68,6 +68,14 @@ export class LiveEventQueue {
     request.resolve(result);
   }
 
+  public cancel(): void {
+    this.#ended = 'cancelled';
+    for (const request of this.#pending.values()) {
+      this.settle(request, { status: 'cancelled', persisted: false });
+    }
+    this.#pending.clear();
+  }
+
   public end(status: 'ended' | 'cancelled' | 'failed'): void {
     this.#ended = status;
     for (const request of this.#requests.values()) {

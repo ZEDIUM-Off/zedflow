@@ -42,3 +42,21 @@ describe('LiveEventQueue', () => {
     expect(await receipt.completion).toEqual({ status: 'failed', persisted: false });
   });
 });
+
+test('cancellation settles only untaken work and leaves the writer to settle its request', async () => {
+  const tokens: AnyEventObject[] = [];
+  const queue = new LiveEventQueue(2, (token) => tokens.push(token));
+  const taken = queue.send({ type: 'A' }, 'taken');
+  const pending = queue.send({ type: 'B' }, 'pending');
+  const request = queue.take(tokens[0] ?? { type: 'missing' });
+  if (request === undefined) {
+    throw new Error('Missing taken request');
+  }
+  queue.cancel();
+  expect(await pending.completion).toEqual({ status: 'cancelled', persisted: false });
+  expect(queue.take(tokens[1] ?? { type: 'missing' })).toBeUndefined();
+  expect(queue.send({ type: 'C' }, 'after').accepted).toBe(false);
+  queue.settle(request, { status: 'applied', persisted: true });
+  expect(await taken.completion).toEqual({ status: 'applied', persisted: true });
+  queue.end('cancelled');
+});

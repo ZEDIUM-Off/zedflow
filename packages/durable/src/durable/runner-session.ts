@@ -95,8 +95,7 @@ export class RunnerSession {
     const context = await this.#openContext(runId, options);
     this.#active.set(runId, { logic: options.logic, attach: () => context.live.attach() });
     try {
-      options.onLive?.(context.live.attach());
-      const result = await run(context);
+      const result = await this.#runAndDispose(context, options, run);
       context.live.end(result.status);
       return result;
     } catch (error) {
@@ -104,6 +103,18 @@ export class RunnerSession {
       throw error;
     } finally {
       this.#active.delete(runId);
+    }
+  }
+
+  async #runAndDispose<TLogic extends AnyActorLogic>(
+    context: DurableRunContext<TLogic>,
+    options: StartRunOptions<TLogic>,
+    run: (context: DurableRunContext<TLogic>) => Promise<DurableRunResult<TLogic>>,
+  ): Promise<DurableRunResult<TLogic>> {
+    try {
+      options.onLive?.(context.live.attach());
+      return await run(context);
+    } finally {
       await context.dispose();
     }
   }

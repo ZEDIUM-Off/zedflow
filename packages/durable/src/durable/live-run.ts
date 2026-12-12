@@ -63,7 +63,7 @@ export class LiveRun<TLogic extends AnyActorLogic> {
       !this.#ended &&
       (this.#view.snapshot === undefined || readSnapshotStatus(this.#view.snapshot) === 'active')
     ) {
-      this.events.end('cancelled');
+      this.events.cancel();
       this.#abort();
     }
   }
