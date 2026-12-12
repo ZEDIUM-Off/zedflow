@@ -26,7 +26,14 @@ const eventParser =
 const eventContracts = (schemas: EventSchemas): Readonly<Record<string, unknown>> =>
   clientValue(
     Object.fromEntries(
-      Object.entries(schemas).map(([name, schema]) => [name, z.toJSONSchema(schema)]),
+      Object.entries(schemas).map(([name, schema]) => {
+        const contract = z.toJSONSchema(schema, { io: 'input' });
+        const type = contract.properties?.['type'];
+        if (typeof type !== 'object' || type.const !== name) {
+          throw new Error(`Client event schema type must equal its key: ${name}`);
+        }
+        return [name, contract];
+      }),
     ),
   );
 

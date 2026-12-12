@@ -20,14 +20,14 @@ export const queryCapability = <State, Data>(
           if (!definition) {
             throw new Error(`Undeclared client query: ${query.name}`);
           }
+          // Definitions currently declare only paging, not a schema for hosted arguments.
+          z.object({}).strict().optional().parse(query.args);
+          const cursor = z.string().optional().parse(query.cursor);
           const maximum = z.number().int().min(1).max(MAX_QUERY_LIMIT).parse(definition.maxLimit);
           const limit = z.number().int().min(1).max(maximum).parse(query.limit);
           const page = definition.read(
             { ...read(snapshot), version: 0 },
-            {
-              limit,
-              ...(query.cursor !== undefined ? { cursor: query.cursor } : {}),
-            },
+            { limit, ...(cursor !== undefined ? { cursor } : {}) },
           );
           if (page.items.length > limit) {
             throw new RangeError('Query returned more items than requested');

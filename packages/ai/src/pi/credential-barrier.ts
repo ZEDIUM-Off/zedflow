@@ -1,4 +1,5 @@
 import { isSensitiveKey, redactSensitive } from '@zf/config';
+import { credentialStream } from './credential-barrier-stream.ts';
 
 const REDACTED = '[REDACTED]';
 const EXTRA_SECRET_KEYS = new Set(['access', 'refresh']);
@@ -157,6 +158,11 @@ export class CredentialBarrier {
   public sanitizeForTrace(payload: unknown): unknown {
     const redacted = redactSensitive(payload);
     return scrubNode(redacted, this.#registeredValues(), new WeakSet<object>());
+  }
+
+  /** Captures sealed values for one call. Flush only on success; discard on abort/error. */
+  public createStreamingRedactor(): ReturnType<typeof credentialStream> {
+    return credentialStream(this.#registeredValues());
   }
 
   #registeredValues(): readonly string[] {

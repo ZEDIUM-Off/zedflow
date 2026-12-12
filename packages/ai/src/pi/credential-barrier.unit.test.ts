@@ -81,3 +81,51 @@ describe('CredentialBarrier', () => {
     expect(barrier.has('anthropic')).toBe(false);
   });
 });
+
+describe('CredentialBarrier streaming redaction', () => {
+  const redactor = () => {
+    const barrier = new CredentialBarrier();
+    barrier.seal('one', { apiKey: 'secret', token: 'abc', access: 'bcd', refresh: 'aaaa' });
+    return barrier.createStreamingRedactor();
+  };
+
+  test('redacts whole and fragmented secrets and flushes harmless pending suffixes', () => {
+    const stream = redactor();
+    const output = [
+      stream.push('text', 'whole secret, split se'),
+      stream.push('text', 'cr'),
+      stream.push('text', 'et and se'),
+      stream.flush('text'),
+    ].join('');
+    expect(output).toBe('whole [REDACTED], split [REDACTED] and se');
+    expect(output).not.toContain('secret');
+  });
+
+  test('masks overlapping matches, shared prefixes and repeated runs', () => {
+    const stream = redactor();
+    const output = ['a', 'b', 'c', 'd a', 'aa', 'aa']
+      .map((part) => stream.push('text', part))
+      .join('');
+    expect(output + stream.flush('text')).toBe('[REDACTED] [REDACTED]');
+  });
+
+  test('keeps independent channel suffixes and discards buffered data on abort', () => {
+    const stream = redactor();
+    expect(stream.push('text', 'se')).toBe('');
+    expect(stream.push('thinking', 'cret')).toBe('cret');
+    expect(stream.push('text', 'cret')).toBe('[REDACTED]');
+    expect(stream.push('tool', 'se')).toBe('');
+    stream.discard();
+    expect(stream.flush('tool')).toBe('');
+    expect(stream.flush('text')).toBe('');
+  });
+
+  test('bounds pending text over a long stream of overlapping prefixes', () => {
+    const stream = redactor();
+    let output = '';
+    for (let index = 0; index < 10000; index++) {
+      output += stream.push('text', 'a');
+    }
+    expect(output + stream.flush('text')).toBe('[REDACTED]');
+  });
+});

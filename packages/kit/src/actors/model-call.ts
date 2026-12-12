@@ -1,6 +1,5 @@
 import {
   type AssistantMessage,
-  type AssistantMessageEvent,
   type CredentialBarrier,
   isModelType,
   type ModelRegistry,
@@ -12,6 +11,7 @@ import {
 } from '@zf/ai';
 import { tagActorReplayPolicy } from '@zf/config';
 import { type AsyncActorLogic, createAsyncLogic } from 'xstate';
+import { consumeModelStream } from './model-call-stream.ts';
 import { toPiContext } from '../request/pi-primitives.ts';
 import {
   assertJsonSerializable,
@@ -59,18 +59,10 @@ const sanitizeText = (text: string, credentials: CredentialBarrier | undefined):
     return text;
   }
   const sanitized = credentials.sanitizeForTrace(text);
-  return typeof sanitized === 'string' ? sanitized : text;
-};
-
-const toDelta = (event: AssistantMessageEvent): ModelCallDelta | undefined => {
-  if (
-    event.type === 'text_delta' ||
-    event.type === 'thinking_delta' ||
-    event.type === 'toolcall_delta'
-  ) {
-    return { type: event.type, delta: event.delta };
+  if (typeof sanitized !== 'string') {
+    throw new TypeError('Credential sanitizer must return text');
   }
-  return undefined;
+  return sanitized;
 };
 
 const extractResult = (
@@ -148,21 +140,6 @@ const buildStreamOptions = (
   return result;
 };
 
-const consumeModelStream = async (
-  stream: AsyncIterable<AssistantMessageEvent> & {
-    readonly result: () => Promise<AssistantMessage>;
-  },
-  onDelta: ((delta: ModelCallDelta) => void) | undefined,
-): Promise<AssistantMessage> => {
-  for await (const event of stream) {
-    const delta = toDelta(event);
-    if (delta !== undefined && onDelta !== undefined) {
-      onDelta(delta);
-    }
-  }
-  return stream.result();
-};
-
 export class PiModelCaller implements ModelCaller {
   readonly #registry: ModelRegistry;
   readonly #credentials: CredentialBarrier | undefined;
@@ -184,7 +161,7 @@ export class PiModelCaller implements ModelCaller {
       toPiContext(input.request),
       streamOptions,
     );
-    const message = await consumeModelStream(stream, options?.onDelta);
+    const message = await consumeModelStream(stream, options, this.#credentials);
     const result = extractResult(message, `${model.provider}/${model.id}`, this.#credentials);
     assertJsonSerializable(result, 'modelCall.result');
     return result;

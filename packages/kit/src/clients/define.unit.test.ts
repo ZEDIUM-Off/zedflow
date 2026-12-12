@@ -142,3 +142,39 @@ describe('defineActorClient / defineMachineClient', () => {
     actor.stop();
   });
 });
+
+test('event metadata describes accepted input and rejects mismatched event keys', () => {
+  const input = {
+    id: 'input-contract',
+    version: 1,
+    snapshot: native,
+    state: () => 'ready',
+    status: () => 'active' as const,
+    project: () => ({}),
+  };
+  expect(() => defineActorClient({ ...input, events: { add: increment } })).toThrow(
+    /equal its key/,
+  );
+  const defaults = defineActorClient({
+    ...input,
+    events: {
+      ADD: z.object({ type: z.literal('ADD'), by: z.number().default(1) }),
+    },
+  });
+  expect(defaults.parseEvent({ type: 'ADD', extra: true })).toEqual({ type: 'ADD', by: 1 });
+  expect(defaults.contract.events['ADD']).toMatchObject({ required: ['type'] });
+  expect(defaults.contract.events['ADD']).not.toHaveProperty('additionalProperties', false);
+});
+
+test('hosted queries reject unsupported args and invalid cursors rather than silently dropping them', () => {
+  const actor = createActor(logic).start();
+  const query = { projectId: 'p', runId: 'r', name: 'values', limit: 1 };
+  expect(definition.query?.(actor.getSnapshot(), { ...query, args: {} }).items).toEqual([0]);
+  expect(() =>
+    definition.query?.(actor.getSnapshot(), { ...query, args: { filter: 'ignored' } }),
+  ).toThrow();
+  expect(() =>
+    definition.query?.(actor.getSnapshot(), { ...query, cursor: 42 as unknown as string }),
+  ).toThrow();
+  actor.stop();
+});

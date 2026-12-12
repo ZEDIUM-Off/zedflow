@@ -145,3 +145,48 @@ describe('native kit clients', () => {
     actor.stop();
   });
 });
+
+test('native observation leaves toPromise rejection and parent onError ownership intact', async () => {
+  const { createModelCallActor } = await import('../actors/model-call.ts');
+  const { setup } = await import('xstate');
+  const failure = new Error('offline model failure');
+  const modelCall = createModelCallActor({
+    call: async () => {
+      throw failure;
+    },
+  });
+  const input = { modelRef: 'fake/chat', request };
+  const actor = createActor(modelCall, { input });
+  const statuses: string[] = [];
+  const release = createModelCallClient(actor).status.subscribe((status) => statuses.push(status));
+  const result = toPromise(actor);
+  actor.start();
+  await expect(result).rejects.toBe(failure);
+  expect(statuses).toEqual(['active', 'error']);
+  release();
+
+  const parentLogic = setup({ actors: { modelCall } }).createMachine({
+    initial: 'calling',
+    states: {
+      calling: {
+        invoke: { id: 'call', src: 'modelCall', input, onError: () => ({ target: 'caught' }) },
+      },
+      caught: { type: 'final' },
+    },
+  });
+  const parent = createActor(parentLogic).start();
+  const child = parent.getSnapshot().children['call'];
+  if (!child) {
+    throw new Error('Missing invoked modelCall');
+  }
+  const childStatuses: string[] = [];
+  const releaseChild = createModelCallClient(child).status.subscribe((status) =>
+    childStatuses.push(status),
+  );
+  await toPromise(parent);
+  expect(parent.getSnapshot().value).toBe('caught');
+  expect(childStatuses).toEqual(['active', 'error']);
+  releaseChild();
+  // XState reports unhandled errors on timers; let the test runner observe any regression.
+  await new Promise((resolve) => setTimeout(resolve, 20));
+});
