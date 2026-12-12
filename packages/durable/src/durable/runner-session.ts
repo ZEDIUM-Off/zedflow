@@ -12,7 +12,12 @@ import {
 } from './run-resources.ts';
 import type { DurableRunContext } from './run-context.ts';
 import { DurableRunStore } from './run-store.ts';
-import type { DurableRunResult, DurableRunnerOptions, StartRunOptions } from './runner-contract.ts';
+import type {
+  DurableRunResult,
+  DurableRunnerOptions,
+  LiveRunConnection,
+  StartRunOptions,
+} from './runner-contract.ts';
 
 export class RunnerSession {
   public readonly backend: CheckpointBackend;
@@ -22,6 +27,10 @@ export class RunnerSession {
   readonly #layout: RunLayout | undefined;
   readonly #options: DurableRunnerOptions;
   readonly #executeChild: ChildRunExecutor;
+  readonly #active = new Map<
+    string,
+    { readonly logic: AnyActorLogic; readonly attach: () => LiveRunConnection<AnyActorLogic> }
+  >();
 
   public constructor(options: DurableRunnerOptions, executeChild: ChildRunExecutor) {
     this.backend = options.backend;
@@ -46,13 +55,26 @@ export class RunnerSession {
     }
   }
 
-  async #execute<TLogic extends AnyActorLogic>(
+  public attach<TLogic extends AnyActorLogic>(
+    runId: string,
+    logic: TLogic,
+  ): LiveRunConnection<TLogic> | undefined {
+    const active = this.#active.get(runId);
+    if (active === undefined) {
+      return undefined;
+    }
+    if (active.logic !== logic) {
+      throw new Error(`Active run "${runId}" belongs to different logic`);
+    }
+    return active.attach() as LiveRunConnection<TLogic>;
+  }
+
+  async #openContext<TLogic extends AnyActorLogic>(
     runId: string,
     options: StartRunOptions<TLogic>,
-    run: (context: DurableRunContext<TLogic>) => Promise<DurableRunResult<TLogic>>,
-  ): Promise<DurableRunResult<TLogic>> {
+  ): Promise<DurableRunContext<TLogic>> {
     await prepareRunArtifacts(this.backend, runId, this.#layout);
-    const context = openRunContext({
+    return openRunContext({
       ...this.#options,
       ...options,
       runId,
@@ -63,9 +85,25 @@ export class RunnerSession {
       executeChild: this.#executeChild,
       traceSink: options.traceSink ?? resolveTraceSink(runId, this.backend, this.now, this.#layout),
     });
+  }
+
+  async #execute<TLogic extends AnyActorLogic>(
+    runId: string,
+    options: StartRunOptions<TLogic>,
+    run: (context: DurableRunContext<TLogic>) => Promise<DurableRunResult<TLogic>>,
+  ): Promise<DurableRunResult<TLogic>> {
+    const context = await this.#openContext(runId, options);
+    this.#active.set(runId, { logic: options.logic, attach: () => context.live.attach() });
     try {
-      return await run(context);
+      options.onLive?.(context.live.attach());
+      const result = await run(context);
+      context.live.end(result.status);
+      return result;
+    } catch (error) {
+      context.live.end('failed');
+      throw error;
     } finally {
+      this.#active.delete(runId);
       await context.dispose();
     }
   }

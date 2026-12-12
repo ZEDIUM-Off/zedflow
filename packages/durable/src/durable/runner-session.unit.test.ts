@@ -38,3 +38,30 @@ describe('RunnerSession', () => {
     expect(nextAcquired).toBe(true);
   });
 });
+
+test('onLive failure ends queued requests and releases the owner lock', async () => {
+  const backend = new MemoryCheckpointBackend();
+  const machine = createMachine({ id: 'readyFailure', initial: 'open', states: { open: {} } });
+  const session = new RunnerSession({ backend }, async () => undefined);
+  const results: Promise<unknown>[] = [];
+  await expect(
+    session.run(
+      'ready-failure',
+      {
+        logic: machine,
+        onLive: (connection) => {
+          expect(connection.getSnapshot()).toEqual({ revision: 0, phase: 'opening' });
+          results.push(connection.send({ type: 'A' }, { requestId: 'a' }).completion);
+          throw new Error('host setup failed');
+        },
+      },
+      async () => {
+        throw new Error('must not initialize');
+      },
+    ),
+  ).rejects.toThrow('host setup failed');
+  expect(await Promise.all(results)).toEqual([{ status: 'failed', persisted: false }]);
+  expect(session.attach('ready-failure', machine)).toBeUndefined();
+  const release = await backend.acquireRunLock('ready-failure');
+  await release();
+});

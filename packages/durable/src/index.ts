@@ -43,6 +43,13 @@ export { DurableRunStore, readSnapshotStatus, toRunIdentity } from './durable/ru
 export type { DurableRunStoreOptions, RunIdentity } from './durable/run-store.ts';
 export { DurableRunner } from './durable/runner.ts';
 export type {
+  LiveEventReceipt,
+  LiveEventResult,
+  LiveRunConnection,
+  LiveRunSnapshot,
+  LiveSendOptions,
+} from './durable/live-contract.ts';
+export type {
   DurableRunResult,
   DurableRunnerOptions,
   RunExecutionOptions,

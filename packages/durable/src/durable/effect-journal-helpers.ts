@@ -139,6 +139,17 @@ export const settleInterruptedEntry = async (
   throw error;
 };
 
+export const settleIfPresent = async (
+  entry: EffectJournalEntry | undefined,
+  patch: Partial<EffectJournalEntry>,
+  persist: (next: EffectJournalEntry) => Promise<void>,
+  now: () => number,
+): Promise<void> => {
+  if (entry !== undefined) {
+    await persist(patchEntry(entry, patch, now));
+  }
+};
+
 // A stopped async actor has no committed result. Leave the effect in flight for recovery.
 export const committableError = (error: unknown): string => {
   if (error instanceof DOMException && error.name === 'AbortError') {
