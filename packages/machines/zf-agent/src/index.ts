@@ -1,3 +1,4 @@
+export { agentClientDefinition } from './client.ts';
 export {
   agentConfigSchema,
   defaultAgentConfig,

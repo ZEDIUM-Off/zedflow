@@ -3,6 +3,7 @@ import { defineTool } from '@zf/tools';
 import { describe, expect, test } from 'vite-plus/test';
 import { createActor, setup, types } from 'xstate';
 import { z } from 'zod';
+import { storeClient } from '../clients/index.ts';
 import { defineMachinePackage } from './machine-package.ts';
 
 describe('defineMachinePackage', () => {
@@ -22,6 +23,7 @@ describe('defineMachinePackage', () => {
 
     const pkg = defineMachinePackage({
       id: 'sample-workflow',
+      client: storeClient,
       version: '1.2.0',
       description: 'Sample native workflow',
       config,
@@ -38,6 +40,7 @@ describe('defineMachinePackage', () => {
 
     expect(pkg.id).toBe('sample-workflow');
     expect(pkg.version).toBe('1.2.0');
+    expect(pkg.client).toBe(storeClient);
     expect(pkg.tools).toHaveLength(1);
     expect(Object.isFrozen(pkg)).toBe(true);
 

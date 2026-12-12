@@ -1,3 +1,4 @@
+import { agentClientDefinition, type ModelCatalog } from './client.ts';
 import { defineMachinePackage, codeCall } from '@zf/kit';
 import { defineConfig, intersectModelCatalogConfig } from '@zf/config';
 import type { ZedflowTool } from '@zf/tools';
@@ -24,7 +25,6 @@ import { buildAgentModelCallInput, selectNextAgentToolCall } from './turn-helper
 
 class AgentDefinition {
   readonly #config: AgentConfigureInput;
-
   readonly #defaults: AgentConfig;
   readonly #modelExplicit: boolean;
   readonly #policy: AgentModelPolicy;
@@ -34,7 +34,6 @@ class AgentDefinition {
     this.#defaults = defaults;
     this.#config = config;
   }
-
   #initialContext(input: AgentInput = {}): AgentContext {
     const context = createInitialAgentContext({
       ...this.#defaults,
@@ -136,11 +135,11 @@ class AgentDefinition {
     },
   });
 }
-
-type BaseAgentMachine = AgentDefinition['machine'];
-export type AgentMachine = BaseAgentMachine & {
+export type AgentMachine = AgentDefinition['machine'] & {
+  readonly client: typeof agentClientDefinition;
   readonly configure: (overrides: AgentConfigureInput) => AgentMachine;
   readonly tools: readonly ZedflowTool[];
+  readonly modelCatalog?: ModelCatalog;
   readonly agentConfig: Readonly<AgentConfig>;
   readonly agentModelExplicit: boolean;
 };
@@ -183,6 +182,8 @@ const configureAgent = (config: AgentConfigureInput): AgentMachine => {
       },
     }),
     {
+      client: agentClientDefinition,
+      ...(catalog ? { modelCatalog: catalog } : {}),
       tools: options.tools,
       agentConfig: Object.freeze(parsed),
       agentModelExplicit: config.model !== undefined,
@@ -196,6 +197,7 @@ const configureAgent = (config: AgentConfigureInput): AgentMachine => {
 export const agentMachine = configureAgent({});
 export const agentPackage = defineMachinePackage({
   id: 'agent',
+  client: agentClientDefinition,
   version: '0.1.0',
   description: 'Composable agent loop with native usage budgets and configurable tools.',
   tags: ['builtin', 'agent'],

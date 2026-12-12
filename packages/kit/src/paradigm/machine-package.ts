@@ -1,3 +1,4 @@
+import type { ClientDefinition } from '@zf/client';
 import { type ConfigContract, machineIdSchema, parseWithSchema } from '@zf/config';
 import type { ZedflowTool } from '@zf/tools';
 import type { AnyActorLogic } from 'xstate';
@@ -12,6 +13,7 @@ export interface DefineMachinePackageInput<
   readonly version?: string;
   readonly description: string;
   readonly config?: ConfigContract<TConfig, TConfigInput>;
+  readonly client?: ClientDefinition;
   readonly tools?: readonly ZedflowTool[];
   readonly tags?: readonly string[];
   readonly createLogic: (config: TConfig) => TLogic;
@@ -26,6 +28,7 @@ export interface MachinePackageDefinition<
   readonly version: string;
   readonly description: string;
   readonly config?: ConfigContract<TConfig, TConfigInput>;
+  readonly client?: ClientDefinition;
   readonly tools: readonly ZedflowTool[];
   readonly tags: readonly string[];
   readonly createLogic: (config: TConfig) => TLogic;
@@ -50,6 +53,7 @@ export const defineMachinePackage = <
     version,
     description,
     ...(input.config !== undefined ? { config: input.config } : {}),
+    ...(input.client !== undefined ? { client: input.client } : {}),
     tools,
     tags,
     createLogic: input.createLogic,

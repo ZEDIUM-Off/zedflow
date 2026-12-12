@@ -1,3 +1,4 @@
+export * from './clients/index.ts';
 export { defineStore } from './store.ts';
 export { createClassifyCallActor, ModelClassifyCaller } from './actors/classify-call.ts';
 export type {
