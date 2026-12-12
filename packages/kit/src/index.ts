@@ -140,3 +140,4 @@ export {
   type Skill,
 } from './skills/index.ts';
 export { createCodeRevisionTool } from './code/review.ts';
+export { getDocsPath, getSkillsPath, loadZedflowSkills, readDoc } from './handbook.ts';

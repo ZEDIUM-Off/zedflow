@@ -4,7 +4,7 @@ description: Read before designing a machine or kit primitive to align with the 
 
 # Zedflow mindset
 
-Zedflow replaces implicit prompt loops and hidden harness state with explicit XState v6 state machines.
+Zedflow replaces implicit prompt loops and hidden harness state with explicit XState v6 state [machines](terms/machine/TERM.md).
 
 ## Classic harness vs Zedflow
 
@@ -23,7 +23,7 @@ Zedflow replaces implicit prompt loops and hidden harness state with explicit XS
 
 1. Keep control explicit. Put decisions, retries, approvals, and cancellation in machine states and transitions.
 2. Keep services out of context. Store serializable state in XState `context` and pass live services through `provide()`.
-3. Keep tools explicit. Select coding, read-only, Code Mode, or [TypeScript tools](../development/kit-methodology.md#tool-contracts) per machine and run.
+3. Keep tools explicit. Select coding, read-only, Code Mode, or [TypeScript tools](../development/kit-methodology.md#tool-contracts) per machine and [run](terms/run/TERM.md).
 4. Keep credentials isolated. Resolve secrets at provider boundaries via `CredentialBarrier`, never inside persisted checkpoints or traces.
 5. Keep policies in machines. Zedflow provides mechanisms; each machine chooses turns, steering, budgets, and compaction.
 6. Keep stateful adapters separate. External stateful agent harnesses (such as ACP) stay outside `@zf/ai` in dedicated packages.

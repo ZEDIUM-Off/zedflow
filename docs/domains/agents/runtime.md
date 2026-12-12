@@ -33,7 +33,7 @@ export async function main() {
 ```
 
 Choose a configured, authenticated model before executing the example.
-Inspect `await api('zf:kit')` for the available actors and their public signatures.
+Inspect `await api('zf:kit')` for the available [actors](../product/terms/actor/TERM.md) and their public signatures.
 Inspect `stopReason` and `errorMessage` before accepting `text`.
 Return checkable artifacts, not provider thinking.
 

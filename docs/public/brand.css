@@ -1,0 +1,26 @@
+:root {
+  --vp-c-brand-1: #07695e;
+  --vp-c-brand-2: #087c6f;
+  --vp-c-brand-3: #0a8675;
+  --vp-c-brand-soft: rgb(17 155 136 / 12%);
+  --vp-c-bg-alt: #f5f8f6;
+}
+.dark {
+  --vp-c-brand-1: #77dfcb;
+  --vp-c-brand-2: #52cbb5;
+  --vp-c-brand-3: #239c89;
+  --vp-c-bg-alt: #161a1c;
+}
+.VPNavBarTitle .title::before {
+  content: '';
+  width: 1.15rem;
+  height: 1.15rem;
+  margin-right: 0.6rem;
+  background: var(--vp-c-brand-1);
+  clip-path: polygon(0 0, 100% 0, 100% 24%, 38% 76%, 100% 76%, 100% 100%, 0 100%, 0 76%, 62% 24%, 0 24%);
+}
+.vp-doc h1 + p {
+  color: var(--vp-c-text-2);
+  font-size: 1.12rem;
+  line-height: 1.7;
+}

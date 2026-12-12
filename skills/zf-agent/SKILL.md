@@ -1,18 +1,10 @@
 ---
 name: zf-agent
-description: Use Zedflow's configured agent skills and select task-specific codeCall, XState, or Graph of Thoughts guidance.
+description: Configure a Zedflow agent or extract a reusable machine from an approved run.
 ---
 
 # Zedflow agent
 
-Read specialized instructions only when their descriptions match the task.
-Use `await skills.read(name)` inside codeCall to load a configured skill.
-Use `await skills.list(name)` to discover its relative resources.
-A named skill must appear in the configured catalog before you read it.
-
-For programmable tool orchestration, select `zf-codecall` when configured.
-For native state-machine work, select `zf-xstate` when configured.
-For bounded multi-model candidate synthesis, select `zf-graph-of-thoughts` when configured.
-
-Read [capitalization guidance](references/capitalization.md) only in a separate engineering run that extracts a reusable machine.
-Keep this resource unloaded during unrelated tool execution.
+- [Choose an agent workflow](../../docs/domains/agents/DOMAIN.md).
+- [Configure the agent](../../docs/domains/development/kit-methodology.md#composable-agent).
+- [Extract an approved revision](../../docs/domains/agents/capitalization.md).

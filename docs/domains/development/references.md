@@ -19,20 +19,20 @@ Read reference pins with `git submodule status`.
 Read dependency pins with `grep -rn '"xstate"\|"@statelyai/' packages/*/package.json packages/machines/*/package.json`.
 Read published channels with `pnpm view xstate dist-tags --json`.
 
-## Repositories
+## Upstream references
 
-| Path | Pin | Read it for |
-|---|---|---|
-| `references/pi` | Pi `1.7.0` | Pi AI, Pi agent core, Pi coding tools, Code Mode, and the `agent` loop oracle. |
-| `references/stately/xstate` | XState `6.0.0-beta.11` | XState 6 source, guide, durable execution, changelog, and `xstate` CLI. |
-| `references/stately/graph` | `@statelyai/graph` `2.7.1` | Local behavioral graph extraction (`fromXStateMachine`) with XState 6 support. |
-| `references/stately/docs` | `main` | Stately documentation and XState v6 release notes. |
-| `references/stately/agent` | `@statelyai/agent` `2.0.0-alpha.43` | `@statelyai/agent` reference patterns. |
-| `references/stately/skills` | `main` | XState v6 authoring in `skills/xstate-v6/` and agent workflows in `plugins/stately-agent/skills/`. |
-| `references/spcl/graph-of-thoughts` | `main` | Generation, scoring, aggregation and selection in Graph of Thoughts. |
+Read the upstream contract before adapting a capability.
+Check the installed version before using an example from the default branch.
 
-`@statelyai/inspect` is legacy (XState 5 only) and is not a reference.
-`@statelyai/sdk` is forbidden in Zedflow.
+| Question | Authority |
+| --- | --- |
+| Statecharts and actors | [XState v6](https://stately.ai/docs/xstate/v6) |
+| Stores | [XState Store](https://stately.ai/docs/xstate-store) |
+| Agent configuration, providers and skills | [Pi coding agent](https://github.com/earendil-works/pi/tree/main/packages/coding-agent/docs) |
+| Terminal rendering | [Pi TUI](https://github.com/earendil-works/pi/tree/main/packages/tui) |
+| Candidate generation and scoring | [SPCL Graph of Thoughts](https://github.com/spcl/graph-of-thoughts) |
+| Machine authoring examples | [Stately skills](https://github.com/statelyai/skills) |
+| Documentation rendering | [VitePress](https://vitepress.dev/guide/what-is-vitepress) |
 
 ## Find an answer
 
@@ -55,7 +55,7 @@ The `xstate` paths in this table are relative to `references/stately/xstate/`.
 
 ## Keep run data on the host
 
-Zedflow sends no run data, machine definition, or event to any Stately cloud service.
+Zedflow sends no [run](../product/terms/run/TERM.md) data, [machine](../product/terms/machine/TERM.md) definition, or event to any Stately cloud service.
 
 - Read inspection events through the native in-process `inspect` callback of XState.
 - Never import `@statelyai/sdk`; its relay sends events to Stately cloud services.
