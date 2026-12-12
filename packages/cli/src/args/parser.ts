@@ -6,6 +6,7 @@ export interface CliFlags {
   readonly project?: string;
   readonly cursor?: string;
   readonly input?: string;
+  readonly structure?: boolean;
   readonly zcp?: boolean;
   readonly allowStart?: boolean;
   readonly allowControl?: boolean;

@@ -1,3 +1,4 @@
+import type { RunStructure } from './structure.ts';
 import type { ClientContract } from './host-contract.ts';
 import type { ActorStatus, CheckResult } from './actor-source.ts';
 import type { MachineMetadata, RunStatus } from './machine-client.ts';
@@ -41,6 +42,7 @@ export interface RunView extends RunInfo {
   /** Monotonic across wakeups and reattachments to this host. A new host starts a new epoch. */
   readonly version: number;
   readonly state: unknown;
+  readonly structure?: RunStructure;
   readonly actorStatus?: ActorStatus;
   /** Explicit projections only. No raw context, messages, credentials or effect payloads. */
   readonly data: Readonly<Record<string, unknown>>;

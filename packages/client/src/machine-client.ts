@@ -1,3 +1,4 @@
+import type { MachineGraph } from './structure.ts';
 import type { ClientContract } from './host-contract.ts';
 import type { ActorClient } from './actor-client.ts';
 import type { Page, PageRequest } from './query.ts';
@@ -8,6 +9,7 @@ export interface MachineMetadata {
   readonly id: string;
   readonly name?: string;
   readonly description?: string;
+  readonly graph?: MachineGraph;
   readonly contract?: ClientContract;
 }
 

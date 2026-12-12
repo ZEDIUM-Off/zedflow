@@ -25,6 +25,7 @@ type StringFlagKey =
   | 'status';
 
 type BooleanFlagKey =
+  | 'structure'
   | 'allowControl'
   | 'allowStart'
   | 'zcp'
@@ -65,6 +66,7 @@ export const STRING_FLAG_MAP: Readonly<Record<string, StringFlagKey>> = {
 };
 
 export const BOOLEAN_FLAG_MAP: Readonly<Record<string, BooleanFlagKey>> = {
+  '--structure': 'structure',
   '--zcp': 'zcp',
   '--allow-start': 'allowStart',
   '--allow-control': 'allowControl',
