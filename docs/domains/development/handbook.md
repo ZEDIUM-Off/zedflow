@@ -19,7 +19,7 @@ Keep the pages on disk until a task needs them.
 
 Select the shipped skills explicitly when configuring a [machine](../product/terms/machine/TERM.md):
 
-```ts
+```ts [host]
 import { loadZedflowSkills } from '@zf/kit';
 import { agentMachine } from '@zf/machines/agent';
 

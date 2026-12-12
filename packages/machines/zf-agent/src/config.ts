@@ -22,7 +22,7 @@ export { thinkingLevelSchema };
 export const agentModelRefSchema = z.union([z.string().min(1), modelRefSchema]);
 export const agentConfigSchema = z
   .object({
-    model: agentModelRefSchema.default('anthropic/claude-sonnet-4-5'),
+    model: agentModelRefSchema.default('anthropic/claude-sonnet-4-6'),
     defaultModel: agentModelRefSchema.optional(),
     modelCatalog: modelCatalogSchema.optional(),
     modelSelection: modelSelectionSchema.default('selectable'),

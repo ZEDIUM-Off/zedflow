@@ -36,7 +36,13 @@ const stripConfigSections = (config?: ZedflowConfigInput): Record<string, unknow
   if (!config) {
     return undefined;
   }
-  const { machines: _machines, machineConfigs: _machineConfigs, defaults, ...rest } = config;
+  const {
+    projects: _projects,
+    machines: _machines,
+    machineConfigs: _machineConfigs,
+    defaults,
+    ...rest
+  } = config;
   return defaults ? mergeRecords(defaults, rest) : rest;
 };
 

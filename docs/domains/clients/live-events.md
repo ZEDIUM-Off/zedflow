@@ -9,7 +9,7 @@ Use that runner's `onLive` callback to receive a connection before initializatio
 Other local clients can use `runner.attach(runId, logic)` with the same logic object.
 Wait for a snapshot before reading the [machine](../product/terms/machine/TERM.md) state.
 
-```ts
+```ts [host]
 import { DurableRunner, openMemoryBackend } from '@zf/durable';
 import { setup, types } from 'xstate';
 

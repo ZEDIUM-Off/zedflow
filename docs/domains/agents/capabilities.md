@@ -13,6 +13,10 @@ description: Read before choosing the host bindings a program can use.
 | `xstate`, `zod`, `zf:utils` | Code supplies native XState, validation and JSON, TOON, CSV and TSV helpers. |
 | `skills` | Code lists and reads explicitly configured Pi skill resources. Skills grant no additional capabilities. |
 
+Use `sdkOperation` from `@zf/tools` to supply Zod input and output schemas for a host function.
+Code generates its declaration and validates both boundaries.
+See [bounded project operations](meta-agents.md) for a preconfigured module.
+
 Code derives the Octokit REST surface from installed declarations and checks JSON arguments at the host boundary.
 Code keeps authentication, request options and transport on the host.
 Use `paginate` or `paginate.iterator` only with `rest.issues.listForRepo` and numbered pages.

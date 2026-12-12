@@ -1,5 +1,15 @@
 #!/usr/bin/env node
-import { Command } from '../src/index.ts';
+import { Console } from 'node:console';
+import { Command, parseCliArgs } from '../src/index.ts';
 
-const exitCode = await new Command().run(process.argv.slice(2));
-process.exitCode = exitCode;
+// Keep ordinary configuration and machine logging off protocol stdout in this process only.
+const args = process.argv.slice(2);
+try {
+  const { command, flags } = parseCliArgs(args);
+  if (!flags.socket && (command === 'serve' || command === 'serv' || flags.zcp)) {
+    globalThis.console = new Console(process.stderr, process.stderr);
+  }
+} catch {
+  // Command owns reporting invalid arguments.
+}
+process.exitCode = await new Command().run(args);
