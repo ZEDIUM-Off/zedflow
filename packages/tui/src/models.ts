@@ -40,9 +40,11 @@ const openModels = (context: TuiContext, items: SelectItem[], truncated: boolean
   list.onCancel = () => overlay.hide();
   list.onSelect = ({ value }) => {
     overlay.hide();
-    void sendEvent(context, { type: 'SET_MODEL', model: value }).catch((error: unknown) =>
-      context.screen.message(errorText(error)),
-    );
+    void sendEvent(context, { type: 'SET_MODEL', model: value }).catch((error: unknown) => {
+      if (!context.closed()) {
+        context.screen.message(errorText(error));
+      }
+    });
   };
   context.screen.message(`Select model: Up/Down, Enter, Escape${truncated ? ' (first 100)' : ''}`);
 };

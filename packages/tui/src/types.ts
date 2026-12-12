@@ -18,6 +18,8 @@ export interface TuiMatch {
 }
 
 export interface TuiRenderer {
+  /** End a transient segment without rewriting its existing scrollback entry. */
+  readonly reset?: () => void;
   readonly view?: (view: RunView) => readonly TuiBlock[];
   readonly event?: (event: PublicEvent, view: RunView) => readonly TuiBlock[];
   readonly submit?: (text: string, view: RunView) => PublicEvent | undefined;

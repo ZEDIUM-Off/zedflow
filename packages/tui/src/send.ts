@@ -38,10 +38,25 @@ const checkEvent = async (context: TuiContext, event: PublicEvent): Promise<void
   }
 };
 
-export const sendEvent = async (context: TuiContext, event: PublicEvent): Promise<void> => {
+/** One tail per attachment context orders picker and editor sends, including their checks. */
+const queues = new WeakMap<TuiContext, Promise<void>>();
+
+export const sendEvent = (context: TuiContext, event: PublicEvent): Promise<void> => {
+  const pending = (queues.get(context) ?? Promise.resolve()).then(() => dispatch(context, event));
+  queues.set(
+    context,
+    pending.catch(() => {}),
+  );
+  return pending;
+};
+
+const dispatch = async (context: TuiContext, event: PublicEvent): Promise<void> => {
   assertSend(context, event);
   await checkEvent(context, event);
   assertSend(context, event);
+  if (['PROMPT', 'CANCEL', 'RESET'].includes(event.type)) {
+    context.screen.blocks(context.extensions.reset());
+  }
   const result = await context.client.send?.({
     ...context.target,
     event,

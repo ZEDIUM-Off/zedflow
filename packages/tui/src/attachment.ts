@@ -73,6 +73,7 @@ export class Attachment {
   async #recover(dropped: number): Promise<void> {
     this.#recovering = true;
     this.close();
+    this.#context.screen.blocks(this.#context.extensions.reset());
     this.#context.screen.blocks([
       {
         text: `Gap: ${dropped} update(s) lost. Reattaching; transient output cannot be reconstructed.`,

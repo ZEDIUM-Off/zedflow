@@ -11,10 +11,14 @@ export const agentExtension: TuiExtension = {
     return {
       view: (view) => replies.view(view),
       event: (event) => replies.event(event),
-      submit: (text) => ({ type: 'PROMPT', text }),
+      submit: (text, view) => ({ type: inTurn(view.state) ? 'STEER' : 'PROMPT', text }),
+      reset: () => replies.reset(),
     };
   },
 };
+
+const inTurn = (state: unknown): boolean =>
+  typeof state === 'object' && state !== null && Object.hasOwn(state, 'turn');
 
 class AgentReplies {
   #lastReply: string | undefined;
@@ -22,7 +26,19 @@ class AgentReplies {
   #sequence = 0;
   #streaming = false;
 
+  public reset(): void {
+    this.#streaming = false;
+  }
+
   public view(view: RunView): readonly TuiBlock[] {
+    const blocks = this.#view(view);
+    if (!inTurn(view.state)) {
+      this.reset();
+    }
+    return blocks;
+  }
+
+  #view(view: RunView): readonly TuiBlock[] {
     const status: TuiBlock = {
       key: 'status',
       text: `Model: ${jsonText(view.data['model'])} | Thinking: ${jsonText(view.data['thinking'])}\nUsage: ${jsonText(view.data['usage'])} | Turns: ${jsonText(view.data['turnCount'])}`,
