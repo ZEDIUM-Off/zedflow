@@ -28,6 +28,8 @@ Read published channels with `pnpm view xstate dist-tags --json`.
 | `references/stately/graph` | `@statelyai/graph` `2.7.1` | Local behavioral graph extraction (`fromXStateMachine`) with XState 6 support. |
 | `references/stately/docs` | `main` | Stately documentation and XState v6 release notes. |
 | `references/stately/agent` | `@statelyai/agent` `2.0.0-alpha.43` | `@statelyai/agent` reference patterns. |
+| `references/stately/skills` | `main` | XState v6 authoring in `skills/xstate-v6/` and agent workflows in `plugins/stately-agent/skills/`. |
+| `references/spcl/graph-of-thoughts` | `main` | Generation, scoring, aggregation and selection in Graph of Thoughts. |
 
 `@statelyai/inspect` is legacy (XState 5 only) and is not a reference.
 `@statelyai/sdk` is forbidden in Zedflow.
