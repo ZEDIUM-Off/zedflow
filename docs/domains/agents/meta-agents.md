@@ -9,7 +9,7 @@ Select the [runs](../product/terms/run/TERM.md) that the program can read.
 Grant event names per run only when the agent needs to change another execution.
 The receiving machine still validates each payload.
 
-```ts
+```ts [host]
 import type { ZedflowClient } from '@zf/client';
 import { codeCall, createProjectModule } from '@zf/kit';
 

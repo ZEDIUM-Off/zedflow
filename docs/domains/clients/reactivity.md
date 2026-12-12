@@ -8,7 +8,7 @@ Use `@zf/client` directly when the application and [actor](../product/terms/acto
 Choose observable fields in the adapter.
 Keep event constructors pure and send their results explicitly.
 
-```ts
+```ts [host]
 import { createActorClient, directActorSource, type DirectActor } from '@zf/client';
 
 type Note = { version: number; text: string; internalId: string };

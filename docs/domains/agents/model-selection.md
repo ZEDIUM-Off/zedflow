@@ -15,7 +15,7 @@ description: Read when you choose the initial model, restrict an agent or change
 Use the canonical import for the agent.
 Keep the catalog on the host.
 
-```ts
+```ts [host]
 import { RegistryModelCatalog, type ModelRegistry } from '@zf/ai';
 import { agentMachine } from '@zf/machines/agent';
 

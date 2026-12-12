@@ -14,7 +14,7 @@ Export a factory from a TypeScript module in your project.
 Choose defaults when composing the owner.
 Pass overrides at invocation.
 
-```ts
+```ts [host]
 import { defineStore } from '@zf/kit';
 import { setup } from 'xstate';
 
