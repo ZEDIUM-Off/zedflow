@@ -14,12 +14,12 @@ The agent checks actual dependency edges with `pnpm test:quality`.
 | Foundation | `@zf/config`, `@zf/ai`, `@zf/tools` | Code validates configuration, accesses providers, and executes tools without importing XState. |
 | Runtime integration | `@zf/kit`, `@zf/durable` | Code binds agentic actors and persists native XState execution. |
 | Harness | `@zf/cli` | Code loads TypeScript, resolves configuration, executes runs, and formats observations. |
-| Built-in machines | `@zf/machines`, `@zf/zf-agent` | Code exports reusable machine definitions through `@zf/machines/zf-agent`. |
+| Built-in machines | `@zf/machines`, `@zf/zf-agent` | Code exports reusable machine definitions through `@zf/machines/agent`. |
 
 Code keeps provider access outside the TypeScript loader.
 Code imports Pi coding tools only through `@zf/tools`.
 Code uses local `@statelyai/graph` analysis and never imports `@statelyai/sdk`.
-Read the [kit methodology](kit-methodology.md) for actor binding and tool contracts.
+Read the [kit methodology](kit-methodology.md) for [actor](../product/terms/actor/TERM.md) binding and tool contracts.
 
 ## Configuration
 
@@ -29,7 +29,7 @@ Code evaluates TypeScript configuration as trusted local code.
 
 Code resolves four precedence levels, from lowest to highest:
 
-1. Machine schema defaults.
+1. [Machine](../product/terms/machine/TERM.md) schema defaults.
 2. Global configuration.
 3. Project configuration.
 4. Environment and CLI overrides.
@@ -45,16 +45,8 @@ Code retains credentials in scoped `auth.json` and custom provider models in sco
 
 ## CLI boundary
 
-The operator uses these command groups:
-
-| Group | Contract |
-|---|---|
-| `run` | Code executes registered, built-in, or direct-path machines and resumes durable runs. |
-| `runs` | Code lists trees, inspects runs, and reads traces and archived workspaces. |
-| `config` | Code validates, inspects, and reads resolved configuration through `validate`, `inspect`, and `get`. |
-| `auth` | Code handles credential login, status, and logout. |
-| `models` | Code lists models and checks availability. |
-| `machines` | Code lists, describes, validates, graphs, and simulates machines. |
+Run `zf --help` to discover the command groups.
+Use [the installed handbook](handbook.md) for the documentation that matches the CLI.
 
 The operator manages packages with pnpm and writes source directly.
 Code provides no `zf packages`, `zf tools`, `zf config set`, or `zf machines init` command.
@@ -64,7 +56,7 @@ Code never rewrites operator configuration or machine source.
 
 ## Durable storage contract
 
-Code stores each machine run independently beneath the selected runs directory.
+Code stores each machine [run](../product/terms/run/TERM.md) independently beneath the selected runs directory.
 Code keeps child machine persistence separate from parent checkpoints.
 
 | Path relative to the runs directory | Contract |
@@ -73,7 +65,7 @@ Code keeps child machine persistence separate from parent checkpoints.
 | `<runId>/effects.jsonl` | Code appends effect journal events and repairs incomplete tails during recovery. |
 | `<runId>/meta.json` | Code stores run identity, parent linkage, status, and self usage. |
 | `<runId>/trace.jsonl` | Code appends bounded, batched inspection frames for that run. |
-| `.code/<sha256>` | Code deduplicates compressed sources, stores and revision manifests. Agent checkpoints reference [codeCall revisions](code-call.md#recover-and-inspect). |
+| `.code/<sha256>` | Code deduplicates compressed sources, stores and revision manifests. Agent checkpoints reference [codeCall revisions](../agents/recovery.md#recover-and-inspect). |
 | `_requests/<sha256>.json` | Code atomically admits a request through exclusive POSIX `wx` creation. |
 
 Code acquires a per-run execution lease rather than a global index lock.

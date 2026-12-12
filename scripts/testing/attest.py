@@ -85,7 +85,7 @@ class Scope:
         files = {Path(p) for p in SHARED}
         roots = [Path('scripts/lint')] + ([Path('tests')] if self.repository else [])
         if 'kit' in self.packages:
-            roots.append(Path('skills'))
+            roots.extend([Path('skills'), Path('docs')])
         for package in self.packages:
             base = Path('packages', package)
             files.update(p for p in (base / 'package.json', base / 'tsconfig.json') if p.is_file())

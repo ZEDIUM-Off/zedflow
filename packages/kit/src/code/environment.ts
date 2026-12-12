@@ -6,6 +6,7 @@ import {
   toCodemodeIdentifier,
   toCodemodeTool,
 } from '@zf/tools';
+import { readDoc, usesHandbook } from '../handbook.ts';
 import { capabilities, skillBindings } from './capabilities.ts';
 import { runtimeDeclarations, runtimeModules } from './runtime.ts';
 import type { CodeContext } from './types.ts';
@@ -97,6 +98,20 @@ const describeMember = (
 
 const helpersFor = (ctx: CodeContext, describe: Environment['describe']): CodemodeTool[] => [
   ...skillBindings(ctx),
+  ...(usesHandbook(ctx.options.skills ?? [])
+    ? [
+        {
+          name: 'docs.read',
+          signature: '(page:string):Promise<string>',
+          execute: (page: unknown) => {
+            if (typeof page !== 'string') {
+              throw new Error('Expected a documentation page');
+            }
+            return readDoc(page);
+          },
+        },
+      ]
+    : []),
   {
     name: 'api',
     signature: '(query?:string):Promise<string>',

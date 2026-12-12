@@ -31,7 +31,7 @@ The agent uses source-named tests and preserves package dependency boundaries.
 ## Machine fakes
 
 The operator creates a fresh `fakeMachine(machine, overrides)` for each execution.
-Code returns the bound machine, top-level fakes, and child-specific fakes.
+Code returns the bound [machine](../product/terms/machine/TERM.md), top-level fakes, and child-specific fakes.
 Code keeps scripted response queues and call recordings isolated per helper call.
 
 ```ts
@@ -51,7 +51,7 @@ harness.stop();
 ```
 
 The operator supplies the registered child source name as the override key.
-The operator supplies actor logic directly to stub a child.
+The operator supplies [actor](../product/terms/actor/TERM.md) logic directly to stub a child.
 The operator selects `{ real: true, fakes }` to execute a real child with isolated model and tool fakes.
 Code uses the native in-memory hierarchy for helper-driven child tests.
 The agent uses `DurableRunner` with a filesystem backend for independent child persistence and recovery tests.
