@@ -7,9 +7,11 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "test": "vp test run packages/server/",
-    "test:unit": "vp test run packages/server/src/",
-    "test:business": "vp test run packages/server/tests/"
+    "test": "cd ../.. && vp test run packages/server/",
+    "test:unit": "cd ../.. && vp test run packages/server/src/",
+    "test:business": "cd ../.. && vp test run packages/server/tests/",
+    "test:attest": "cd ../.. && python3 scripts/testing/attest.py server",
+    "test:attested": "cd ../.. && python3 scripts/testing/attest.py server --check"
   },
   "dependencies": {
     "@zf/client": "workspace:*",

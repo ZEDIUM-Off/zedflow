@@ -7,9 +7,11 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "test": "vp test run packages/tui/",
-    "test:unit": "vp test run packages/tui/src/",
-    "test:business": "vp test run packages/tui/tests/"
+    "test": "cd ../.. && vp test run packages/tui/",
+    "test:unit": "cd ../.. && vp test run packages/tui/src/",
+    "test:business": "cd ../.. && vp test run packages/tui/tests/",
+    "test:attest": "cd ../.. && python3 scripts/testing/attest.py tui",
+    "test:attested": "cd ../.. && python3 scripts/testing/attest.py tui --check"
   },
   "dependencies": {
     "@earendil-works/pi-tui": "1.9.1",

@@ -1,8 +1,7 @@
 /** Remote text must never become terminal instructions, including C1 and bidi controls. */
 export const safeText = (text: string): string =>
   text
-    // eslint-disable-next-line no-control-regex -- This boundary deliberately removes terminal controls.
-    .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/gu, '')
+    .replace(/[\p{Cc}\p{Bidi_Control}]/gu, (char) => (char === '\n' || char === '\t' ? char : ''))
     .replaceAll('\t', '    ')
     .slice(0, 65_536);
 

@@ -1,3 +1,10 @@
+const escape = String.fromCharCode(27);
+const bell = String.fromCharCode(7);
+const terminalToken = new RegExp(
+  `${escape}\\[[0-?]*[ -/]*[@-~]|${escape}\\][^${bell}]*${bell}|${escape}[78=>]|[^${escape}]`,
+  'gu',
+);
+
 export class TerminalScreen {
   public columns = 60;
   public rows = 18;
@@ -12,9 +19,7 @@ export class TerminalScreen {
   }
 
   public write(data: string): void {
-    const tokens =
-      // eslint-disable-next-line no-control-regex -- Parse the actual Pi terminal protocol in the fake.
-      data.match(/\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07]*(?:\x07)|\x1b[78=>]|[^\x1b]/gu) ?? [];
+    const tokens = data.match(terminalToken) ?? [];
     for (const token of tokens) {
       if (token.startsWith('\u001b[')) {
         this.#csi(token);
