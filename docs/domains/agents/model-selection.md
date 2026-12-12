@@ -60,3 +60,9 @@ If the host removes the selected model, choose an allowed replacement before ret
 
 Nested [CodeCall capabilities](capabilities.md) can use other permitted models even when the primary selection is fixed.
 The host checks model, classification and image calls against the applicable catalogs before dispatch.
+
+## Gotchas
+
+A removed provider entry once prevented a new agent from reaching its idle state.
+Check the selected identity with `zf models list` after updating the registry.
+The host does not silently replace a saved selection.
