@@ -16,6 +16,7 @@
   "dependencies": {
     "@earendil-works/pi-agent-core": "latest",
     "@toon-format/toon": "4.4.0",
+    "@xstate/store": "5.0.0-alpha.8",
     "@zf/ai": "workspace:*",
     "@zf/config": "workspace:*",
     "@zf/tools": "workspace:*",
