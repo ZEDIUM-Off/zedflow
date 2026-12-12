@@ -50,7 +50,15 @@ const expectedPackageDependencies: Record<string, readonly string[]> = {
   ],
   // Layer 4 (built-in machines)
   machines: ['@zf/zf-agent'],
-  'machines/zf-agent': ['@zf/ai', '@zf/client', '@zf/config', '@zf/kit', '@zf/tools', 'xstate', 'zod'],
+  'machines/zf-agent': [
+    '@zf/ai',
+    '@zf/client',
+    '@zf/config',
+    '@zf/kit',
+    '@zf/tools',
+    'xstate',
+    'zod',
+  ],
 };
 
 const listPackagePaths = async (): Promise<string[]> => {
