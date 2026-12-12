@@ -1,7 +1,7 @@
 import type { PublicEvent } from '@zf/client';
 import type { TuiContext } from './context.ts';
 import { Panel } from './panel.ts';
-import { parseEvent, sendEvent } from './send.ts';
+import { captureConnection, parseEvent, sendEvent } from './send.ts';
 import { selectModel } from './models.ts';
 import { selectThinking } from './thinking.ts';
 import { commands } from './editor.ts';
@@ -27,8 +27,9 @@ const query = async (context: TuiContext, name: string): Promise<void> => {
   if (!context.client.query || !context.view().contract?.queries.includes(name)) {
     throw new Error('Query not advertised');
   }
+  const current = captureConnection(context);
   const result = await context.client.query({ ...context.target, name, limit: 100 });
-  if (!context.closed()) {
+  if (current()) {
     context.screen.blocks([{ text: `${name} (bounded page):\n${jsonText(result)}` }]);
   }
 };

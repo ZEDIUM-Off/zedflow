@@ -48,16 +48,27 @@ export const invalidateSends = (context: TuiContext): void => {
   queues.delete(context);
 };
 
-export const sendEvent = (context: TuiContext, event: PublicEvent): Promise<void> => {
+/** Async catalog reads and receipts are valid only on the attachment that started them. */
+export const captureConnection = (context: TuiContext): (() => boolean) => {
   const generation = generations.get(context);
+  return () => !context.closed() && generation === generations.get(context);
+};
+
+export const sendEvent = (
+  context: TuiContext,
+  event: PublicEvent,
+  guard?: () => void,
+): Promise<void> => {
+  const current = captureConnection(context);
   const valid = (): void => {
-    if (generation !== generations.get(context)) {
+    if (!current()) {
       throw new Error('Connection changed. Submit again.');
     }
+    guard?.();
     assertSend(context, event);
   };
   const pending = (queues.get(context) ?? Promise.resolve()).then(() =>
-    dispatch(context, event, valid),
+    dispatch(context, event, valid, current),
   );
   queues.set(
     context,
@@ -70,6 +81,7 @@ const dispatch = async (
   context: TuiContext,
   event: PublicEvent,
   valid: () => void,
+  current: () => boolean,
 ): Promise<void> => {
   valid();
   await checkEvent(context, event);
@@ -85,7 +97,7 @@ const dispatch = async (
     event,
     requestId: globalThis.crypto.randomUUID(),
   });
-  if (!context.closed()) {
+  if (current()) {
     receipt(context, event, result);
   }
 };

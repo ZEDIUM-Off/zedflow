@@ -273,3 +273,95 @@ test('keeps unsent local input paused across an explicit reset', async () => {
   await flush();
   expect(app.events()).toEqual([{ type: 'RESET' }, { type: 'PROMPT', text: 'keep me' }]);
 });
+
+test('collapses a bracketed paste in the Pi editor and expands it only on submit', async () => {
+  const app = open();
+  await flush();
+  const lines = Array.from({ length: 12 }, (_, i) => `paragraph ${i}`);
+  app.press(`\u001b[200~${lines.join('\r')}\u001b[201~`);
+  await flush();
+  expect(app.screen()).toContain('[paste #1 +12 lines]');
+  expect(app.events()).toEqual([]);
+  app.press('\r');
+  await flush();
+  expect(app.events()).toEqual([{ type: 'PROMPT', text: lines.join('\n') }]);
+});
+
+test('drops a model cycle from a previous connection even when its model is unchanged', async () => {
+  const app = open();
+  let release: (() => void) | undefined;
+  vi.spyOn(app.client, 'query').mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        release = () => resolve({ items: [{ provider: 'fake', id: 'two' }] });
+      }),
+  );
+  await flush();
+  app.press('\u0010');
+  await flush();
+  app.emit({ type: 'gap', dropped: 1 });
+  await flush();
+  release?.();
+  await flush();
+  expect(app.events()).toEqual([]);
+});
+
+test('ignores a stale reset acknowledgement after reconnecting to a new snapshot', async () => {
+  const app = open();
+  let release: (() => void) | undefined;
+  vi.spyOn(app.client, 'send').mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        release = () => resolve({ status: 'applied', persisted: true });
+      }),
+  );
+  await flush();
+  app.press('/reset confirm', '\r');
+  await flush();
+  app.emit({ type: 'gap', dropped: 1 });
+  await flush();
+  app.emit({
+    type: 'snapshot',
+    view: {
+      ...agentView(),
+      version: 2,
+      data: { ...agentView().data, lastReply: 'New response', turnCount: 1 },
+    },
+  });
+  await flush();
+  release?.();
+  await flush();
+  expect(app.screen()).toContain('New response');
+  expect(app.screen()).not.toContain('Conversation cleared');
+});
+
+test('a panel closed during an async check can no longer dispatch its pending command', async () => {
+  let controls: PanelControls | undefined;
+  const app = open(agentView(), [
+    {
+      id: 'custom',
+      create: () => ({
+        panel: (api) => {
+          controls = api;
+          return { render: () => ['Details'], invalidate: () => {} };
+        },
+      }),
+    },
+  ]);
+  let release: (() => void) | undefined;
+  vi.spyOn(app.client, 'check').mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        release = () => resolve({ status: 'accepted' });
+      }),
+  );
+  await flush();
+  app.press('/panel custom', '\r');
+  await flush();
+  const pending = controls?.send({ type: 'RESET' });
+  await flush();
+  app.press('\u001b');
+  release?.();
+  await expect(pending).rejects.toThrow('Inactive panel');
+  expect(app.events()).toEqual([]);
+});

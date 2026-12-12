@@ -28,12 +28,12 @@ export class Panel implements Component {
           context.screen.tui.requestRender();
         }
       },
-      send: async (event) => {
-        if (!this.#active() || !context.extensions.panel(id, context.view())) {
-          throw new Error('Inactive panel');
-        }
-        await sendEvent(context, event);
-      },
+      send: (event) =>
+        sendEvent(context, event, () => {
+          if (!this.#active() || !context.extensions.panel(id, context.view())) {
+            throw new Error('Inactive panel');
+          }
+        }),
     });
   }
 

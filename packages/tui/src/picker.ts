@@ -53,9 +53,15 @@ export class ModelPicker implements Component {
     const items = query
       ? fuzzyFilter(this.#items, query, (item) => `${item.value} ${item.description ?? ''}`)
       : this.#items;
-    const list = new SelectList(items, this.#rows, getSelectListTheme(), {
-      maxPrimaryColumnWidth: 68,
-    });
+    const theme = getSelectListTheme();
+    const list = new SelectList(
+      items,
+      this.#rows,
+      { ...theme, noMatch: () => theme.noMatch('  No matching models') },
+      {
+        maxPrimaryColumnWidth: 68,
+      },
+    );
     const index = items.findIndex((item) => item.value === selected);
     if (index >= 0) {
       list.setSelectedIndex(index);

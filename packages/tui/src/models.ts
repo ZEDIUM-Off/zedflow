@@ -3,7 +3,7 @@ import type { TuiContext } from './context.ts';
 import { safeText, errorText } from './safe-text.ts';
 import { inline } from './presentation.ts';
 import { ModelPicker } from './picker.ts';
-import { sendEvent } from './send.ts';
+import { captureConnection, sendEvent } from './send.ts';
 
 export const modelItem = (value: unknown): SelectItem[] => {
   if (
@@ -129,12 +129,13 @@ const populate = async (
 
 export const cycleModel = async (context: TuiContext, direction: number): Promise<void> => {
   const model = inline(context.view().data['model']);
+  const current = captureConnection(context);
   const items: string[] = [];
   await pages(context, model, (page) => {
     items.push(...page.map((item) => item.value));
-    return true;
+    return current();
   });
-  if (context.closed() || context.view().data['model'] !== model) {
+  if (!current() || context.view().data['model'] !== model) {
     return;
   }
   const next = items[(items.indexOf(model) + direction + items.length) % items.length];

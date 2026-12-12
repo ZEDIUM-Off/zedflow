@@ -44,6 +44,7 @@ test('matches display name, provider and opaque model identifier across pages', 
 test('does not select a hidden item on empty search results', () => {
   const { picker, confirm, cancel } = menu();
   picker.handleInput('no matches');
+  expect(picker.render(70).join(' ')).toContain('No matching models');
   picker.handleInput('\r');
   picker.handleInput('\u001b');
   expect(confirm).not.toHaveBeenCalled();

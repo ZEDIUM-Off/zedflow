@@ -75,12 +75,14 @@ export class Input {
     );
     if (end >= 0) {
       const { screen } = this.#context;
+      const text = safeText(this.#paste.replace(/\r\n?/gu, '\n'));
       if (screen.dialog) {
-        screen.dialog.handleInput?.(safeText(this.#paste).replaceAll('\n', ' '));
+        screen.dialog.handleInput?.(text.replaceAll('\n', ' '));
       } else {
-        screen.editor.insertTextAtCursor(safeText(this.#paste));
+        screen.editor.handleInput(`\u001b[200~${text}\u001b[201~`);
       }
       this.#paste = undefined;
+      screen.tui.requestRender();
     }
   }
 }
