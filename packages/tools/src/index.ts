@@ -1,12 +1,19 @@
+export { compileCode, formatSource } from './compiler/index.ts';
+export type { CompileCodeInput } from './compiler/index.ts';
+export { bindSdkModules } from './sdk/index.ts';
+export { runCode, SafeExecutionError } from './execution/index.ts';
+export type { CodeExecutionOptions } from './execution/index.ts';
 export {
   CodemodeSandbox,
   InlineCodemodeSandbox,
   loadQuickJSWasm,
   renderDeclarations,
+  schemaToType,
   toCodemodeIdentifier,
 } from '@earendil-works/pi-codemode';
 export type {
   CodemodeCall,
+  CodemodeHostCall,
   CodemodeError,
   CodemodeExecuteOptions,
   CodemodeJsonSchema,

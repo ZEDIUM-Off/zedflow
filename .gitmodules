@@ -13,3 +13,9 @@
 [submodule "references/stately-docs"]
 	path = references/stately/docs
 	url = https://github.com/statelyai/docs.git
+[submodule "references/stately-skills"]
+	path = references/stately/skills
+	url = https://github.com/statelyai/skills.git
+[submodule "references/spcl-graph-of-thoughts"]
+	path = references/spcl/graph-of-thoughts
+	url = https://github.com/spcl/graph-of-thoughts.git
