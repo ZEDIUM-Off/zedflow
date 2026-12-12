@@ -20,12 +20,12 @@ export class Input {
       this.#pasted(data);
       return { consume: true };
     }
-    if (this.#context.screen.tui.hasOverlay()) {
-      return undefined;
-    }
     if (matchesKey(data, 'ctrl+c') || matchesKey(data, 'ctrl+d')) {
       this.#context.exit();
       return { consume: true };
+    }
+    if (this.#context.screen.tui.hasOverlay()) {
+      return undefined;
     }
     if (matchesKey(data, 'escape')) {
       this.#submit('/cancel');

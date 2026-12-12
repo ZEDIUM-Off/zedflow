@@ -58,6 +58,9 @@ class RunScope {
 
   public async assertRead(target: RunTarget): Promise<void> {
     this.assertProject(target.projectId);
+    if (target.runId === this.#root.runId) {
+      return;
+    }
     if ((await this.all()).some((run) => run.runId === target.runId)) {
       return;
     }

@@ -330,3 +330,16 @@ it('follows opaque model menu cursors without sending a page action as an event'
   await flush();
   expect(fake.state.sent[0]?.event).toEqual({ type: 'SET_MODEL', model: 'a/second' });
 });
+
+it('Ctrl+C detaches even with the model overlay open', async () => {
+  const fake = fakeClient();
+  const app = session(fake.client);
+  await flush();
+  app.submit('/model');
+  await flush();
+  expect(app.terminal.screen.text()).toContain('fake/two');
+  app.terminal.state.input?.('\u0003');
+  await app.done;
+  expect(app.terminal.state.stops).toBe(1);
+  expect(fake.state.sent).toEqual([]);
+});

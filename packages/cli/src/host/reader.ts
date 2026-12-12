@@ -1,3 +1,4 @@
+import { pendingAttachment } from './attachment.ts';
 import type { Page, RunFilter, RunInfo, RunTarget, RunView, Unsubscribe } from '@zf/client';
 import type { RunIndexEntry } from '@zf/durable';
 import type { HostCatalog } from './catalog.ts';
@@ -78,28 +79,14 @@ export class HostReader {
     receive: Parameters<RunViews['observe']>[1],
   ): Promise<Unsubscribe> {
     this.#catalog.assertProject(target.projectId);
-    let ready = false;
-    const remove = this.#views.observe(target.runId, (update) => {
-      if (ready) {
-        receive(update);
-      }
-    });
+    const attachment = pendingAttachment(receive);
+    const remove = this.#views.observe(target.runId, attachment.push);
     try {
-      const view = await this.read(target);
-      receive({ type: 'snapshot', view });
-      ready = true;
-      this.#latest(view, receive);
+      attachment.open(await this.read(target));
       return this.#poll(target, remove);
     } catch (error) {
       remove();
       throw error;
-    }
-  }
-
-  #latest(view: RunView, receive: Parameters<RunViews['observe']>[1]): void {
-    const latest = this.#views.current(view.runId);
-    if (latest !== undefined && latest.version > view.version) {
-      receive({ type: 'snapshot', view: structuredClone(latest) });
     }
   }
 

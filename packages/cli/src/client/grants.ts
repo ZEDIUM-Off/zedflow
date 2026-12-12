@@ -31,7 +31,7 @@ export const exposedHost = (host: ZedflowClient, grants: HostGrants): ZedflowCli
         );
       }),
     ...(host.query ? { query: host.query.bind(host) } : {}),
-    ...(host.check ? { check: host.check.bind(host) } : {}),
+    ...(grants.allowControl && host.check ? { check: host.check.bind(host) } : {}),
     ...writeGrants(host, grants, control),
   };
 };

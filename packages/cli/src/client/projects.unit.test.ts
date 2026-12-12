@@ -27,6 +27,7 @@ const sample: ZedflowClient = {
     receive({ type: 'snapshot', view });
     return () => {};
   },
+  check: async () => ({ status: 'unknown' }),
   send: async () => ({ status: 'applied', persisted: true }),
   start: async () => view,
   resume: async () => view,
@@ -65,6 +66,7 @@ test('keeps launches and control independent and never advertises an interactive
   const host = exposedHost(sample, {});
   expect(host.start).toBeUndefined();
   expect(host.send).toBeUndefined();
+  expect(host.check).toBeUndefined();
   expect(host.resume).toBeUndefined();
   expect((await host.runs({ projectId: 'one', limit: 1 })).items[0]?.interactive).toBe(false);
   expect(await host.read(view)).toMatchObject({ events: [], interactive: false });
@@ -79,6 +81,7 @@ test('keeps launches and control independent and never advertises an interactive
   expect(control.start).toBeUndefined();
   expect((await control.read(view)).interactive).toBe(true);
   expect(control.send).toBeDefined();
+  expect(control.check).toBeDefined();
   const launch = exposedHost(sample, { allowStart: true });
   expect(launch.send).toBeUndefined();
   expect(await launch.start?.({ projectId: 'one', machineId: 'a', requestId: 'k' })).toMatchObject({

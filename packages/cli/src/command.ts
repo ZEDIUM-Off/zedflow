@@ -44,7 +44,7 @@ const USAGE_TEXT = [
   '  --socket <path>        Use an owner-only Unix socket instead of stdio',
   '  --structure            Expose statechart topology, tags and activity identifiers',
   '  --allow-start          Permit launches on a project or machine endpoint',
-  '  --allow-control        Permit resume and declared events (read only by default)',
+  '  --allow-control        Permit checks, resume and declared events (read only by default)',
   '',
   'Run Options:',
   '  --resume <runId>       Resume an existing durable run',
