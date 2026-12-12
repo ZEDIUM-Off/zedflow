@@ -4,8 +4,7 @@ description: Read before you change package boundaries, storage contracts, or co
 
 # Architecture
 
-Code follows a four-layer dependency boundary.
-The agent checks actual dependency edges with `pnpm test:quality`.
+Check package dependencies with `pnpm test:quality`.
 
 ## Layers
 
@@ -13,12 +12,13 @@ The agent checks actual dependency edges with `pnpm test:quality`.
 |---|---|---|
 | Foundation | `@zf/config`, `@zf/ai`, `@zf/tools` | Code validates configuration, accesses providers, and executes tools without importing XState. |
 | Runtime integration | `@zf/kit`, `@zf/durable` | Code binds agentic actors and persists native XState execution. |
+| [Clients](../clients/DOMAIN.md) | `@zf/client`, `@zf/server`, `@zf/tui` | Code connects applications to [runs](../product/terms/run/TERM.md) directly or through a transport. |
 | Harness | `@zf/cli` | Code loads TypeScript, resolves configuration, executes runs, and formats observations. |
 | Built-in machines | `@zf/machines`, `@zf/zf-agent` | Code exports reusable machine definitions through `@zf/machines/agent`. |
 
 Code keeps provider access outside the TypeScript loader.
 Code imports Pi coding tools only through `@zf/tools`.
-The [terminal client](../clients/terminal.md) imports Pi presentation components through `@zf/tui` without starting a Pi agent session.
+The [terminal client](../clients/terminal.md) uses Pi components for presentation only.
 Code uses local `@statelyai/graph` analysis and never imports `@statelyai/sdk`.
 Read the [kit methodology](kit-methodology.md) for [actor](../product/terms/actor/TERM.md) binding and tool contracts.
 
@@ -46,7 +46,7 @@ Code retains credentials in scoped `auth.json` and custom provider models in sco
 
 ## CLI boundary
 
-Run `zf --help` to discover the command groups.
+Run `zf --help` to list commands.
 Use [the installed handbook](handbook.md) for the documentation that matches the CLI.
 
 The operator manages packages with pnpm and writes source directly.
@@ -57,7 +57,7 @@ Code never rewrites operator configuration or machine source.
 
 ## Durable storage contract
 
-Code stores each machine [run](../product/terms/run/TERM.md) independently beneath the selected runs directory.
+Code stores each machine run independently beneath the selected runs directory.
 Code keeps child machine persistence separate from parent checkpoints.
 
 | Path relative to the runs directory | Contract |
@@ -82,9 +82,7 @@ Code sums descendant self usage recursively without counting child totals twice.
 
 ## Clean disk-format break
 
-Code reads only the current TypeScript configuration and durable storage formats.
-Code provides no compatibility reader for `settings.zf.json`, `machine.zf.json`, `tool.zf.json`, or `actor.zf.json`.
-Code provides no compatibility reader for the former `index.json`, `effects.json`, or `requests.json` storage formats.
-Code cannot read existing artifacts in those formats.
-The operator archives old run data before starting fresh runs.
-The operator rewrites configuration and registrations in `zedflow.config.ts` rather than expecting automatic migration.
+Code reads only current TypeScript configuration and durable storage formats.
+Code cannot read legacy `settings.zf.json`, `machine.zf.json`, `tool.zf.json`, `actor.zf.json`, `index.json`, `effects.json`, or `requests.json` artifacts.
+Archive old run data before starting fresh runs.
+Rewrite configuration and registrations in `zedflow.config.ts`.
