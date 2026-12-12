@@ -22,6 +22,8 @@ export interface DurableRunnerOptions {
   readonly now?: () => number;
   readonly liveTimers?: boolean;
   readonly inspect?: (event: InspectionEvent) => void;
+  /** Identifies the durable run owning each inspection event, including hosted children. */
+  readonly inspectRun?: (runId: string, event: InspectionEvent) => void;
   readonly restartLimit?: number;
   readonly persistWithinMs?: number;
   /** Maximum outstanding live requests and retained recent receipts per execution (default 128). */

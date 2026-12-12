@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 import type { ClientDefinition, RunUpdate } from '@zf/client';
 import { createFakeKitActors, type ScriptedModelResponse } from '@zf/kit';
+import { scopeRun } from '../../src/host/index.ts';
 import { cleanup, counterDefinition, fixture, requireRun } from './fixtures.ts';
 
 const source = `
@@ -122,4 +123,71 @@ describe('host active delivery', () => {
       host.start?.({ projectId: 'project', machineId: 'counter', requestId: 'broken' }),
     ).rejects.toThrow('projection failed');
   });
+
+  test('real hosted child emissions never enter the parent projection or stream', async () => {
+    const response = gate();
+    const fake = createFakeKitActors({ modelResponses: [() => response.promise] });
+    const projected: unknown[] = [];
+    const { host } = await childFixture(fake, projected);
+    const parent = requireRun(
+      await host.start?.({ projectId: 'project', machineId: 'parent', requestId: 'tree' }),
+    );
+    const scoped = scopeRun(host, parent);
+    const updates: RunUpdate[] = [];
+    const stop = await scoped.subscribe(parent, (update) => updates.push(update));
+    await expect.poll(() => fake.modelCaller.calls.length).toBe(1);
+    await expect
+      .poll(async () => (await scoped.runs({ projectId: 'project', limit: 10 })).items.length)
+      .toBe(2);
+    const child = (await scoped.runs({ projectId: 'project', limit: 10 })).items.find(
+      (run) => run.parentRunId === parent.runId,
+    );
+    if (child === undefined) {
+      throw new Error('Missing durable child');
+    }
+    const childUpdates: RunUpdate[] = [];
+    const stopChild = await scoped.subscribe(child, (update) => childUpdates.push(update));
+    response.release(firstResponse);
+    await expect.poll(async () => (await scoped.read(child)).state).toBe('waiting');
+    expect(await scoped.read(child)).toMatchObject({
+      machineId: 'worker',
+      parentRunId: parent.runId,
+      interactive: false,
+      events: [],
+    });
+    expect(updates.filter((update) => update.type === 'emitted')).toEqual([]);
+    expect(projected).not.toContainEqual(expect.objectContaining({ type: 'model.delta' }));
+    expect(updates).not.toContainEqual({
+      type: 'activity',
+      event: { type: 'START', actorId: 'model' },
+    });
+    expect(childUpdates[0]).toMatchObject({ type: 'snapshot', view: { machineId: 'worker' } });
+    await expect(scoped.resume?.(child)).rejects.toThrow(/root run/);
+    stop();
+    stopChild();
+  });
 });
+
+const childFixture = async (fake: ReturnType<typeof createFakeKitActors>, projected: unknown[]) => {
+  const treeSource = source.replace(
+    'export default { machines: { worker } };',
+    `const parent = createMachine({ id: 'parent', initial: 'open', states: {
+        open: { invoke: { id: 'child', src: 'worker' } }
+      } }).provide({ actors: { worker } });
+      export default { machines: { parent, worker } };`,
+  );
+  const parentDefinition: ClientDefinition = {
+    ...definition,
+    contract: { id: 'parent', version: 1, events: {}, queries: [] },
+    emitted: (event) => {
+      projected.push(event);
+      return definition.emitted?.(event);
+    },
+  };
+  const { host } = await fixture({
+    source: treeSource,
+    actors: fake.actors,
+    definitions: { parent: parentDefinition, worker: definition },
+  });
+  return { host };
+};

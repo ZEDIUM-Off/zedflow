@@ -15,7 +15,10 @@ export class RunInspection {
     this.#definition = definition;
   }
 
-  public readonly inspect = (event: InspectionEvent): void => {
+  public readonly inspectRun = (runId: string, event: InspectionEvent): void => {
+    if (runId !== this.#runId) {
+      return;
+    }
     if (event.type === '@xstate.actor') {
       this.#views.emit(this.#runId, {
         type: 'activity',

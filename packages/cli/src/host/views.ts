@@ -14,6 +14,7 @@ interface ViewRecord {
 export class RunViews {
   readonly #options: ProjectHostOptions;
   readonly #records = new Map<string, ViewRecord>();
+  #version = 0;
   readonly #listeners = new Map<string, Set<(update: RunUpdate) => void>>();
   readonly #catalog: HostCatalog;
 
@@ -30,6 +31,7 @@ export class RunViews {
     const record = this.#records.get(runId);
     if (record !== undefined) {
       this.#records.set(runId, { ...record, snapshot: undefined });
+      this.#trim();
     }
   }
 
@@ -42,9 +44,10 @@ export class RunViews {
     if (existing?.stamp === stamp) {
       return existing.view;
     }
-    const view = this.#project(info, snapshot, (existing?.view.version ?? 0) + 1);
+    const view = this.#project(info, snapshot, ++this.#version);
     this.#records.set(info.runId, { view, snapshot: info.live ? snapshot : undefined, stamp });
     this.emit(info.runId, { type: 'snapshot', view });
+    this.#trim();
     return view;
   }
 
@@ -75,6 +78,7 @@ export class RunViews {
       listeners.delete(receive);
       if (listeners.size === 0) {
         this.#listeners.delete(runId);
+        this.#trim();
       }
     };
   }
@@ -85,6 +89,17 @@ export class RunViews {
         receive(structuredClone(update));
       } catch {
         // Observation cannot interrupt the owning writer or other observers.
+      }
+    }
+  }
+
+  #trim(): void {
+    for (const [runId, record] of this.#records) {
+      if (this.#records.size <= 128) {
+        break;
+      }
+      if (record.snapshot === undefined && !this.#listeners.has(runId)) {
+        this.#records.delete(runId);
       }
     }
   }

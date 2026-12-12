@@ -32,6 +32,7 @@ export interface OpenRunContextConfig<TLogic extends AnyActorLogic> {
   readonly liveEventCapacity?: number;
   readonly resolveEffectPolicy?: EffectPolicyResolver;
   readonly inspect?: (event: InspectionEvent) => void;
+  readonly inspectRun?: (runId: string, event: InspectionEvent) => void;
 }
 
 export type { EffectPolicyResolver } from './effect-journal.ts';
@@ -95,6 +96,14 @@ const buildJournal = <TLogic extends AnyActorLogic>(
     ...(config.persistWithinMs !== undefined ? { persistWithinMs: config.persistWithinMs } : {}),
   });
 
+const inspectContext =
+  <TLogic extends AnyActorLogic>(config: OpenRunContextConfig<TLogic>) =>
+  (event: InspectionEvent): void => {
+    config.traceSink.inspect(event);
+    config.inspect?.(event);
+    config.inspectRun?.(config.runId, event);
+  };
+
 export const openRunContext = <TLogic extends AnyActorLogic>(
   config: OpenRunContextConfig<TLogic>,
 ): DurableRunContext<TLogic> => {
@@ -103,10 +112,7 @@ export const openRunContext = <TLogic extends AnyActorLogic>(
   const adapter = buildAdapter(config, journal, refs);
   refs.adapter = adapter;
   const durable = createDurable(config.logic, adapter, {
-    inspect: (event) => {
-      config.traceSink.inspect(event);
-      config.inspect?.(event);
-    },
+    inspect: inspectContext(config),
   });
   refs.durable = durable;
   return new DurableRunContext({

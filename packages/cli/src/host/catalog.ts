@@ -25,6 +25,7 @@ export class HostCatalog {
   public readonly machines = new Map<string, HostMachine>();
   public readonly runners = new Set<DurableRunner>();
   readonly #options: ProjectHostOptions;
+  #admissions: DurableRunner | undefined;
 
   public constructor(options: ProjectHostOptions) {
     this.#options = options;
@@ -44,6 +45,13 @@ export class HostCatalog {
     await this.#addDefault(ctx);
   }
 
+  public get admissions(): DurableRunner {
+    if (this.#admissions === undefined) {
+      throw new Error('Host is not initialized');
+    }
+    return this.#admissions;
+  }
+
   public assertProject(projectId: string): void {
     if (projectId !== this.#options.projectId) {
       throw new Error('Project is outside this host');
@@ -60,11 +68,16 @@ export class HostCatalog {
 
   public async locate(runId: string): Promise<LocatedRun> {
     for (const runner of this.runners) {
-      const stored = await runner.backend.load(runId);
-      if (stored !== undefined) {
-        this.#assertMachine(stored.machineId);
-        return { runner, stored };
+      const entry = await runner.index.get(runId);
+      if (entry === undefined) {
+        continue;
       }
+      this.#assertMachine(entry.machineId);
+      const stored = await runner.backend.load(runId);
+      if (stored === undefined || stored.runId !== runId || stored.machineId !== entry.machineId) {
+        throw new Error('Run index and checkpoint identity do not match');
+      }
+      return { runner, stored };
     }
     throw new Error('Run not found');
   }
@@ -80,6 +93,7 @@ export class HostCatalog {
     const ephemeral = this.#options.flags.ephemeral;
     const runner = await DurableRunner.open(ephemeral ? openMemoryBackend() : openFsBackend(dir));
     this.runners.add(runner);
+    this.#admissions = runner;
   }
 
   async #open(env: ResolvedRunEnvironment): Promise<DurableRunner> {

@@ -17,10 +17,9 @@ export interface Execution {
 
 export interface LaunchOptions {
   readonly machine: HostMachine;
+  readonly runner: DurableRunner;
   readonly runId: string;
-  readonly start:
-    | { readonly input: Readonly<Record<string, unknown>>; readonly requestId: string }
-    | undefined;
+  readonly start: { readonly input: Readonly<Record<string, unknown>> } | undefined;
   readonly options: ProjectHostOptions;
   readonly enqueue?: (connection: LiveRunConnection<AnyActorLogic>) => void;
 }
@@ -37,7 +36,7 @@ export const launchExecution = (
     config.runId,
     config.options.definitions?.[config.machine.entry.id],
   );
-  const runner = executionRunner(config.machine, inspection);
+  const runner = executionRunner(config, inspection);
   const onLive = observeExecution(config, views, { ready, first });
   active.add(config.runId);
   const work = runExecution(config, runner, onLive);
@@ -49,13 +48,15 @@ export const launchExecution = (
   return { connection: ready.promise, first: first.promise, settled };
 };
 
-const executionRunner = (machine: HostMachine, inspection: RunInspection): DurableRunner =>
+const executionRunner = (config: LaunchOptions, inspection: RunInspection): DurableRunner =>
   new DurableRunner({
-    backend: machine.runner.backend,
-    index: machine.runner.index,
-    inspect: inspection.inspect,
-    resolveEffectPolicy: createKitEffectPolicyResolver(machine.env.tools),
-    ...(machine.env.restartLimit === undefined ? {} : { restartLimit: machine.env.restartLimit }),
+    backend: config.runner.backend,
+    index: config.runner.index,
+    inspectRun: inspection.inspectRun,
+    resolveEffectPolicy: createKitEffectPolicyResolver(config.machine.env.tools),
+    ...(config.machine.env.restartLimit === undefined
+      ? {}
+      : { restartLimit: config.machine.env.restartLimit }),
   });
 
 interface ExecutionReady {
@@ -103,7 +104,6 @@ const runExecution = (
     : runner.start({
         ...common,
         runId: config.runId,
-        requestId: config.start.requestId,
         logic: config.machine.env.logic,
         input: {
           ...buildMachineInput(config.machine.env, config.options.flags),

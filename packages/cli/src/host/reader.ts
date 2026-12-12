@@ -88,10 +88,18 @@ export class HostReader {
       const view = await this.read(target);
       receive({ type: 'snapshot', view });
       ready = true;
+      this.#latest(view, receive);
       return this.#poll(target, remove);
     } catch (error) {
       remove();
       throw error;
+    }
+  }
+
+  #latest(view: RunView, receive: Parameters<RunViews['observe']>[1]): void {
+    const latest = this.#views.current(view.runId);
+    if (latest !== undefined && latest.version > view.version) {
+      receive({ type: 'snapshot', view: structuredClone(latest) });
     }
   }
 
