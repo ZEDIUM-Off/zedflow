@@ -10,3 +10,4 @@ description: Read to equip or operate an agent.
 - Write a [program](runtime.md) or [restore](workspace.md) a [revision](recovery.md).
 - Verify [candidate artifacts](graph-of-thoughts.md).
 - Extract a [reusable machine](capitalization.md) from an approved [run](../product/terms/run/TERM.md).
+- [Delegate a bounded interaction](meta-agents.md).
