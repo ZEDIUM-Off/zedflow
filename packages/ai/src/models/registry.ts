@@ -12,7 +12,13 @@ import {
   type Provider,
 } from '@earendil-works/pi-ai';
 import { builtinModels } from '@earendil-works/pi-ai/providers/all';
-import { JsonConfigLoader, type ModelRef, type ScopePaths } from '@zf/config';
+import {
+  JsonConfigLoader,
+  type ModelRef,
+  type ScopePaths,
+  type ModelCatalogConfig,
+} from '@zf/config';
+import { isModelEnabled } from './catalog.ts';
 import { type ModelCapability, supportsCapability } from './capabilities.ts';
 import { buildCustomProvider, mergeProviderConfig } from './custom-provider.ts';
 import { type ModelsFileConfig, parseModelsConfig } from './models-config.ts';
@@ -27,6 +33,8 @@ export interface ModelListFilter {
 }
 
 export interface ModelRegistryOptions {
+  /** Optional host restriction, enforced at resolution before any provider effect. */
+  readonly modelCatalog?: ModelCatalogConfig;
   readonly credentials?: CredentialStore;
   readonly modelsStore?: ModelsStore;
   readonly authContext?: AuthContext;
@@ -88,8 +96,10 @@ const bootstrapModels = (options: ModelRegistryOptions): MutableModels => {
 export class ModelRegistry {
   readonly #models: MutableModels;
   readonly #loader = new JsonConfigLoader();
+  readonly #catalog: ModelCatalogConfig | undefined;
 
   public constructor(options: ModelRegistryOptions = {}) {
+    this.#catalog = options.modelCatalog ? structuredClone(options.modelCatalog) : undefined;
     this.#models = bootstrapModels(options);
     for (const provider of options.providers ?? []) {
       this.#models.setProvider(provider);
@@ -145,8 +155,16 @@ export class ModelRegistry {
     return models.filter((model) => matchesFilter(model, filter));
   }
 
+  /** Test the registry's host restrictions only; availability still requires resolve(). */
+  public isModelAllowed(ref: ModelReference): boolean {
+    return isModelEnabled(ref, this.#catalog);
+  }
+
   public resolve(ref: ModelReference | undefined | null): AnyModel {
     const { provider, id } = parseModelRef(ref);
+    if (!this.isModelAllowed({ provider, id })) {
+      throw new Error('Model is disabled by the host catalog');
+    }
     if (this.#models.getProvider(provider) === undefined) {
       throw new Error(`Unknown model provider "${provider}" while resolving "${provider}/${id}"`);
     }

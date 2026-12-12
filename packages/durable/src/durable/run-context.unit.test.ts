@@ -1,10 +1,12 @@
-import { describe, expect, test } from 'vite-plus/test';
+import { describe, expect, test, vi } from 'vite-plus/test';
 import { createAsyncLogic, createMachine } from 'xstate';
 import { createDurable } from 'xstate/durable';
 import { MemoryCheckpointBackend } from '../backends/memory-backend.ts';
 import { JsonlTraceSink } from '../trace/jsonl-sink.ts';
 import { RunIndex } from '../trace/run-index.ts';
 import { HostDurableAdapter } from './adapter.ts';
+import { ChildMachineHost } from './child-host.ts';
+import { DurableEffectJournal } from './effect-journal.ts';
 import { DurableRunContext } from './run-context.ts';
 import { DurableRunStore, toRunIdentity } from './run-store.ts';
 
@@ -181,4 +183,39 @@ describe('DurableRunContext', () => {
     expect(seen.length).toBeGreaterThan(0);
     await context.dispose();
   });
+});
+
+test('context disposal closes the journal and flushes traces even when child cleanup fails', async () => {
+  const machine = createMachine({ id: 'cleanup', initial: 'open', states: { open: {} } });
+  const backend = new MemoryCheckpointBackend();
+  const children = new ChildMachineHost({
+    runId: 'cleanup',
+    logic: machine,
+    execute: async () => undefined,
+    notify: () => undefined,
+    waitForTimers: false,
+  });
+  vi.spyOn(children, 'dispose').mockRejectedValueOnce(new Error('child cleanup failed'));
+  const journal = new DurableEffectJournal({ runId: 'cleanup', backend });
+  const close = vi.spyOn(journal, 'flush');
+  const traceSink = new JsonlTraceSink({ runId: 'cleanup' });
+  const traceFlush = vi.spyOn(traceSink, 'flush');
+  const adapter = new HostDurableAdapter<typeof machine>({
+    runId: 'cleanup',
+    children,
+    liveTimers: false,
+  });
+  const durable = createDurable(machine, adapter);
+  const context = new DurableRunContext({
+    identity: toRunIdentity('cleanup', durable),
+    durable,
+    adapter,
+    traceSink,
+    journal,
+    store: new DurableRunStore({ backend, index: new RunIndex() }),
+    waitForTimers: false,
+  });
+  await expect(context.dispose()).rejects.toThrow('child cleanup failed');
+  expect(close).toHaveBeenCalledWith({ close: true });
+  expect(traceFlush).toHaveBeenCalledTimes(1);
 });

@@ -1,6 +1,8 @@
-import type { ModelReference } from '@zf/ai';
+import type { ModelReference, ModelCatalog } from '@zf/ai';
 import {
   modelRefSchema,
+  modelCatalogSchema,
+  modelSelectionSchema,
   parseWithSchema,
   type ThinkingLevel,
   thinkingLevelSchema,
@@ -20,7 +22,10 @@ export { thinkingLevelSchema };
 export const agentModelRefSchema = z.union([z.string().min(1), modelRefSchema]);
 export const agentConfigSchema = z
   .object({
-    model: agentModelRefSchema.default('anthropic/claude-sonnet-4-5'),
+    model: agentModelRefSchema.default('anthropic/claude-sonnet-4-6'),
+    defaultModel: agentModelRefSchema.optional(),
+    modelCatalog: modelCatalogSchema.optional(),
+    modelSelection: modelSelectionSchema.default('selectable'),
     thinking: thinkingLevelSchema.default('off'),
     systemPrompt: z.string().default(''),
     maxTurns: z.number().int().positive().default(12),
@@ -33,10 +38,20 @@ export const agentConfigSchema = z
 export type AgentConfig = z.output<typeof agentConfigSchema>;
 export type AgentConfigInput = z.input<typeof agentConfigSchema>;
 export const parseAgentConfig = (input: unknown): AgentConfig =>
-  parseWithSchema(agentConfigSchema, input);
+  parseWithSchema(agentConfigSchema, withDefaultModel(input));
+const withDefaultModel = (input: unknown): unknown => {
+  if (typeof input !== 'object' || input === null || !('defaultModel' in input)) {
+    return input;
+  }
+  return 'model' in input && input.model !== undefined
+    ? input
+    : { ...input, model: input.defaultModel };
+};
 export const defaultAgentConfig: Readonly<AgentConfig> = Object.freeze(parseAgentConfig({}));
 
 export interface AgentConfigureInput extends AgentConfigInput, Omit<CodeCallOptions, 'tools'> {
+  /** Runtime-only host catalog. It is never placed in persisted context. */
+  readonly catalog?: ModelCatalog;
   readonly tools?: readonly ZedflowTool[];
   readonly buildRequest?: (context: AgentContext) => AssembledRequest;
 }
@@ -60,6 +75,8 @@ export type AgentStopReason =
   | 'stopped';
 export interface AgentContext {
   readonly model: ModelReference;
+  readonly modelSelection?: AgentConfig['modelSelection'];
+  readonly modelCatalog?: AgentConfig['modelCatalog'];
   readonly thinking: ThinkingLevel;
   readonly systemPrompt: string;
   readonly revision?: string | null;

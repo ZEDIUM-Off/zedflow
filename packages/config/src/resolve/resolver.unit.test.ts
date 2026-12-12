@@ -139,3 +139,136 @@ describe('ConfigResolver', () => {
     expect(resolved.provenance['machines']).toBeUndefined();
   });
 });
+
+describe('ConfigResolver model defaults', () => {
+  const schema = z.record(z.string(), z.unknown());
+
+  test('uses the scoped default only when no explicit model overrides the schema default', () => {
+    const resolved = new ConfigResolver().resolve({
+      schema,
+      machineId: 'agent',
+      schemaDefaults: { model: { provider: 'builtin', id: 'chat' } },
+      globalConfig: {
+        defaultModel: 'local/global',
+        machineConfigs: { agent: { defaultModel: 'local/global-agent' } },
+      },
+      projectConfig: {
+        defaultModel: 'local/project',
+        machineConfigs: { agent: { defaultModel: { provider: 'local', id: 'project-agent' } } },
+      },
+    });
+    expect(resolved.value['model']).toEqual({ provider: 'local', id: 'project-agent' });
+    expect(resolved.provenance['model.provider']).toMatchObject({
+      level: 'project',
+      scope: 'project',
+    });
+    expect(
+      new ConfigResolver().resolve({
+        schema,
+        schemaDefaults: { model: 'builtin/chat' },
+        globalConfig: { model: 'local/explicit' },
+        projectConfig: { defaultModel: 'local/default' },
+      }).value['model'],
+    ).toBe('local/explicit');
+  });
+
+  test('CLI model wins over machine defaults and model selection remains explicit', () => {
+    const resolved = new ConfigResolver().resolve({
+      schema,
+      machineId: 'agent',
+      schemaDefaults: { model: 'builtin/chat' },
+      globalConfig: { modelCatalog: { providers: ['local'] }, defaultModel: 'local/global' },
+      projectConfig: {
+        machineConfigs: { agent: { defaultModel: 'local/agent', modelSelection: 'fixed' } },
+      },
+      cliOverrides: { model: 'local/cli' },
+    });
+    expect(resolved.value).toMatchObject({
+      model: 'local/cli',
+      modelSelection: 'fixed',
+      modelCatalog: { providers: ['local'] },
+    });
+    expect(resolved.provenance['model']).toMatchObject({ level: 'cli', scope: 'cli' });
+    expect(
+      new ConfigResolver().resolve({
+        schema,
+        schemaDefaults: { model: 'builtin/chat' },
+        projectConfig: { defaultModel: 'local/default' },
+        cliOverrides: { model: { provider: 'local', id: 'explicit' } },
+      }).value['model'],
+    ).toEqual({ provider: 'local', id: 'explicit' });
+  });
+});
+
+describe('ConfigResolver model policy intersection', () => {
+  const schema = z.record(z.string(), z.unknown());
+
+  test('definition, global, project, env and CLI restrictions only narrow; fixed cannot be relaxed', () => {
+    const resolved = new ConfigResolver().resolve({
+      schema,
+      machineId: 'agent',
+      schemaDefaults: {
+        model: 'local/a',
+        modelSelection: 'fixed',
+        modelCatalog: { providers: ['local'], models: ['local/a', 'local/b', 'local/c'] },
+      },
+      globalConfig: {
+        modelCatalog: { providers: ['local', 'remote'], disabled: ['local/b'] },
+        machineConfigs: { agent: { modelCatalog: { disabled: ['local/c'] } } },
+      },
+      projectConfig: {
+        defaults: { modelCatalog: { disabled: ['local/d'] }, modelSelection: 'selectable' },
+        modelCatalog: { disabled: [] },
+        machineConfigs: { agent: { modelCatalog: {} } },
+      },
+      envOverrides: { modelCatalog: { models: ['local/a', 'local/b', 'remote/a'] } },
+      cliOverrides: {
+        modelCatalog: { providers: ['local', 'remote'] },
+        modelSelection: 'selectable',
+      },
+    });
+    expect(resolved.value).toMatchObject({
+      modelSelection: 'fixed',
+      modelCatalog: {
+        providers: ['local'],
+        models: ['local/a', 'local/b'],
+        disabled: ['local/b', 'local/c', 'local/d'],
+      },
+    });
+  });
+
+  test('list modifiers and empty allowlists cannot expand catalog policy', () => {
+    for (const providers of [[], ['+remote'], ['local', '+remote']]) {
+      const resolved = new ConfigResolver().resolve({
+        schema,
+        globalConfig: { modelCatalog: { providers: ['local'] } },
+        projectConfig: { modelCatalog: { providers } },
+        cliOverrides: { modelCatalog: {} },
+      });
+      expect(resolved.value['modelCatalog']).toEqual({
+        providers: providers.includes('local') ? ['local'] : [],
+      });
+    }
+  });
+
+  test('definition explicit model is not a schema fallback for defaultModel', () => {
+    expect(
+      new ConfigResolver().resolve({
+        schema,
+        schemaDefaults: { model: 'local/explicit' },
+        schemaModelExplicit: true,
+        globalConfig: { defaultModel: 'local/default' },
+      }).value['model'],
+    ).toBe('local/explicit');
+  });
+});
+
+test('keeps global project paths out of resolved machine input', () => {
+  const globalConfig = parseZedflowConfig({ projects: { sample: '../private' }, thinking: 'low' });
+  expect(globalConfig.projects).toEqual({ sample: '../private' });
+  const result = new ConfigResolver().resolve({
+    globalConfig,
+    schema: z.record(z.string(), z.unknown()),
+  });
+  expect(result.value).toEqual({ thinking: 'low' });
+});

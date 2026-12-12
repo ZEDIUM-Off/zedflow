@@ -6,6 +6,7 @@ import { isRecord } from '../loader/ts-loader.ts';
 import { ConfigDocumentStore } from './config-store.ts';
 import type { CliContext } from './context.ts';
 import { LiveActorFactory } from './live-actors.ts';
+import { bindMachineCatalog } from './machine-config.ts';
 import { prepareRuntimeMachine, type RuntimeMachine } from './runtime-machine.ts';
 
 export interface ResolvedRunEnvironment extends RuntimeMachine {
@@ -39,20 +40,21 @@ export class RunRuntimeBuilder {
     entry: DiscoveredMachine,
     flags: CliFlags,
   ): Promise<ResolvedRunEnvironment> {
-    const parsed = { ...parseCliArgs(['run', entry.id]), flags };
-    const { value: config } = await this.#store.resolveEntry(ctx, parsed, entry);
+    const { value: config } = await this.#store.resolveEntry(
+      ctx,
+      { ...parseCliArgs(['run', entry.id]), flags },
+      entry,
+    );
     const { logic: rawLogic, ...machine } = prepareRuntimeMachine(entry, config, flags.tools);
     const durable = resolveDurable(ctx, config, flags);
+    const factory = new LiveActorFactory(durable.ephemeral ? undefined : durable.runsDir);
     const actors = {
-      ...(await new LiveActorFactory(durable.ephemeral ? undefined : durable.runsDir).build(
-        ctx,
-        entry.id,
-        config,
-        machine.tools,
-      )),
+      ...(await factory.build(ctx, entry.id, config, machine.tools)),
       ...ctx.kitActors,
     };
-    const logic = rawLogic instanceof StateMachine ? bindKitActors(rawLogic, actors) : rawLogic;
+    const configured = bindMachineCatalog(rawLogic, factory.catalog);
+    const logic =
+      configured instanceof StateMachine ? bindKitActors(configured, actors) : configured;
     return {
       config,
       logic,

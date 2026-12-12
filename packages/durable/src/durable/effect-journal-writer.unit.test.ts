@@ -30,3 +30,27 @@ test('EffectJournalWriter makes append errors sticky and refuses subsequent writ
   await expect(writer.flush()).rejects.toThrow('disk full');
   expect(writes).toBe(1);
 });
+
+test('EffectJournalWriter closes synchronously, drains queued writes and fences later appends', async () => {
+  const backend = new MemoryCheckpointBackend();
+  const appended: string[] = [];
+  const deferred: { release: () => void } = { release: () => undefined };
+  const gate = new Promise<void>((resolve) => {
+    deferred.release = resolve;
+  });
+  backend.appendEffectEvent = async (_runId, event) => {
+    await gate;
+    if (event.kind === 'step') {
+      appended.push(event.key);
+    }
+  };
+  const writer = new EffectJournalWriter(backend, 'close');
+  const writing = writer.append({ kind: 'step', key: 'before', value: 1 });
+  const closing = writer.close();
+  expect(writer.isClosed).toBe(true);
+  await writer.append({ kind: 'step', key: 'after', value: 2 });
+  expect(appended).toEqual([]);
+  deferred.release();
+  await Promise.all([writing, closing]);
+  expect(appended).toEqual(['before']);
+});

@@ -53,3 +53,4 @@ export type {
 export { connectRun, type RunConnection } from './connection.ts';
 export type { ClientContract, ClientDefinition } from './host-contract.ts';
 export { projectClient } from './project.ts';
+export type { MachineGraph, RunStructure } from './structure.ts';

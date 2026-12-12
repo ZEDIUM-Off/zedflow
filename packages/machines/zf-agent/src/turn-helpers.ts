@@ -51,6 +51,7 @@ export const selectNextAgentToolCall = (context: AgentContext): CodeCallInput =>
   const call = context.pendingToolCalls[0] ?? { id: 'unknown', name: 'unknown', arguments: {} };
   const allowlist = context.toolSpecs.map((tool) => tool.name);
   return {
+    ...(context.modelCatalog ? { modelCatalog: context.modelCatalog } : {}),
     toolCallId: call.id,
     name: call.name,
     arguments: call.arguments,

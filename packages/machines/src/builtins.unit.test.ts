@@ -14,10 +14,10 @@ describe('built-in machine catalog', () => {
     expect(first).toEqual(second);
   });
 
-  test('resolves agent descriptor by id with @zf/machines/zf-agent packageName', () => {
+  test('resolves agent descriptor by id with @zf/machines/agent packageName', () => {
     const agent = getBuiltinMachine('agent');
     expect(agent).toBeDefined();
-    expect(agent?.packageName).toBe('@zf/machines/zf-agent');
+    expect(agent?.packageName).toBe('@zf/machines/agent');
     expect(agent?.version).toBe('0.1.0');
     expect(agent?.machinePackage.id).toBe('agent');
     expect(agent?.machine.id).toBe('agent');

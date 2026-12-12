@@ -1,3 +1,5 @@
+import { join } from 'node:path';
+import { CodeArchive } from '@zf/kit';
 import {
   aggregateRunTreeUsage,
   type EffectJournalEntry,
@@ -105,6 +107,17 @@ export class RunStoreReader {
     );
     const roots = buildRunForest(entries, allEntries);
     return query.limit === undefined ? roots : roots.slice(0, query.limit);
+  }
+
+  /** Local archive access is deliberately separate from public run projections. */
+  public async code(
+    runId: string,
+  ): Promise<(ReturnType<CodeArchive['read']> & { runId: string; revision: string }) | undefined> {
+    const revision = (await this.inspect(runId))?.revision;
+    if (!revision) {
+      return undefined;
+    }
+    return { runId, revision, ...new CodeArchive(join(this.runsDir, '.code')).read(revision) };
   }
 
   public async trace(runId: string, limit?: number): Promise<readonly unknown[] | undefined> {

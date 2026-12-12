@@ -11,7 +11,7 @@ import { appendAssistantMessage, appendToolResultMessage } from './turn-helpers.
 
 export type CallingModelTarget =
   | 'executingTools'
-  | 'callingModel'
+  | 'checkingModel'
   | '#agent.compacting'
   | '#agent.idle'
   | '#agent.stopped';
@@ -104,7 +104,7 @@ export const handleModelDone = (
   }
   if (context.queuedSteering.length > 0) {
     return {
-      target: 'callingModel',
+      target: 'checkingModel',
       reenter: true,
       context: {
         messages: consumeQueuedSteering(messages, context.queuedSteering),
@@ -123,7 +123,7 @@ export const handleModelDone = (
 export const handleToolDone = (
   context: AgentContext,
   output: CodeCallResult,
-): AgentTransition<'callingModel' | 'executingTools' | '#agent.stopped'> => {
+): AgentTransition<'checkingModel' | 'executingTools' | '#agent.stopped'> => {
   const messages = appendToolResultMessage(context.messages, output);
   const toolCallsExecuted = context.toolCallsExecuted + 1;
   const update = {
@@ -141,7 +141,7 @@ export const handleToolDone = (
   const remaining = context.pendingToolCalls.slice(1);
   if (context.queuedSteering.length > 0) {
     return {
-      target: 'callingModel',
+      target: 'checkingModel',
       context: {
         ...update,
         messages: consumeQueuedSteering(messages, context.queuedSteering),
@@ -159,7 +159,7 @@ export const handleToolDone = (
     };
   }
   return {
-    target: 'callingModel',
+    target: 'checkingModel',
     context: { ...update, messages, pendingToolCalls: [], toolCallsExecuted },
   };
 };

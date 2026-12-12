@@ -1,5 +1,11 @@
 import { join } from 'node:path';
-import { CredentialBarrier, LayeredCredentialStore, ModelRegistry } from '@zf/ai';
+import {
+  CredentialBarrier,
+  LayeredCredentialStore,
+  ModelRegistry,
+  RegistryModelCatalog,
+  type ModelCatalog,
+} from '@zf/ai';
 import {
   createKitActors,
   CodeArchive,
@@ -9,6 +15,7 @@ import {
   PiModelCaller,
   DirectToolExecutor,
 } from '@zf/kit';
+import { modelCatalogSchema } from '@zf/config';
 import type { ZedflowTool } from '@zf/tools';
 import { readAuthBindings } from './auth-status.ts';
 import type { CliContext } from './context.ts';
@@ -27,8 +34,33 @@ const sealCredentials = async (
   }
 };
 
+const loadModelRegistry = async (
+  ctx: CliContext,
+  store: LayeredCredentialStore,
+  config: Readonly<Record<string, unknown>>,
+): Promise<{ registry: ModelRegistry; catalog: ModelCatalog | undefined }> => {
+  const modelCatalog =
+    config['modelCatalog'] === undefined
+      ? undefined
+      : modelCatalogSchema.parse(config['modelCatalog']);
+  const registry = new ModelRegistry({
+    credentials: store.toPiCredentialStore(),
+    ...(modelCatalog ? { modelCatalog } : {}),
+  });
+  await registry.loadFromPaths(ctx.paths);
+  return {
+    registry,
+    catalog: modelCatalog ? new RegistryModelCatalog(registry, modelCatalog) : undefined,
+  };
+};
+
 export class LiveActorFactory {
   readonly #runsDir: string | undefined;
+  #catalog: ModelCatalog | undefined;
+
+  public get catalog(): ModelCatalog | undefined {
+    return this.#catalog;
+  }
   public constructor(runsDir?: string) {
     this.#runsDir = runsDir;
   }
@@ -46,10 +78,13 @@ export class LiveActorFactory {
     });
     const barrier = new CredentialBarrier();
     await sealCredentials(store, barrier);
-    const registry = new ModelRegistry({ credentials: store.toPiCredentialStore() });
-    await registry.loadFromPaths(ctx.paths);
+    const { registry, catalog } = await loadModelRegistry(ctx, store, config);
+    this.#catalog = catalog;
     return createKitActors({
       code: {
+        validateModel: (ref) => {
+          catalog?.resolve(ref);
+        },
         archive: new CodeArchive(this.#runsDir ? join(this.#runsDir, '.code') : undefined),
       },
       modelCaller: new PiModelCaller({ registry, credentials: barrier }),

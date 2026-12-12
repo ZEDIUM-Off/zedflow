@@ -1,3 +1,4 @@
+import { ModelRegistry, RegistryModelCatalog } from '@zf/ai';
 import { defineConfig } from '@zf/config';
 import { defineMachinePackage } from '@zf/kit';
 import { agentMachine } from '@zf/machines';
@@ -7,6 +8,7 @@ import { describe, expect, test } from 'vite-plus/test';
 import { isMachinePackage } from '../loader/ts-loader.ts';
 import type { DiscoveredMachine } from '../discovery/catalog.ts';
 import {
+  bindMachineCatalog,
   instantiateMachine,
   parseMachineConfig,
   readMachineConfigContract,
@@ -68,4 +70,30 @@ describe('machine config contracts', () => {
     const { logic: _logic, ...missing } = entry();
     expect(() => instantiateMachine(missing, {})).toThrow(/no logic/);
   });
+});
+
+test('catalog binding terminates recursive graphs and preserves unchanged identity', () => {
+  const catalog = new RegistryModelCatalog(new ModelRegistry({ includeBuiltins: false }));
+  const machine = createMachine({ id: 'recursive' });
+  machine.sources.actors['self'] = machine;
+  expect(bindMachineCatalog(machine, catalog)).toBe(machine);
+  expect(bindMachineCatalog(machine, undefined)).toBe(machine);
+});
+
+test('catalog binding reuses narrowed shared children and recognizes explicit definition models', () => {
+  const catalog = new RegistryModelCatalog(new ModelRegistry({ includeBuiltins: false }));
+  const agent = agentMachine.configure({ model: 'local/a' });
+  const parent = createMachine({ id: 'parent' }).provide({
+    actors: { first: agent, second: agent },
+  });
+  const bound = bindMachineCatalog(parent, catalog);
+  expect(bound).not.toBe(parent);
+  if (!('sources' in bound)) {
+    throw new Error('Expected machine');
+  }
+  const sources = (bound as typeof parent).sources.actors;
+  expect(sources['first']).not.toBe(agent);
+  expect(sources['first']).toBe(sources['second']);
+  expect(readMachineConfigContract(entry(agent))?.modelExplicit).toBe(true);
+  expect(readMachineConfigContract(entry(agentMachine))?.modelExplicit).toBe(false);
 });

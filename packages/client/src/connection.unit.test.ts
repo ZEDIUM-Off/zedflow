@@ -105,3 +105,41 @@ test('forwards gaps and ends pending readers on disconnect, even with a throwing
   expect((await pending).done).toBe(true);
   stop();
 });
+
+test('observes updates before the subscription acknowledgement, in order, without replay', async () => {
+  const updates: RunUpdate[] = [];
+  const first: RunUpdate = { type: 'snapshot', view };
+  const delta: RunUpdate = { type: 'emitted', event: { type: 'text', text: 'early' } };
+  const connection = await connectRun(
+    host(async (_, notify) => {
+      notify(first);
+      notify(delta);
+      await Promise.resolve();
+      notify({ type: 'snapshot', view: { ...view, version: 2 } });
+      return () => {};
+    }),
+    target,
+    (update) => updates.push(update),
+  );
+  expect(updates).toEqual([first, delta, { type: 'snapshot', view: connection.view.get() }]);
+  expect(connection.view.get().version).toBe(2);
+  const late = vi.fn();
+  connection.updates.subscribe(late);
+  expect(late).not.toHaveBeenCalled();
+  connection.disconnect();
+});
+
+test('rejects attachments that deliver activity before the first snapshot', async () => {
+  const stop = vi.fn();
+  await expect(
+    connectRun(
+      host(async (_, notify) => {
+        notify({ type: 'activity', event: { type: 'early' } });
+        notify({ type: 'snapshot', view });
+        return stop;
+      }),
+      target,
+    ),
+  ).rejects.toThrow('initial');
+  expect(stop).toHaveBeenCalledOnce();
+});
