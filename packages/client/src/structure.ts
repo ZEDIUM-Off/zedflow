@@ -21,4 +21,11 @@ export interface RunStructure {
   readonly tags: readonly string[];
   readonly children: readonly string[];
   readonly timerCount?: number;
+  /** Usage attributed to this run only. Aggregate descendants only within the viewer's scope. */
+  readonly selfUsage?: {
+    readonly inputTokens: number;
+    readonly outputTokens: number;
+    readonly totalTokens: number;
+    readonly costUsd: number;
+  };
 }

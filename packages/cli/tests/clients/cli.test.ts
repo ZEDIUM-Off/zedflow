@@ -125,6 +125,11 @@ test('refuses a missing root, an invalid scope or incompatible transports before
     payload: { error: 'No .zedflow directory found in ./missing' },
   });
   expect(await run(app, 'serve', '.', '--machine', 'missing')).toMatchObject({ status: 1 });
+  expect(await run(app, 'tui', '--attach=')).toMatchObject({
+    status: 1,
+    payload: { error: 'Use zf tui --attach <runId> without launch options' },
+  });
+  expect(await run(app, 'run', 'agent', '--attach', 'ignored')).toMatchObject({ status: 1 });
   expect(await run(app, 'run', 'agent', '--connect', 'missing', '--zcp')).toMatchObject({
     status: 1,
   });

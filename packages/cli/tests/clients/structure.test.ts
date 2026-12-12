@@ -14,7 +14,7 @@ const client=defineMachineClient({id:'counter',version:1,
    read:({data},{args})=>({items:data.count>=args.minimum?[data.count]:[]})})},
  events:{ADD:z.strictObject({type:z.literal('ADD'),by:z.number(),note:z.string()})}});
 const counter=defineMachinePackage({id:'counter', description:'Counter',client,createLogic:()=>createMachine({
- id:'counter',context:{count:0,private:'marker-hidden'},initial:'ready',states:{
+ id:'counter',context:{count:0,private:'marker-hidden',usage:{inputTokens:2,outputTokens:1,totalTokens:3,costUsd:0.03,private:'marker-usage'}},initial:'ready',states:{
  ready:{tags:['editable'],meta:{private:'marker-meta'},on:{ADD:({context,event})=>({context:{count:context.count+event.by},target:'updated'})}},
  updated:{tags:['changed'],on:{AGAIN:{target:'ready'}}}}})});
 export default {machines:{counter}};`;
@@ -39,7 +39,11 @@ test('optional graph and native activity disclose structural facts without paylo
   }
   const target = { projectId, runId: run.runId };
   const before = await remote.read(target);
-  expect(before.structure).toMatchObject({ nodes: ['ready'], tags: ['editable'] });
+  expect(before.structure).toMatchObject({
+    nodes: ['ready'],
+    tags: ['editable'],
+    selfUsage: { totalTokens: 3, costUsd: 0.03 },
+  });
   const updates: RunUpdate[] = [];
   onTestFinished(await remote.subscribe(target, (event) => updates.push(event)));
   await remote.send?.({

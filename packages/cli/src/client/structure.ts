@@ -1,3 +1,4 @@
+import { extractSelfUsage } from '@zf/durable';
 import type { MachineGraph, RunStructure, PublicEvent } from '@zf/client';
 import {
   getStateNodes,
@@ -59,7 +60,9 @@ export const describeStructure = (
   const active = activeNodes(logic, snapshot['value']);
   const children = snapshot['children'];
   const timers = snapshot['timers'];
+  const selfUsage = extractSelfUsage(snapshot);
   return {
+    ...(selfUsage ? { selfUsage } : {}),
     nodes: active.map((node) => node.path.join('.')).filter(Boolean),
     tags: [...new Set(active.flatMap((node) => node.tags))],
     children: isRecord(children) ? Object.keys(children) : [],

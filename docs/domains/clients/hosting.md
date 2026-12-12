@@ -71,7 +71,8 @@ Without a definition, the host accepts only empty launch input and exposes no ev
 Children remain read-only, even when their machine has a contract.
 Observe their snapshots separately; their emissions do not flow through the parent.
 
-Use `--structure` only when peers can see identifiers, tags, statechart topology and activity names.
+Use `--structure` only when peers can see identifiers, tags, statechart topology, usage and activity names.
+`structure.selfUsage` counts this execution only when it supplies compatible usage data.
 Check `graph.truncated` before interpreting missing edges.
 The graph describes static transitions, not every dynamic decision.
 

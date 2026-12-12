@@ -55,6 +55,14 @@ export const view = run.extend({
       tags: z.array(z.string()),
       children: z.array(z.string()),
       timerCount: revision.optional(),
+      selfUsage: z
+        .strictObject({
+          inputTokens: revision,
+          outputTokens: revision,
+          totalTokens: revision,
+          costUsd: z.number().nonnegative(),
+        })
+        .optional(),
     })
     .optional(),
   actorStatus: z.enum(['active', 'done', 'error', 'stopped']).optional(),

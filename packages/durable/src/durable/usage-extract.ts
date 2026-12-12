@@ -8,5 +8,9 @@ export const extractSelfUsage = (snapshot: unknown): RunUsageSummary | undefined
   if (typeof context !== 'object' || context === null || !('usage' in context)) {
     return undefined;
   }
-  return isRunUsageSummary(context.usage) ? { ...context.usage } : undefined;
+  if (!isRunUsageSummary(context.usage)) {
+    return undefined;
+  }
+  const { inputTokens, outputTokens, totalTokens, costUsd } = context.usage;
+  return { inputTokens, outputTokens, totalTokens, costUsd };
 };

@@ -39,8 +39,23 @@ const isClientRequest = ({ command, flags, subargs }: ParsedCliArgs): boolean =>
   return command === 'runs' && interactions.has(subargs[0] ?? '');
 };
 
+const validateAttachment = ({ command, flags, subargs }: ParsedCliArgs): void => {
+  if (flags.attach === undefined) {
+    return;
+  }
+  if (
+    command !== 'tui' ||
+    !flags.attach ||
+    subargs.length ||
+    [flags.resume, flags.input, flags.prompt, flags.event].some((value) => value !== undefined)
+  ) {
+    throw new Error('Use zf tui --attach <runId> without launch options');
+  }
+};
+
 /** Select the transport before resolving any project code or credentials. */
 export const routeClient = (parsed: ParsedCliArgs): CommandHandler | undefined => {
+  validateAttachment(parsed);
   const { command, flags } = parsed;
   if (flags.connect !== undefined) {
     assertRemote(flags);

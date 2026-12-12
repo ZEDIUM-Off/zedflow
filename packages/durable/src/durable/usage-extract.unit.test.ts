@@ -6,6 +6,9 @@ describe('extractSelfUsage', () => {
     const usage = { inputTokens: 2, outputTokens: 3, totalTokens: 5, costUsd: 0.04 };
     expect(extractSelfUsage({ context: { usage } })).toEqual(usage);
     expect(extractSelfUsage({ context: { usage } })).not.toBe(usage);
+    expect(extractSelfUsage({ context: { usage: { ...usage, secret: 'not public' } } })).toEqual(
+      usage,
+    );
     for (const snapshot of [
       null,
       {},
