@@ -4,12 +4,14 @@ import { openProject } from '../../src/index.ts';
 import { peer, project } from './fixtures.ts';
 
 const config = `
-import {defineMachinePackage,defineMachineClient} from '@zf/kit';
+import {defineMachinePackage,defineMachineClient,defineClientQuery} from '@zf/kit';
 import {createMachine} from 'xstate';
 import {z} from 'zod';
 const client=defineMachineClient({id:'counter',version:1,
  snapshot:z.object({status:z.string(), value:z.string(), context:z.object({count:z.number()})}),
  state:s=>s.value,status:s=>s.status,project:s=>({count:s.context.count}),
+ queries:{matches:defineClientQuery({maxLimit:4,args:z.strictObject({minimum:z.number()}),
+   read:({data},{args})=>({items:data.count>=args.minimum?[data.count]:[]})})},
  events:{ADD:z.strictObject({type:z.literal('ADD'),by:z.number(),note:z.string()})}});
 const counter=defineMachinePackage({id:'counter', description:'Counter',client,createLogic:()=>createMachine({
  id:'counter',context:{count:0,private:'marker-hidden'},initial:'ready',states:{
@@ -56,4 +58,19 @@ test('optional graph and native activity disclose structural facts without paylo
   const local = await openProject({ ...paths, machineId });
   expect((await local.machines({ projectId }))[0]?.graph).toBeUndefined();
   expect((await local.read(target)).structure).toBeUndefined();
+});
+
+test('a configured definition validates query filters on a remote peer before applying them', async () => {
+  const paths = await project(config);
+  const remote = await peer(await openProject({ ...paths, machineId }));
+  const run = await remote.start?.({ projectId, machineId, requestId: 'filter' });
+  if (!run) {
+    throw new Error('No start');
+  }
+  const target = { projectId, runId: run.runId, name: 'matches', limit: 1 };
+  expect(await remote.query?.({ ...target, args: { minimum: 0 } })).toEqual({ items: [0] });
+  expect(await remote.query?.({ ...target, args: { minimum: 1 } })).toEqual({ items: [] });
+  await expect(
+    remote.query?.({ ...target, args: { minimum: 0, unknown: true } }),
+  ).rejects.toThrow();
 });

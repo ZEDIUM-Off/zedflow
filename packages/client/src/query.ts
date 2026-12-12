@@ -29,7 +29,7 @@ export interface QueryDefinition<Snapshot, Input extends PageRequest, Item> {
 /** Preserves input and item inference when defining a named query. */
 export const defineQuery = <Snapshot, Input extends PageRequest, Item>(
   definition: QueryDefinition<Snapshot, Input, Item>,
-): QueryDefinition<Snapshot, Input, Item> => {
+): QueryDefinition<Snapshot, NoInfer<Input>, Item> => {
   validateLimit(definition.maxLimit, MAX_QUERY_LIMIT);
   return definition;
 };

@@ -1,3 +1,4 @@
+export { defineClientQuery } from './client-query.ts';
 export { defineActorClient, defineMachineClient } from './define.ts';
 export type {
   ActorClientDefinition,

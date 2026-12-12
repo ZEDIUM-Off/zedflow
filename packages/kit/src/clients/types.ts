@@ -1,3 +1,4 @@
+import type { ExposedQuery } from './client-query.ts';
 import type {
   ActorClient,
   ActorSnapshot,
@@ -7,9 +8,7 @@ import type {
   CommandBuilders,
   DirectActor,
   PublicEvent,
-  PageRequest,
   QueryClients,
-  QueryDefinition,
 } from '@zf/client';
 import type { z } from 'zod';
 import type { ClientValue } from './immutable.ts';
@@ -32,7 +31,7 @@ export interface DefineActorClientInput<
   Data extends Readonly<Record<string, unknown>>,
   Schemas extends EventSchemas,
   Emitted extends PublicEvent,
-  Queries extends Record<string, QueryDefinition<never, PageRequest, unknown>>,
+  Queries extends Record<string, ExposedQuery<never>>,
   Commands extends CommandBuilders<ClientEvent<Schemas>>,
 > {
   readonly id: string;
@@ -47,12 +46,7 @@ export interface DefineActorClientInput<
   readonly input?: z.ZodType<Readonly<Record<string, unknown>>>;
   readonly emitted?: (event: unknown) => Emitted | undefined;
   readonly queries?: Queries &
-    NoInfer<
-      Record<
-        string,
-        QueryDefinition<ActorSnapshot<ClientValue<State>, ClientValue<Data>>, PageRequest, unknown>
-      >
-    >;
+    NoInfer<Record<string, ExposedQuery<ActorSnapshot<ClientValue<State>, ClientValue<Data>>>>>;
   readonly commands?: Commands;
 }
 
@@ -85,10 +79,7 @@ export interface DefineActorClient {
     Data extends Readonly<Record<string, unknown>>,
     Schemas extends EventSchemas,
     Emitted extends PublicEvent = never,
-    Queries extends Record<string, QueryDefinition<never, PageRequest, unknown>> = Record<
-      string,
-      never
-    >,
+    Queries extends Record<string, ExposedQuery<never>> = Record<string, never>,
     Commands extends CommandBuilders<ClientEvent<Schemas>> = Record<string, never>,
   >(
     input: DefineActorClientInput<Native, State, Data, Schemas, Emitted, Queries, Commands>,
