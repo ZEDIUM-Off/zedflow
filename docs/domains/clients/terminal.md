@@ -13,24 +13,42 @@ Read `/help` for the connected interface.
 Use Shift+Enter or Ctrl+J for a new line.
 Use Up and Down for local input history.
 Scroll with Page Up and Page Down.
-Detach with Ctrl+C or `/quit`.
+Detach with `/quit` or Ctrl+D in an empty editor.
 Detaching releases the terminal and its subscription without sending a cancellation.
 
 ## Interact with an agent
 
 The agent extension matches the `agent` [client contract](terms/client-contract/TERM.md) at version `1`.
-Enter submits a prompt while idle and steers during a turn.
-Use `/steer text` for explicit steering.
-Use `/cancel` to interrupt a turn or `/reset confirm` to clear the agent history.
+The terminal uses Pi Coding Agent presentation components with the [Zedflow agent](../agents/client.md).
+Other machines keep the inspector and JSON editor.
 
-Open the [model selection](../agents/model-selection.md) with `/model`.
-Select the next page to browse a larger catalog.
-Type `/model provider/modelId` to submit a specific choice.
-Use `/thinking high` to request a thinking level, not to inspect private reasoning.
+Type `/` to complete a command.
+Enter submits a prompt while idle and steers during a turn.
+Use Alt+Enter during a turn to queue a local follow-up for the next completed turn.
+Use Alt+Up to edit queued follow-ups.
+An interruption pauses pending follow-ups.
+Detaching discards unsent local input.
+
+Press Escape to dismiss a menu or interrupt active work.
+Ctrl+C clears the editor.
+Press Ctrl+C twice quickly to detach.
+Use `/reset confirm` to clear the agent history.
+
+Open [model selection](../agents/model-selection.md) with Ctrl+L or `/model`.
+Search by provider, model identifier or display name.
+Use Ctrl+P to cycle models.
+Use `/thinking` for a searchable level selector or Shift+Tab to cycle levels.
+Selections affect this run, not the project defaults.
+
+Press Ctrl+O to expand startup help and CodeCall details.
+Use `/workspace` for the revision and recent activity in this terminal.
+Use `/inspect` to toggle machine activity and delivery receipts.
+Use `/state` or `/usage` for a single reading.
 
 The terminal reconciles streamed text with the latest public reply.
 After a gap, it requests a fresh view and marks the interruption.
 Reconnect manually if the transport closes.
+A new attachment starts from public data, not the previous terminal’s scrollback.
 
 ## Extend the renderer
 
@@ -49,6 +67,11 @@ const progress: TuiExtension = {
   match: { contract: { id: 'counter', version: 1 }, actor: 'active' },
   create: () => ({
     view: ({ data }) => [{ key: 'total', text: `Total: ${data['count']}` }],
+    panel: ({ view, close }) => ({
+      render: () => [`Total: ${view().data['count']}`],
+      handleInput: key => { if (key === 'q') close(); },
+      invalidate: () => {},
+    }),
     submit: text => ({ type: 'ADD', by: Number(text) }),
   }),
 };
@@ -61,4 +84,9 @@ Match `machineId`, a `state` predicate or a projected `tool` identifier for more
 The `actor` filter selects a lifecycle status.
 Use stable block keys to update existing content and `append` for fragments.
 Handle `reset` to separate interrupted streams.
-The terminal accepts text and Markdown, not executable markup.
+Open the example with `/panel counter-display`.
+Return a `pi-tui` component from `panel` to take keyboard focus until Escape or `close()`.
+Read the latest projection through `view()`.
+Use `send(event)` for checked commands and `requestRender()` for local changes.
+Release resources in `dispose()`.
+The terminal retains text styles and strips terminal commands from panel output.

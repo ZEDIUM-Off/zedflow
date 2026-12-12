@@ -49,6 +49,13 @@ export const observeAgent = (host: ZedflowClient, target: RunTarget) =>
 
 The host forwards text fragments and selected CodeCall progress, not raw tool arguments or model reasoning.
 Use `checking` and `running` to distinguish verification from execution.
+Use `lastExecution.ordinal` to distinguish consecutive CodeCalls, including repeated calls to the same script.
+Read `ok` and `durationMs` from that summary when available.
+`pendingCount` counts queued steering messages without revealing their content.
+`turnFailed` signals a failure without exposing the exception.
+Use `stopReason` when the agent finishes.
+Treat these fields as optional for older snapshots and hosts.
+
 Replace provisional text with the confirmed reply when a turn completes.
 Do not concatenate interrupted fragments into the next reply.
 Keep any complete transcript in an application-owned history.
