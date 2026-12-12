@@ -1,0 +1,173 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import type { CheckResult, ZedflowClient } from '@zf/client';
+import { runTui } from '../src/index.ts';
+import { createTerminal } from './support/fake-terminal.ts';
+import { agentView, fakeClient, target } from './support/fake-client.ts';
+
+const sessions: { abort: AbortController; done: Promise<void> }[] = [];
+const flush = () => vi.advanceTimersByTimeAsync(40);
+const session = (client: ZedflowClient) => {
+  const terminal = createTerminal();
+  const abort = new AbortController();
+  const done = runTui(client, target, { terminal, signal: abort.signal });
+  sessions.push({ abort, done });
+  const submit = (text: string) => {
+    terminal.state.input?.(text);
+    terminal.state.input?.('\r');
+  };
+  return { terminal, abort, done, submit };
+};
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(async () => {
+  for (const { abort } of sessions) {
+    abort.abort();
+  }
+  await Promise.allSettled(sessions.splice(0).map(({ done }) => done));
+  vi.useRealTimers();
+});
+
+describe('runTui capability and cleanup boundaries', () => {
+  it('rechecks capabilities after advisory validation before dispatch', async () => {
+    const fake = fakeClient();
+    let checked: ((result: CheckResult) => void) | undefined;
+    const app = session({
+      ...fake.client,
+      check: () =>
+        new Promise((resolve) => {
+          checked = resolve;
+        }),
+    });
+    await flush();
+    app.submit('prompt');
+    await flush();
+    fake.emit({ type: 'snapshot', view: { ...agentView(), version: 2, interactive: false } });
+    checked?.({ status: 'accepted' });
+    await flush();
+    expect(fake.state.sent).toEqual([]);
+    expect(app.terminal.screen.text()).toContain('read only');
+  });
+
+  it('does not send a pending prompt after detach', async () => {
+    const fake = fakeClient();
+    let checked: ((result: CheckResult) => void) | undefined;
+    const app = session({
+      ...fake.client,
+      check: () =>
+        new Promise((resolve) => {
+          checked = resolve;
+        }),
+    });
+    await flush();
+    app.submit('pending');
+    await flush();
+    app.abort.abort();
+    await app.done;
+    checked?.({ status: 'accepted' });
+    await flush();
+    expect(fake.state.sent).toEqual([]);
+    expect(fake.state.disconnects).toBe(1);
+    expect(app.terminal.state.stops).toBe(1);
+  });
+
+  it('surfaces advisory rejection without exiting the observer', async () => {
+    const fake = fakeClient();
+    const app = session({ ...fake.client, check: () => Promise.resolve({ status: 'unhandled' }) });
+    await flush();
+    app.submit('rejected');
+    await flush();
+    expect(fake.state.sent).toEqual([]);
+    expect(app.terminal.screen.text()).toContain('Event check:');
+    expect(app.terminal.state.stops).toBe(0);
+    expect(fake.listeners.size).toBe(1);
+  });
+
+  it('allows sends when optional advisory check is absent', async () => {
+    const fake = fakeClient();
+    const { check: _check, ...client } = fake.client;
+    const app = session(client);
+    await flush();
+    app.submit('allowed');
+    await flush();
+    expect(fake.state.sent[0]?.event).toEqual({ type: 'PROMPT', text: 'allowed' });
+  });
+
+  it('does not query or dispatch unavailable capabilities', async () => {
+    const fake = fakeClient({
+      ...agentView(),
+      contract: { id: 'agent', version: 1, events: {}, queries: [] },
+    });
+    const query = vi.spyOn(fake.client, 'query');
+    const { send: _send, ...client } = fake.client;
+    const app = session(client);
+    await flush();
+    app.submit('/model');
+    await flush();
+    expect(app.terminal.screen.text()).toContain('not advertised');
+    app.submit('/query history');
+    await flush();
+    app.submit('read only');
+    await flush();
+    expect(fake.state.sent).toEqual([]);
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it('rejects failed gap recovery, releases observation, and restores terminal ownership', async () => {
+    const fake = fakeClient();
+    let subscriptions = 0;
+    const app = session({
+      ...fake.client,
+      subscribe: (run, receive) => {
+        subscriptions += 1;
+        if (subscriptions > 1) {
+          return Promise.reject(new Error('offline'));
+        }
+        return fake.client.subscribe(run, receive);
+      },
+    });
+    const result = app.done.catch((error: unknown) => error);
+    await flush();
+    fake.emit({ type: 'gap', dropped: 1 });
+    await flush();
+    expect(await result).toEqual(new Error('offline'));
+    expect(fake.state.disconnects).toBe(1);
+    expect(fake.listeners.size).toBe(0);
+    expect(app.terminal.state.stops).toBe(1);
+    expect(fake.state.sent).toEqual([]);
+  });
+
+  it('ignores stale snapshots without rolling the display back', async () => {
+    const fake = fakeClient();
+    const app = session(fake.client);
+    await flush();
+    fake.emit({ type: 'snapshot', view: { ...agentView(), version: 4, state: 'newest' } });
+    fake.emit({ type: 'snapshot', view: { ...agentView(), version: 2, state: 'stale' } });
+    await flush();
+    expect(app.terminal.screen.text()).toContain('newest');
+    expect(app.terminal.screen.text()).not.toContain('stale');
+  });
+
+  it('releases observation when terminal startup throws', async () => {
+    const fake = fakeClient();
+    const terminal = createTerminal();
+    terminal.start = () => {
+      throw new Error('terminal unavailable');
+    };
+    await expect(runTui(fake.client, target, { terminal })).rejects.toThrow('terminal unavailable');
+    expect(fake.state.disconnects).toBe(1);
+    expect(terminal.state.stops).toBe(1);
+  });
+
+  it('requires an initial snapshot and never starts a terminal without one', async () => {
+    const fake = fakeClient();
+    const terminal = createTerminal();
+    const unsubscribe = vi.fn();
+    await expect(
+      runTui({ ...fake.client, subscribe: () => Promise.resolve(unsubscribe) }, target, {
+        terminal,
+      }),
+    ).rejects.toThrow('Missing initial run snapshot');
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    expect(terminal.state.starts).toBe(0);
+  });
+});
