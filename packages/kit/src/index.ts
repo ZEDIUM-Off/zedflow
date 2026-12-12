@@ -55,6 +55,7 @@ export type {
 } from './inspect/activity.ts';
 export {
   bindKitActors,
+  codeCall,
   KIT_ACTOR_PLACEHOLDER,
   modelCall,
   classifyCall,
@@ -118,3 +119,21 @@ export type {
   FakeMachineOverrides,
   FakeMachineResult,
 } from './testing/fake-machine.ts';
+
+export { createCodeCallActor, CodeArchive, codemodeSpec } from './code/index.ts';
+export type {
+  CodeActor,
+  CodeCallInput,
+  CodeCallOptions,
+  CodeCommand,
+  CodeCallResult,
+  CodeWorkspace,
+  CodeTrace,
+} from './code/index.ts';
+export {
+  SkillsElement,
+  loadSkills,
+  readSkill,
+  listSkillFiles,
+  type Skill,
+} from './skills/index.ts';

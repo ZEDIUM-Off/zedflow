@@ -1,6 +1,8 @@
+import { join } from 'node:path';
 import { CredentialBarrier, LayeredCredentialStore, ModelRegistry } from '@zf/ai';
 import {
   createKitActors,
+  CodeArchive,
   type KitActors,
   PiClassifyCaller,
   PiImageCaller,
@@ -31,6 +33,7 @@ export class LiveActorFactory {
     machineId: string,
     config: Readonly<Record<string, unknown>>,
     tools: readonly ZedflowTool[],
+    runsDir = ctx.paths.runsDir('project'),
   ): Promise<KitActors> {
     const store = new LayeredCredentialStore({
       paths: ctx.paths,
@@ -43,6 +46,7 @@ export class LiveActorFactory {
     const registry = new ModelRegistry({ credentials: store.toPiCredentialStore() });
     await registry.loadFromPaths(ctx.paths);
     return createKitActors({
+      code: { archive: new CodeArchive(join(runsDir, '.code')) },
       modelCaller: new PiModelCaller({ registry, credentials: barrier }),
       classifyCaller: new PiClassifyCaller({ registry, credentials: barrier }),
       imageCaller: new PiImageCaller({ registry, credentials: barrier }),

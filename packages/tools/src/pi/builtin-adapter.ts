@@ -17,6 +17,7 @@ interface PiBuiltin<TInput> {
   readonly name: string;
   readonly description: string;
   readonly parameters: object;
+  readonly outputSchema?: unknown;
   readonly execute: (
     id: string,
     input: TInput,
@@ -24,11 +25,13 @@ interface PiBuiltin<TInput> {
   ) => Promise<AgentToolResult<unknown>>;
 }
 
-const outputSchema: JsonSchemaObject = {
-  type: 'object',
-  required: ['content'],
-  properties: { content: { type: 'array' } },
-};
+const textSchema: JsonSchemaObject = { type: 'string' };
+
+const render = (result: AgentToolResult<unknown>): string =>
+  result.content
+    .filter((part) => part.type === 'text')
+    .map((part) => part.text)
+    .join('\n');
 
 export const normalizeBuiltin = <TInput>(tool: PiBuiltin<TInput>): ZedflowTool<TInput> => {
   const inputSchema = JSON.parse(JSON.stringify(tool.parameters)) as JsonSchemaObject;
@@ -36,13 +39,11 @@ export const normalizeBuiltin = <TInput>(tool: PiBuiltin<TInput>): ZedflowTool<T
     validateJsonSchema(inputSchema, input);
     return input as TInput;
   };
-  const format = (output: unknown): string => {
-    const result = output as AgentToolResult<unknown>;
-    return result.content
-      .filter((part) => part.type === 'text')
-      .map((part) => part.text)
-      .join('\n');
-  };
+  const outputSchema = JSON.parse(
+    JSON.stringify(tool.outputSchema ?? textSchema),
+  ) as JsonSchemaObject;
+  const format = (output: unknown): string =>
+    typeof output === 'string' ? output : JSON.stringify(output);
   return {
     name: tool.name,
     description: tool.description,
@@ -52,9 +53,11 @@ export const normalizeBuiltin = <TInput>(tool: PiBuiltin<TInput>): ZedflowTool<T
     validateInput,
     format,
     execute: async (input: unknown, ctx: ToolRunContext) => {
-      const output = await tool.execute(ctx.toolCallId, validateInput(input), ctx.signal);
+      const result = await tool.execute(ctx.toolCallId, validateInput(input), ctx.signal);
+      const text = render(result);
+      const output = tool.outputSchema === undefined ? text : result.structuredContent;
       validateJsonSchema(outputSchema, output);
-      return { output, text: format(output) };
+      return { output, text };
     },
   };
 };

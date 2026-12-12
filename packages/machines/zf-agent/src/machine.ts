@@ -1,4 +1,4 @@
-import { defineMachinePackage, modelCall, toolCall } from '@zf/kit';
+import { defineMachinePackage, modelCall, codeCall } from '@zf/kit';
 import { defineConfig } from '@zf/config';
 import type { ZedflowTool } from '@zf/tools';
 import { setup, types } from 'xstate';
@@ -30,6 +30,7 @@ import {
 import { buildAgentModelCallInput, selectNextAgentToolCall } from './turn-helpers.ts';
 
 const buildAgentOutput = (context: AgentContext): AgentOutput => ({
+  ...(context.revision ? { revision: context.revision } : {}),
   turnCount: context.turnCount,
   lastReply: context.lastReply,
   lastError: context.lastError,
@@ -59,20 +60,24 @@ const agentSetup = setup({
       'agent.idle': types<void>(),
     },
   },
-  actors: { modelCall, toolCall },
+  actors: { modelCall, codeCall },
 });
 
 class AgentDefinition {
   readonly #config: AgentConfigureInput;
 
-  public constructor(config: AgentConfigureInput) {
+  readonly #defaults: AgentConfig;
+  public constructor(config: AgentConfigureInput, defaults: AgentConfig) {
+    this.#defaults = defaults;
     this.#config = config;
   }
 
   #initialContext(input: AgentInput): AgentContext {
-    const { buildRequest, ...defaults } = this.#config;
-    void buildRequest;
-    return createInitialAgentContext({ ...defaults, ...input });
+    return createInitialAgentContext({
+      ...this.#defaults,
+      tools: this.#config.tools ?? [],
+      ...input,
+    });
   }
 
   public readonly machine = agentSetup.createMachine({
@@ -110,14 +115,15 @@ class AgentDefinition {
           callingModel: {
             invoke: {
               src: 'modelCall',
-              input: ({ context }) => buildAgentModelCallInput(context, this.#config.buildRequest),
+              input: ({ context }) =>
+                buildAgentModelCallInput(context, this.#config.buildRequest, this.#config.skills),
               onDone: ({ context, output }) => handleModelDone(context, output),
               onError: ({ context, event }) => handleTurnError(context, event.error),
             },
           },
           executingTools: {
             invoke: {
-              src: 'toolCall',
+              src: 'codeCall',
               input: ({ context }) => selectNextAgentToolCall(context),
               onDone: ({ context, output }) => handleToolDone(context, output),
               onError: ({ context, event }) => handleTurnError(context, event.error),
@@ -144,19 +150,49 @@ export type AgentMachine = BaseAgentMachine & {
 };
 
 const configureAgent = (config: AgentConfigureInput): AgentMachine => {
-  const { tools = [], buildRequest, ...fields } = config;
+  const {
+    tools = [],
+    buildRequest,
+    modules,
+    skills,
+    machines,
+    actors,
+    archive,
+    toolExecutor,
+    timeoutMs,
+    memoryLimitBytes,
+    maxCalls,
+    ...fields
+  } = config;
+  const code = {
+    ...(modules ? { modules } : {}),
+    ...(skills ? { skills } : {}),
+    ...(machines ? { machines } : {}),
+    ...(actors ? { actors } : {}),
+    ...(archive ? { archive } : {}),
+    ...(toolExecutor ? { toolExecutor } : {}),
+    ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+    ...(memoryLimitBytes !== undefined ? { memoryLimitBytes } : {}),
+    ...(maxCalls !== undefined ? { maxCalls } : {}),
+  };
   const parsed = parseAgentConfig(fields);
   const options = {
     ...parsed,
+    ...code,
     tools: Object.freeze([...tools]),
     ...(buildRequest ? { buildRequest } : {}),
   };
-  return Object.assign(new AgentDefinition(options).machine, {
-    tools: options.tools,
-    agentConfig: Object.freeze(parsed),
-    configure: (overrides: AgentConfigureInput): AgentMachine =>
-      configureAgent({ ...options, ...overrides }),
-  });
+  return Object.assign(
+    new AgentDefinition(options, parsed).machine.provide({
+      actors: { codeCall: codeCall.configure({ ...code, ...(tools.length ? { tools } : {}) }) },
+    }),
+    {
+      tools: options.tools,
+      agentConfig: Object.freeze(parsed),
+      configure: (overrides: AgentConfigureInput): AgentMachine =>
+        configureAgent({ ...options, ...overrides }),
+    },
+  );
 };
 
 export const agentMachine = configureAgent(defaultAgentConfig);

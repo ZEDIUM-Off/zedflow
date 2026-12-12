@@ -1,0 +1,43 @@
+import type { AnyStateMachine } from 'xstate';
+import type { ToolMemoFn, ZedflowTool } from '@zf/tools';
+import type { RequestToolSpec } from '../request/pi-primitives.ts';
+import type { Skill } from '../skills/index.ts';
+import type { ToolCallInput, ToolCallResult, ModelUsage } from '../actors/types.ts';
+import type { ToolExecutor } from '../actors/tool-call.ts';
+import type { KitActors } from '../paradigm/kit-services.ts';
+import type { CodeArchive } from './archive.ts';
+
+export interface CodeCallInput extends ToolCallInput {
+  readonly revision?: string;
+  readonly specs?: readonly RequestToolSpec[];
+  readonly budget?: {
+    readonly tokens: number | null;
+    readonly cost: number | null;
+    readonly calls: number;
+  };
+}
+export interface CodeCallResult extends ToolCallResult {
+  readonly revision?: string;
+  readonly usage?: readonly ModelUsage[];
+}
+export interface CodeCallOptions {
+  readonly archive?: CodeArchive;
+  readonly tools?: readonly ZedflowTool[];
+  readonly modules?: Readonly<Record<string, object>>;
+  readonly skills?: readonly Skill[];
+  readonly machines?: Readonly<Record<string, AnyStateMachine>>;
+  readonly actors?: Partial<Pick<KitActors, 'modelCall' | 'classifyCall' | 'imageCall'>>;
+  readonly toolExecutor?: ToolExecutor;
+  readonly timeoutMs?: number;
+  readonly memoryLimitBytes?: number;
+  readonly maxCalls?: number;
+}
+export interface CodeContext {
+  readonly input: CodeCallInput;
+  readonly attempt: string;
+  readonly options: CodeCallOptions;
+  readonly memo: ToolMemoFn;
+  readonly signal: AbortSignal;
+  readonly output: (chunk: string) => void;
+  readonly usage: ModelUsage[];
+}
