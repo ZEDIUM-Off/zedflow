@@ -11,6 +11,8 @@ export interface CompileCodeInput {
   readonly snippet?: boolean;
   /** Opt in to additional TypeScript hygiene diagnostics without changing strict execution. */
   readonly lint?: boolean;
+  /** Ordered resolution directories for relative entry imports, replacing its physical directory. */
+  readonly entryRoots?: readonly string[];
 }
 
 export interface InspectQuery {

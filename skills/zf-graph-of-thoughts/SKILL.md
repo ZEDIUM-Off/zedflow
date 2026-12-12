@@ -44,12 +44,12 @@ Choose authenticated model references for `generate`, `aggregate`, and `refine` 
 Use distinct references when you need multiple models.
 Read the recipe through `await skills.read('zf-graph-of-thoughts', 'recipes/sort-graph.ts')`.
 Attach the recipe to the same `codemode` request as your `files` object.
-Use `resources: [{skill: "zf-graph-of-thoughts", path: "recipes/sort-graph.ts", file: "sort-graph.ts"}]`.
+Use `resources: [{skill: "zf-graph-of-thoughts", path: "recipes/sort-graph.ts", file: "machines/sort-graph.ts"}]`.
 This copies the configured source without repeating its contents in the request.
 Provide `main.ts` as the entry module:
 
 ```ts
-import { runGraph } from './sort-graph.ts';
+import { runGraph } from '../machines/sort-graph.ts';
 
 export async function main() {
   return runGraph({

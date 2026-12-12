@@ -89,14 +89,27 @@ export class VirtualProject {
       specifier.startsWith('.') ||
       (containing.endsWith('/contract.ts') && specifier === this.entry)
     ) {
-      const base = posix.resolve(posix.dirname(containing), specifier);
-      const candidates = [base, base + '.ts', base.replace(/\.js$/, '.ts'), base + '/index.ts'];
-      const found = candidates.find((candidate) => this.documents.has(candidate));
+      const found = this.localModule(specifier, containing);
       if (found) {
         return { resolvedFileName: found, extension: ts.Extension.Ts };
       }
     }
     return user ? undefined : this.#declarations.resolve(specifier, containing);
+  }
+
+  private localModule(specifier: string, containing: string): string | undefined {
+    const roots =
+      containing === this.entry && specifier.startsWith('.') ? this.input.entryRoots : undefined;
+    const bases = roots ? roots.map((root) => virtualRoot + root) : [posix.dirname(containing)];
+    for (const dir of bases) {
+      const base = posix.resolve(dir, specifier);
+      const choices = [base, base + '.ts', base.replace(/\.js$/, '.ts'), base + '/index.ts'];
+      const found = choices.find((name) => this.documents.has(name));
+      if (found) {
+        return found;
+      }
+    }
+    return undefined;
   }
 
   private readonly snapshot = (name: string): ts.IScriptSnapshot | undefined => {

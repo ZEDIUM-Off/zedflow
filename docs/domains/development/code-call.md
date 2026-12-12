@@ -54,8 +54,9 @@ const result = await github.rest.issues.listForRepo({ owner: 'octocat', repo: 'H
 return result.data.map(({ id, title }) => ({ id: String(id), title }));
 ```
 
-Use `source` for the snippet or `files` and `entry` for modules exporting `async function main()`.
-Code checks every virtual source and supplied declaration before running user code, including unused files.
+Use `source` for the snippet or `files['main.ts']` for an entry module exporting `async function main()`.
+Code numbers each new script and keeps `main.ts` as the active alias.
+Code checks the active script, all shared sources and supplied declarations before execution, including unused modules.
 Code trusts installed declaration internals and blocks arbitrary runtime imports.
 Only fixed host dependencies enter the esbuild bundle.
 Each successful compilation runs in a fresh Pi QuickJS worker when the action is `run`.
@@ -71,6 +72,36 @@ Type errors preserve the edited files without executing effects.
 Script failures discard pending `store` writes but cannot undo host effects.
 Check external state before submitting a new execution after an uncertain result.
 Use `reset: true` to start with empty files and data.
+
+## Manage a workspace
+
+Follow the [workspace skill](../../../skills/zf-codecall/references/workspace.md) for request examples, test contracts and recovery steps.
+The agent controls algorithms and imports.
+Code owns script numbers, directory roles, revisions and read-only metadata.
+Code mounts flat helper names under `lib/` for older callers.
+Code accepts legacy entry imports like `./helper` alongside `../lib/helper`.
+
+| Identifier | Meaning |
+|---|---|
+| Script path | Code allocates a new path for each submitted snippet or entry module. |
+| Version | Code increments the active script version after a correction, shared code change or restoration. |
+| Step | Code records an operation with its source snapshot, trace, diagnostics and bounded output. Repeated executions create distinct steps. |
+| Revision | Code returns an opaque archive cursor to the host. A model selects ancestors by step or script path. |
+
+Code records saved code as `draft` and emits `code.progress` events for `checking` and `running`.
+Checks produce `ready` or `invalid`.
+Execution produces `completed`, `failed` or `interrupted` when the actor returns a result.
+Code tracks test results separately from script status.
+Tests compile the shared code and test files without the active script.
+The test VM can use the clock, but code blocks live requests and discards test writes.
+
+Code limits active TypeScript to 64 files and 512 KiB.
+Text assets and JSON store entries share a limit of 256 entries and 4 MiB.
+Pi also limits individual and cumulative writes inside the VM.
+Code allows an oversized legacy store to shrink without requiring a reset.
+Code deduplicates compressed contents across snapshots and keeps historical scripts outside the active limits.
+A restore replaces code and tests only, preserving current data and artifacts.
+Check external effects independently: restoring code does not restore credentials, configuration or remote state.
 
 ## Choose a capability
 
@@ -113,6 +144,8 @@ Retrying an interrupted model request can incur another charge without a usage r
 Inspect an agent with `pnpm zf runs code <runId> --json`.
 For a nested agent, use its child run identifier.
 Follow `trace.parent` through `CodeArchive.read()` to inspect earlier revisions.
+Code treats the last unnumbered workspace as step one when opening an older archive.
+The host retains access to earlier raw revisions through the original parent links.
 Protect run storage as sensitive data: source, results and tool output can contain private information.
 
 For approved reuse, give a separate agent `createCodeRevisionTool(archive, revision)` and the selected project tools.

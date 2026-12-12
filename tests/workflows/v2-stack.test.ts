@@ -13,6 +13,7 @@ import {
   DirectToolExecutor,
   ScriptedModelCaller,
   type ScriptedModelStep,
+  type ModelToolCall,
 } from '@zf/kit';
 import { agentMachine, agentPackage } from '@zf/machines/zf-agent';
 import { type ZedflowTool } from '@zf/tools';
@@ -59,8 +60,10 @@ const runCli = async (
   return { code, stdout: out.join(''), stderr: err.join('') };
 };
 
-const codeStep = (id: string, source: string): ScriptedModelStep => ({
-  toolCalls: [{ id, name: 'codemode', arguments: { source } }],
+const codeStep = (id: string, args: string | ModelToolCall['arguments']): ScriptedModelStep => ({
+  toolCalls: [
+    { id, name: 'codemode', arguments: typeof args === 'string' ? { source: args } : args },
+  ],
   usage,
 });
 
@@ -239,7 +242,11 @@ describe('Zedflow v2 end-to-end stack workflows', () => {
     const source = "return Number(load('n'))*2";
     const next = createFakeKitActors({
       code: { archive: archive() },
-      modelResponses: [codeStep('read', source), { text: 'Done' }],
+      modelResponses: [
+        codeStep('manifest', { action: 'read', file: '.zf/manifest.toon' }),
+        codeStep('read', source),
+        { text: 'Done' },
+      ],
     });
     const resumed = await runCli(
       ['run', 'agent', '--resume', runId, '--prompt', 'Double', '--json'],
@@ -247,11 +254,14 @@ describe('Zedflow v2 end-to-end stack workflows', () => {
       next.actors,
     );
     expect(resumed.code, resumed.stderr).toBe(0);
+    expect(next.modelCaller.calls[1]?.request.messages.at(-1)?.content).toContain(
+      'scripts/001-script.ts',
+    );
     const code = await runCli(['runs', 'code', runId, '--json'], ws);
     expect(code.code, code.stderr).toBe(0);
     expect(JSON.parse(code.stdout)).toMatchObject({
       runId,
-      files: { 'main.ts': source },
+      files: { 'scripts/002-script.ts': source },
       trace: { toolCallId: 'read', text: '42', ok: true },
       store: { n: 21 },
     });

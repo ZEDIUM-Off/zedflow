@@ -7,7 +7,7 @@ test('keeps snippet mode during inspection, switches on entry replacement, and r
   expect(updateWorkspace(previous, { action: 'inspect' })).toEqual(previous);
   const files = { 'main.ts': 'export async function main(){return 22}' };
   expect(updateWorkspace(previous, { files })).toMatchObject({
-    files,
+    files: { 'scripts/002-script.ts': files['main.ts'] },
     snippet: false,
     store: { key: 42 },
   });
@@ -20,11 +20,13 @@ test('keeps snippet mode during inspection, switches on entry replacement, and r
 
 test('edits are literal, unique and transactional', () => {
   const edit = { file: 'main.ts', before: '22', after: '$&' };
-  expect(updateWorkspace(initial, { edits: [edit] }).files).toEqual({ 'main.ts': 'return $&' });
+  expect(updateWorkspace(initial, { edits: [edit] }).files).toEqual({
+    'scripts/001-script.ts': 'return $&',
+  });
   expect(() => updateWorkspace(initial, { edits: [{ ...edit, before: '2' }] })).toThrow(
     'exactly one',
   );
-  expect(initial.files['main.ts']).toBe('return 22');
+  expect(initial.files[initial.entry]).toBe('return 22');
 });
 
 test('limits workspace bytes, file count and virtual paths independently', () => {

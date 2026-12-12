@@ -22,5 +22,7 @@ test('a partial JavaScript configuration cannot drop the host archive or call li
   };
   const output = await toPromise(createActor(logic, { input }).start());
   expect(output.error).toContain('maxCalls');
-  expect(archive.read(output.revision ?? '').files['main.ts']).toBe(input.arguments.source);
+  expect(archive.read(output.revision ?? '').files['scripts/001-script.ts']).toBe(
+    input.arguments.source,
+  );
 });

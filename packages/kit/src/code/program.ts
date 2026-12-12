@@ -1,142 +1,85 @@
-import { compileCode, formatSource, runCode, type CodemodeResult } from '@zf/tools';
-import type { CodeWorkspace } from './archive.ts';
-import { dispatch, observe, reserve } from './dispatch.ts';
+import { formatSource } from '@zf/tools';
+import { runCompiled } from './execute.ts';
+import type { CodeCommand } from './command.ts';
+import { compileProject } from './compilation.ts';
 import { environment, type Environment } from './environment.ts';
-import { runtimeSource } from './runtime.ts';
+import { canonical, isAsset } from './paths.ts';
+import { checkSize } from './storage.ts';
 import type { CodeContext } from './types.ts';
-import type { CodeCommand } from './workspace.ts';
+import { withChanges, type Project, type Status } from './workspace.ts';
 
 export interface Report {
   readonly ok: boolean;
   readonly text: string;
-  readonly workspace?: CodeWorkspace;
+  readonly workspace?: Project;
+  readonly status?: Status;
   readonly output?: unknown;
+  readonly restoredFrom?: number;
 }
-const render = (value: unknown): string =>
-  typeof value === 'string' ? value : (JSON.stringify(value) ?? '');
-
-const report = (result: CodemodeResult, workspace: CodeWorkspace): Report => {
-  const lines = result.output.map((item) =>
-    item.type === 'text' ? item.text : `Image: ${item.mimeType}`,
-  );
-  if (!result.ok) {
-    return { ok: false, text: [result.error.message, ...lines].join('\n') };
-  }
-  const store = { ...workspace.store, ...result.storeWrites.set };
-  for (const key of result.storeWrites.delete) {
-    delete store[key];
-  }
-  if (Buffer.byteLength(JSON.stringify(store)) > 4 * 1024 * 1024) {
-    return {
-      ok: false,
-      text: 'Store exceeds 4 MiB. Changes discarded; host effects may already have run.',
-    };
-  }
-  const text = [...lines, render(result.value)].join('\n').trimEnd();
-  return {
-    ok: true,
-    text,
-    workspace: { ...workspace, store },
-    ...(result.value === undefined ? {} : { output: result.value }),
-  };
-};
-
-const execute = async (
-  ctx: CodeContext,
-  env: Environment,
-  workspace: CodeWorkspace,
-  code: string,
-): Promise<Report> => {
-  const { options, signal, memo } = ctx;
-  const result = await runCode(runtimeSource() + code, {
-    tools: env.tools,
-    globals: env.globals,
-    signal,
-    memo,
-    store: workspace.store,
-    timeoutMs: options.timeoutMs ?? 60_000,
-    memoryLimitBytes: options.memoryLimitBytes ?? 64 * 1024 * 1024,
-    maxCalls: options.maxCalls ?? 100,
-    policy: env.policy,
-    execute: dispatch(ctx, env),
-    onIssue: reserve(ctx),
-    onDelivery: observe(ctx),
-    concurrent: (name) => name.startsWith('__kit_'),
-  });
-  return report(result, workspace);
-};
-
-const fileAction = (workspace: CodeWorkspace, command: CodeCommand): Report => {
-  const file = command.file ?? workspace.entry;
-  const source = workspace.files[file];
-  if (source === undefined) {
-    throw new Error(`Unknown file: ${file}`);
-  }
-  if (command.action === 'read') {
-    const line = (command.line ?? 1) - 1;
-    const column = (command.column ?? 1) - 1;
-    return { ok: true, text: source.split('\n').slice(line).join('\n').slice(column) };
+const format = (project: Project, command: CodeCommand, prior: Project): Report => {
+  const file = canonical(command.file ?? project.entry, project.entry);
+  const source = project.files[file];
+  if (source === undefined || isAsset(file)) {
+    throw new Error(`Not an active TypeScript file: ${file}`);
   }
   const text = formatSource(source);
+  const workspace = withChanges(
+    project,
+    { ...project.files, [file]: text },
+    project.entry === prior.entry && project.state.version === prior.state.version,
+  );
+  checkSize(workspace, prior);
+  return { ok: true, text, workspace };
+};
+const inspect = (project: Project, command: CodeCommand, env: Environment): Report => {
+  const { program } = compileProject(project, env, command);
   return {
     ok: true,
-    text,
-    workspace: { ...workspace, files: { ...workspace.files, [file]: text } },
+    text: program.inspect({
+      file: canonical(command.file ?? project.entry, project.entry),
+      line: command.line ?? 1,
+      column: command.column ?? 1,
+      kind: command.kind ?? 'type',
+    }),
   };
 };
-
 export const runProgram = async (
   ctx: CodeContext,
-  workspace: CodeWorkspace,
+  project: Project,
   command: CodeCommand,
+  prior: Project,
 ): Promise<Report> => {
-  if (command.action === 'list') {
-    return {
-      ok: true,
-      text: render({
-        entry: workspace.entry,
-        files: Object.keys(workspace.files),
-        keys: Object.keys(workspace.store),
-      }),
-    };
+  const { action } = ctx;
+  if (action === 'save') {
+    return { ok: true, text: 'Workspace saved. No code ran.' };
   }
-  if (command.action === 'read' || command.action === 'format') {
-    return fileAction(workspace, command);
+  if (action === 'format') {
+    return format(project, command, prior);
   }
   const env = environment(ctx);
-  if (command.action === 'api') {
+  if (action === 'api') {
     return { ok: true, text: env.describe(command.query ?? '') };
   }
-  return compile(ctx, env, workspace, command);
+  if (action === 'inspect') {
+    return inspect(project, command, env);
+  }
+  return executeProgram(ctx, project, env, command);
 };
-const verification = new Set<CodeCommand['action']>(['check', 'lint']);
-const compile = async (
+const executeProgram = async (
   ctx: CodeContext,
+  project: Project,
   env: Environment,
-  workspace: CodeWorkspace,
   command: CodeCommand,
 ): Promise<Report> => {
-  const program = compileCode({
-    ...workspace,
-    ...env.declarations,
-    lint: command.action === 'lint',
-  });
-  if (command.action === 'inspect') {
-    return {
-      ok: true,
-      text: program.inspect({
-        file: command.file ?? workspace.entry,
-        line: command.line ?? 1,
-        column: command.column ?? 1,
-        kind: command.kind ?? 'type',
-      }),
-    };
-  }
+  const entry = ctx.action === 'test' ? 'tests/' : project.entry;
+  ctx.progress('checking', entry);
+  const { program, tests } = compileProject(project, env, command);
   if (program.code === undefined) {
-    return { ok: false, text: program.diagnostics.join('\n') };
+    return { ok: false, status: 'invalid', text: program.diagnostics.join('\n') };
   }
-  if (verification.has(command.action)) {
-    return { ok: true, text: 'TypeScript: no errors.' };
+  if (ctx.action === 'check' || ctx.action === 'lint') {
+    return { ok: true, status: 'ready', text: 'TypeScript: no errors.' };
   }
-  return execute(ctx, env, workspace, program.code);
+  ctx.progress('running', entry);
+  return runCompiled(ctx, project, env, { code: program.code, ...(tests ? { tests } : {}) });
 };

@@ -66,7 +66,10 @@ test('all files must pass before effects; inspect and repair an unused module wi
   const edit = { file: 'unused.ts', before: "'not a number'", after: '42' };
   const conflict = await execute(options, { edits: [edit, edit] }, info.revision);
   expect(conflict.ok).toBe(false);
-  expect(archive.read(requireRevision(conflict)).files).toEqual(files);
+  expect(archive.read(requireRevision(conflict)).files).toEqual({
+    'scripts/001-script.ts': files['main.ts'],
+    'lib/unused.ts': files['unused.ts'],
+  });
   const checked = await execute(options, { edits: [edit], action: 'check' }, info.revision);
   expect(checked.ok, checked.error).toBe(true);
   const lint = await execute(options, { action: 'lint' }, checked.revision);
@@ -84,7 +87,7 @@ test('retains content-addressed sources, committed data and traces for a separat
     const first = await execute({ archive }, { source: "store('n',21);return 1" });
     const prior = (await readdir(dir)).length;
     await execute({ archive }, { action: 'list' }, first.revision);
-    expect(await readdir(dir)).toHaveLength(prior + 1);
+    expect(await readdir(dir)).toHaveLength(prior);
     const next = await execute(
       { archive: new CodeArchive(dir) },
       { source: "return Number(load('n'))*2" },
@@ -95,7 +98,7 @@ test('retains content-addressed sources, committed data and traces for a separat
     const review = await execute(
       { tools: [reader] },
       {
-        source: `const r=await tools.code_revision({back:1});return [r.files['main.ts'],r.trace.ok,Object.keys(r)]`,
+        source: `const r=await tools.code_revision({back:1});return [r.files[r.entry],r.trace.ok,Object.keys(r)]`,
       },
     );
     expect(review.output, review.error).toEqual([
@@ -179,9 +182,9 @@ test('runs the shipped native sorting graph via configured resources with parall
   const result = await execute(
     { archive, actors, skills: loadSkills(['skills']) },
     {
-      resources: [resource('sort-graph.ts')],
+      resources: [{ ...resource('sort-graph.ts'), file: 'machines/sort-graph.ts' }],
       files: {
-        'main.ts': `import {runGraph} from './sort-graph.ts'; export async function main(){return runGraph({values:[3,-1,3],models:${models}});}`,
+        'main.ts': `import {runGraph} from '../machines/sort-graph.ts'; export async function main(){return runGraph({values:[3,-1,3],models:${models}});}`,
       },
     },
   );

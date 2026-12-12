@@ -1,7 +1,7 @@
 schema: 1
 scope: "@zf/cli"
 runtime: v24.16.0/linux/arm64
-inputsSha256: 542772c724d0f0be134abbf91912610e91877cd84da9e05c87de5f558eabc8e5
+inputsSha256: d69b7d25c39175dda53c90ca08e247b3c6a7bd575a0db51dbabfef408e876d22
 files[33]{path,sha256,result,passed}:
   "packages/cli/src/args/parser.unit.test.ts",a3742098bba2f90d6b1e037ac2d01f334a7408a576692288e49feb5173bf273d,passed,5
   "packages/cli/src/command.unit.test.ts",829253c2236698eccbd015c47848ea6508b0d816af33afcdc81681af9d0a0110,passed,3

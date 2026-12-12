@@ -1,55 +1,43 @@
 import { randomUUID } from 'node:crypto';
-import { tagActorReplayPolicy, redactSensitive } from '@zf/config';
+import { tagActorReplayPolicy } from '@zf/config';
 import { createAsyncLogic, type AsyncActorLogic } from 'xstate';
 import type { ToolCallActorEvent } from '../actors/tool-call.ts';
 import { assertJsonSerializable } from '../actors/types.ts';
-import { archivedOutput, archiveFor, type CodeWorkspace } from './archive.ts';
-import { runProgram, type Report } from './program.ts';
-import { parseCommand, updateWorkspace } from './workspace.ts';
-import type { CodeCallInput, CodeCallOptions, CodeCallResult, CodeContext } from './types.ts';
+import { archiveFor } from './archive.ts';
+import type { Report } from './program.ts';
+import { failure, limitText, runSession, UnreadableRevision } from './session.ts';
+import type {
+  CodeCallInput,
+  CodeCallOptions,
+  CodeCallResult,
+  CodeContext,
+  CodeProgress,
+} from './types.ts';
 
-export type CodeActor = AsyncActorLogic<CodeCallResult, CodeCallInput, ToolCallActorEvent>;
-const limitText = (text: string): string =>
-  text.length > 32000 ? `${text.slice(0, 32000)}\n[truncated]` : text;
-const failure = (error: unknown): Report => ({
-  ok: false,
-  text: String(redactSensitive(error instanceof Error ? error.message : String(error))),
-});
-
-const save = (ctx: CodeContext, report: Report, workspace?: CodeWorkspace): string | undefined => {
-  const {
-    input: { toolCallId, revision: parent },
-    options,
-  } = ctx;
-  const text = limitText(report.text);
-  return workspace
-    ? options.archive?.save(report.workspace ?? workspace, {
-        ...(parent ? { parent } : {}),
-        ok: report.ok,
-        toolCallId,
-        text,
-        ...archivedOutput(report.output),
-        calls: ctx.calls,
-      })
-    : parent;
-};
+export type CodeActor = AsyncActorLogic<
+  CodeCallResult,
+  CodeCallInput,
+  ToolCallActorEvent | CodeProgress
+>;
+type Session = Omit<CodeContext, 'action'>;
+const outcome = (report: Report): CodeCallResult['outcome'] =>
+  report.ok ? 'completed' : report.status === 'interrupted' ? 'interrupted' : 'failed';
 const finish = (
-  ctx: CodeContext,
-  report: Report,
+  ctx: Session,
+  report: Report & { revision?: string },
   started: number,
-  workspace?: CodeWorkspace,
 ): CodeCallResult => {
   const {
     input: { name, toolCallId },
     usage,
   } = ctx;
   const text = limitText(report.text);
-  const revision = save(ctx, report, workspace);
+  const revision = report.revision ?? ctx.input.revision;
   const result: CodeCallResult = {
     name,
     toolCallId,
     ok: report.ok,
-    outcome: report.ok ? 'completed' : 'failed',
+    outcome: outcome(report),
     durationMs: Date.now() - started,
     ...(revision ? { revision } : {}),
     ...(usage.size ? { usage: [...usage.values()] } : {}),
@@ -62,36 +50,14 @@ const finish = (
   return result;
 };
 
-class UnreadableRevision extends Error {}
-
-const restoreWorkspace = (
-  { input, options }: CodeContext,
-  reset = false,
-): CodeWorkspace | undefined => {
-  if (!input.revision || reset) {
-    return;
-  }
-  try {
-    return options.archive?.read(input.revision);
-  } catch {
-    throw new UnreadableRevision(
-      'Missing or corrupt code revision. Use reset: true to start a new workspace.',
-    );
-  }
-};
-
-const run = async (ctx: CodeContext): Promise<CodeCallResult> => {
+const run = async (ctx: Session): Promise<CodeCallResult> => {
   const started = Date.now();
-  const { input, options } = ctx;
   try {
-    assertJsonSerializable(input, 'codeCall.input');
-    if (input.name !== 'codemode') {
+    assertJsonSerializable(ctx.input, 'codeCall.input');
+    if (ctx.input.name !== 'codemode') {
       throw new Error('Only codemode is available. Discover capabilities with action: api.');
     }
-    const command = parseCommand(input.arguments, options.skills);
-    const workspace = updateWorkspace(restoreWorkspace(ctx, command.reset), command);
-    const report = await runProgram(ctx, workspace, command).catch(failure);
-    return finish(ctx, report, started, workspace);
+    return finish(ctx, await runSession(ctx), started);
   } catch (error) {
     const failed = finish(ctx, failure(error), started);
     return error instanceof UnreadableRevision ? { ...failed, revision: null } : failed;
@@ -107,13 +73,14 @@ const outputEvent = ({ name, toolCallId }: CodeCallInput, chunk: string): ToolCa
 
 export const createCodeCallActor = (config: CodeCallOptions = {}): CodeActor => {
   return tagActorReplayPolicy(
-    createAsyncLogic<CodeCallResult, CodeCallInput, ToolCallActorEvent>({
+    createAsyncLogic<CodeCallResult, CodeCallInput, ToolCallActorEvent | CodeProgress>({
       id: 'codeCall',
       run: async ({ input, signal, system }, enq) => {
         const attempt = await enq.step('codeScope', () => randomUUID());
         const result = await run({
           input,
-          options: { ...config, archive: config.archive ?? archiveFor(system) },
+          options: config,
+          archive: config.archive ?? archiveFor(system),
           signal,
           usage: new Map(),
           calls: [],
@@ -122,6 +89,8 @@ export const createCodeCallActor = (config: CodeCallOptions = {}): CodeActor => 
             enq.step(key, () =>
               typeof value === 'function' ? (value as () => T | Promise<T>)() : value,
             ),
+          progress: (phase, entry) =>
+            enq.emit({ type: 'code.progress', phase, entry, toolCallId: input.toolCallId }),
           output: (chunk) => enq.emit(outputEvent(input, chunk)),
         });
         signal.throwIfAborted();

@@ -5,6 +5,7 @@ import type { Skill } from '../skills/index.ts';
 import type { ToolCallInput, ToolCallResult, ModelUsage } from '../actors/types.ts';
 import type { ToolExecutor } from '../actors/tool-call.ts';
 import type { KitActors } from '../paradigm/kit-services.ts';
+import type { Action } from './command.ts';
 import type { CodeArchive } from './archive.ts';
 
 export interface CodeCallInput extends ToolCallInput {
@@ -33,7 +34,16 @@ export interface CodeCallOptions {
   readonly memoryLimitBytes?: number;
   readonly maxCalls?: number;
 }
+export interface CodeProgress {
+  readonly type: 'code.progress';
+  readonly toolCallId: string;
+  readonly phase: 'checking' | 'running';
+  readonly entry: string;
+}
 export interface CodeContext {
+  readonly progress: (phase: CodeProgress['phase'], entry: string) => void;
+  readonly action: Action;
+  readonly archive: CodeArchive;
   readonly input: CodeCallInput;
   readonly attempt: string;
   readonly options: CodeCallOptions;

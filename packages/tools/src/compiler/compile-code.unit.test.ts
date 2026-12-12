@@ -294,3 +294,18 @@ test('lint adds unused declarations and control flow checks without polluting ex
   expect(compileCode(input(source, { snippet: true })).diagnostics).toEqual([]);
   expect(compileCode(input('return 42', { snippet: true, lint: true })).diagnostics).toEqual([]);
 });
+
+test('uses ordered roots only for the mounted entry while keeping resolution inside the project', async () => {
+  const entry = 'scripts/001-calc.ts';
+  const files = {
+    [entry]: `import {n} from './math';export async function main(){return n}`,
+    'lib/math.ts': 'export const n=42',
+  };
+  expect(compileCode(input('', { entry, files })).diagnostics.join()).toContain('TS2307');
+  const mounted = input('', { entry, files, entryRoots: ['lib/'] });
+  expect(await run(compileCode(mounted))).toBe(42);
+  const other = { 'types/check.ts': `import {n} from './math';export const x=n` };
+  expect(compileCode({ ...mounted, files: { ...files, ...other } }).diagnostics.join()).toContain(
+    'TS2307',
+  );
+});

@@ -127,6 +127,7 @@ export type {
   CodeCallOptions,
   CodeCommand,
   CodeCallResult,
+  CodeProgress,
   CodeWorkspace,
   CodeTrace,
 } from './code/index.ts';

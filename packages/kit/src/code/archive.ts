@@ -2,9 +2,13 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync, gunzipSync } from 'node:zlib';
+import type { WorkspaceState, Status } from './workspace.ts';
+import { legacyHead } from './migration.ts';
+import type { Action } from './command.ts';
 import type { CodemodeCall } from '@zf/tools';
 
 export interface CodeWorkspace {
+  readonly state?: WorkspaceState;
   readonly files: Readonly<Record<string, string>>;
   readonly entry: string;
   readonly snippet: boolean;
@@ -12,6 +16,9 @@ export interface CodeWorkspace {
 }
 
 export interface CodeTrace {
+  readonly action?: Action;
+  readonly status?: Status;
+  readonly restoredFrom?: number;
   readonly parent?: string;
   readonly toolCallId: string;
   readonly ok: boolean;
@@ -23,6 +30,7 @@ export interface CodeTrace {
 
 interface Manifest extends Omit<CodeWorkspace, 'store'> {
   readonly store: string;
+  readonly outputBlob?: string;
   readonly trace: CodeTrace;
 }
 
@@ -53,19 +61,49 @@ export class CodeArchive {
       Object.entries(workspace.files).map(([file, source]) => [file, this.#put(source)]),
     );
     const store = this.#put(JSON.stringify(workspace.store));
-    return this.#put(JSON.stringify({ ...workspace, files, store, trace }));
+    const { output, ...summary } = trace;
+    const extra = output === undefined ? {} : { outputBlob: this.#put(JSON.stringify(output)) };
+    const { state, entry, snippet } = workspace;
+    return this.#put(
+      JSON.stringify({ entry, snippet, state, files, store, trace: summary, ...extra }),
+    );
   }
 
   public read(revision: string): CodeWorkspace & { readonly trace: CodeTrace } {
-    const manifest = JSON.parse(this.#get(revision)) as Manifest;
+    const { outputBlob, ...manifest } = this.#manifest(revision);
+    const trace = outputBlob
+      ? { ...manifest.trace, output: JSON.parse(this.#get(outputBlob)) as unknown }
+      : manifest.trace;
     const files = Object.fromEntries(
       Object.entries(manifest.files).map(([file, key]) => [file, this.#get(key)]),
     );
     return {
       ...manifest,
+      trace,
       files,
       store: JSON.parse(this.#get(manifest.store)) as CodeWorkspace['store'],
     };
+  }
+
+  #manifest(revision: string): Manifest {
+    return JSON.parse(this.#get(revision)) as Manifest;
+  }
+
+  /** Only traverse ancestors of the host-selected head. Never hydrate file or result blobs for listing. */
+  public *lineage(
+    head: string | undefined,
+  ): Generator<{ revision: string; entry: string; state: WorkspaceState; trace: CodeTrace }> {
+    let revision = head;
+    while (revision) {
+      const manifest = this.#manifest(revision);
+      const { state, entry, trace } = manifest;
+      if (!state) {
+        yield { revision, trace, ...legacyHead(manifest) };
+        return;
+      }
+      yield { revision, state, entry, trace };
+      revision = trace.parent;
+    }
   }
 
   #put(text: string): string {
