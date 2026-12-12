@@ -11,3 +11,4 @@ description: Read to equip or operate an agent.
 - Verify [candidate artifacts](graph-of-thoughts.md).
 - Extract a [reusable machine](capitalization.md) from an approved [run](../product/terms/run/TERM.md).
 - [Delegate a bounded interaction](meta-agents.md).
+- [Select or restrict a model](model-selection.md).
