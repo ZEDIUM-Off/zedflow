@@ -11,6 +11,8 @@ Use a distinct string or nonnegative integer `id` per outstanding request.
 Send an object as `params`.
 The profile excludes batches and client notifications.
 
+Use the [host commands](operations.md) to choose standard streams or a private Unix socket.
+
 ## Negotiate
 
 Send `initialize` once.
@@ -64,3 +66,21 @@ The host closes a connection on malformed updates, notification gaps or output o
 Reconnect, initialize again and request a new snapshot.
 The protocol does not replay transient fragments.
 A disconnected peer cannot stop the writer by withholding reads.
+
+## Handle errors
+
+| Code | Response |
+| --- | --- |
+| `-32700`, `-32600`, `-32602` | Correct the JSON, request envelope or method arguments. |
+| `-32601` | Check the method name and negotiated capabilities. |
+| `-32000` | Inspect the host locally. The server withholds internal errors. |
+| `-32002` | Initialize the connection first. |
+| `-32003` | Request a smaller page or reduce the public projection. |
+| `-32004` | Release a subscription or choose a distinct identifier. |
+| `-32005` | Back off before submitting more work. Other attached readers remain connected. |
+
+The default frame limit is one MiB before the line terminator.
+Request at most 1,000 items per page; a named query can set a lower bound.
+Disconnecting cannot free the shared work budget until pending operations settle.
+A gap or oversized ongoing update closes the affected connection, including its other subscriptions.
+Resubscribe all its readers after reconnecting.

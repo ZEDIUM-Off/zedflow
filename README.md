@@ -18,4 +18,5 @@ pnpm docs:dev
 ```
 
 Start with the [documentation index](docs/index.md).
+Build a [counter](docs/domains/clients/authoring.md) and [connect two terminals](docs/domains/clients/operations.md) without a model provider.
 Read [local documentation](docs/domains/development/handbook.md) to use the same pages offline or from an agent.

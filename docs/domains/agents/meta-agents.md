@@ -8,16 +8,17 @@ Bind a [client](../clients/boundaries.md) that already limits the accessible pro
 Select the [runs](../product/terms/run/TERM.md) that the program can read.
 Grant event names per run only when the agent needs to change another execution.
 The receiving machine still validates each payload.
+Choose an independently controllable peer, not a child owned by another execution.
 
 ```ts [host]
 import type { ZedflowClient } from '@zf/client';
 import { codeCall, createProjectModule } from '@zf/kit';
 
-export const inspector = (client: ZedflowClient, child: string) => {
+export const inspector = (client: ZedflowClient, peer: string) => {
   const zedflow = createProjectModule(client, {
     projectId: 'project',
-    runIds: [child],
-    commands: { [child]: ['REQUEST_REVIEW'] },
+    runIds: [peer],
+    commands: { [peer]: ['REQUEST_REVIEW'] },
   });
   return codeCall.configure({ modules: { zedflow } });
 };
@@ -39,4 +40,5 @@ Use `changes({ runId, after, limit })` only when the definition provides a publi
 
 Supply a stable `requestId` to `send({ runId, requestId, event })`.
 Inspect `persisted` separately from the result status.
+A [duplicate receipt](../clients/live-events.md#interpret-a-receipt) without persistence confirmation requires inspection.
 Apply the [recovery rules](recovery.md) before retrying uncertain effects.
