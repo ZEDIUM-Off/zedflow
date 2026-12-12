@@ -15,7 +15,7 @@ export interface Readable<T> {
  * Shares one upstream subscription while observed, releasing it after the last reader.
  * Reads always pull fresh values, including across sibling selectors during notifications.
  * Equal notifications are suppressed, not the initial value. Reentrant updates supersede older
- * deliveries. Callbacks run synchronously; failures reach peers before propagating as AggregateError.
+ * deliveries. Callbacks run synchronously; a faulty listener cannot interrupt the producer.
  */
 export const createReadable = <T>(
   get: () => T,
@@ -79,7 +79,6 @@ class SharedReadable<T> implements Readable<T> {
   };
 
   #notify(current: { value: T }): void {
-    const errors: unknown[] = [];
     // Snapshot membership: readers added during delivery already receive an initial value.
     const listeners = [...this.#listeners];
     for (const receive of listeners) {
@@ -91,12 +90,9 @@ class SharedReadable<T> implements Readable<T> {
       }
       try {
         receive(current.value);
-      } catch (error) {
-        errors.push(error);
+      } catch {
+        // A subscriber is independent of the source and other readers.
       }
-    }
-    if (errors.length > 0) {
-      throw new AggregateError(errors, 'Readable subscriber failed');
     }
   }
 

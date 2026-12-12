@@ -78,3 +78,17 @@ describe('SnapshotFeed', () => {
     expect(cell.readers).toBe(0);
   });
 });
+
+it('releases the upstream subscription if reading the connection snapshot fails', () => {
+  const cell = new Cell(snapshot(0));
+  let reads = 0;
+  const feed = new SnapshotFeed({
+    ...channel(cell),
+    getSnapshot: () => snapshot(++reads === 2 ? -1 : 0),
+  });
+  expect(() => feed.value.subscribe(() => {})).toThrow(RangeError);
+  expect(cell.readers).toBe(0);
+  const stop = feed.value.subscribe(() => {});
+  expect(cell.readers).toBe(1);
+  stop();
+});

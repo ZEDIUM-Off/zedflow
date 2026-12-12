@@ -56,7 +56,7 @@ describe('createEmittedEvents', () => {
     });
     const stream = events.stream();
     const waiting = stream.next();
-    expect(() => actor.send({ type: 'close' })).toThrow(AggregateError);
+    expect(() => actor.send({ type: 'close' })).not.toThrow();
     expect(await waiting).toMatchObject({ value: { value: { type: 'closed', count: 0 } } });
     await stream.return?.();
     stop();

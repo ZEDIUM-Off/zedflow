@@ -10,5 +10,6 @@
     "test": "vp test run packages/client/",
     "test:unit": "vp test run packages/client/src/",
     "test:business": "vp test run packages/client/tests/"
-  }
+  },
+  "dependencies": {}
 }

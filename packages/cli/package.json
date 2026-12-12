@@ -19,6 +19,7 @@
   "dependencies": {
     "@statelyai/graph": "2.7.1",
     "@zf/ai": "workspace:*",
+    "@zf/client": "workspace:*",
     "@zf/config": "workspace:*",
     "@zf/durable": "workspace:*",
     "@zf/kit": "workspace:*",

@@ -5,6 +5,7 @@ import { expect, test } from 'vite-plus/test';
 
 const expectedPackageDependencies: Record<string, readonly string[]> = {
   // Layer 1 (zero XState)
+  client: [],
   config: ['zod'],
   ai: ['@earendil-works/pi-ai', '@zf/config', 'proper-lockfile'],
   tools: [
@@ -17,6 +18,7 @@ const expectedPackageDependencies: Record<string, readonly string[]> = {
   ],
   // Layer 2 (XState v6)
   kit: [
+    '@zf/client',
     '@earendil-works/pi-agent-core',
     '@toon-format/toon',
     '@xstate/store',
@@ -31,6 +33,7 @@ const expectedPackageDependencies: Record<string, readonly string[]> = {
   durable: ['@zf/config', 'proper-lockfile', 'xstate'],
   // Layer 3 (CLI centralizer)
   cli: [
+    '@zf/client',
     '@statelyai/graph',
     '@zf/ai',
     '@zf/config',
@@ -43,7 +46,7 @@ const expectedPackageDependencies: Record<string, readonly string[]> = {
   ],
   // Layer 4 (built-in machines)
   machines: ['@zf/zf-agent'],
-  'machines/zf-agent': ['@zf/ai', '@zf/config', '@zf/kit', '@zf/tools', 'xstate', 'zod'],
+  'machines/zf-agent': ['@zf/ai', '@zf/client', '@zf/config', '@zf/kit', '@zf/tools', 'xstate', 'zod'],
 };
 
 const listPackagePaths = async (): Promise<string[]> => {

@@ -20,14 +20,20 @@ export interface EmittedEvents<Event extends { readonly type: string }> {
 /** Shares one emitted-event source across callbacks and independently buffered readers. */
 export const createEmittedEvents = <Event extends { readonly type: string }>(
   subscribe: (receive: (event: Event) => void) => Unsubscribe,
-): EmittedEvents<Event> => new EmissionHub(subscribe);
+  lifetime?: AbortSignal,
+): EmittedEvents<Event> => new EmissionHub(subscribe, lifetime);
 
 class EmissionHub<Event extends { readonly type: string }> implements EmittedEvents<Event> {
   readonly #connect: (receive: (event: Event) => void) => Unsubscribe;
   readonly #listeners = new Set<(event: Event) => void>();
   #stop: Unsubscribe | undefined;
+  readonly #lifetime: AbortSignal | undefined;
 
-  public constructor(connect: (receive: (event: Event) => void) => Unsubscribe) {
+  public constructor(
+    connect: (receive: (event: Event) => void) => Unsubscribe,
+    lifetime?: AbortSignal,
+  ) {
+    this.#lifetime = lifetime;
     this.#connect = connect;
   }
 
@@ -63,10 +69,19 @@ class EmissionHub<Event extends { readonly type: string }> implements EmittedEve
   public stream = (
     options: StreamOptions = {},
   ): AsyncIterableIterator<StreamFrame<Event>, undefined> =>
-    new StreamReader(this.subscribe, options);
+    new StreamReader(
+      this.subscribe,
+      this.#lifetime
+        ? {
+            ...options,
+            signal: options.signal
+              ? AbortSignal.any([options.signal, this.#lifetime])
+              : this.#lifetime,
+          }
+        : options,
+    );
 
   readonly #publish = (event: Event): void => {
-    const errors: unknown[] = [];
     const listeners = [...this.#listeners];
     for (const listener of listeners) {
       if (!this.#listeners.has(listener)) {
@@ -74,12 +89,9 @@ class EmissionHub<Event extends { readonly type: string }> implements EmittedEve
       }
       try {
         listener(event);
-      } catch (error) {
-        errors.push(error);
+      } catch {
+        // A subscriber is independent of the source and other readers.
       }
-    }
-    if (errors.length > 0) {
-      throw new AggregateError(errors, 'Emitted-event subscriber failed');
     }
   };
 }

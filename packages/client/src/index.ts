@@ -35,3 +35,21 @@ export { createReadable } from './readable.ts';
 export type { Readable, Unsubscribe } from './readable.ts';
 export { MAX_STREAM_CAPACITY } from './stream-reader.ts';
 export type { StreamFrame, StreamOptions } from './stream-reader.ts';
+export type {
+  ProjectInfo,
+  ProjectTarget,
+  RunTarget,
+  RunFilter,
+  RunInfo,
+  PublicEvent,
+  RunView,
+  SendRequest,
+  SendResult,
+  StartRequest,
+  RunUpdate,
+  RunQuery,
+  ZedflowClient,
+} from './endpoint.ts';
+export { connectRun, type RunConnection } from './connection.ts';
+export type { ClientContract, ClientDefinition } from './host-contract.ts';
+export { projectClient } from './project.ts';

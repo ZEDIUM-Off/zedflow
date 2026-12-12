@@ -27,13 +27,20 @@ export class SnapshotFeed<State, Event, Emitted, Data> {
 
   readonly #subscribe = (receive: (snapshot: ActorSnapshot<State, Data>) => void): Unsubscribe => {
     this.#listeners.add(receive);
-    const stop = this.#source.subscribe((snapshot) => receive(this.#accept(snapshot)));
-    // Covers sources that do not emit initially, including a change during connection.
-    receive(this.#get());
-    return () => {
+    let stop: Unsubscribe | undefined;
+    const release = (): void => {
       this.#listeners.delete(receive);
-      stop();
+      stop?.();
     };
+    try {
+      stop = this.#source.subscribe((snapshot) => receive(this.#accept(snapshot)));
+      // Some sources change during attachment without emitting an initial snapshot.
+      receive(this.#get());
+      return release;
+    } catch (error) {
+      release();
+      throw error;
+    }
   };
 
   #accept(snapshot: ActorSnapshot<State, Data>): ActorSnapshot<State, Data> {

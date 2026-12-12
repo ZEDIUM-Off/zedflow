@@ -93,6 +93,7 @@ describe('configured progressive skills', () => {
     expect(skills.map((skill) => skill.name).sort()).toEqual([
       'zf',
       'zf-agent',
+      'zf-client',
       'zf-codecall',
       'zf-graph-of-thoughts',
       'zf-machine',

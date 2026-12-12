@@ -185,6 +185,9 @@ importers:
       '@zf/ai':
         specifier: workspace:*
         version: link:packages/ai
+      '@zf/client':
+        specifier: workspace:*
+        version: link:packages/client
       '@zf/config':
         specifier: workspace:*
         version: link:packages/config
@@ -245,6 +248,9 @@ importers:
       '@zf/ai':
         specifier: workspace:*
         version: link:../ai
+      '@zf/client':
+        specifier: workspace:*
+        version: link:../client
       '@zf/config':
         specifier: workspace:*
         version: link:../config
@@ -266,6 +272,8 @@ importers:
       zod:
         specifier: 4.6.7
         version: 4.6.7
+
+  packages/client: {}
 
   packages/config:
     dependencies:
@@ -299,6 +307,9 @@ importers:
       '@zf/ai':
         specifier: workspace:*
         version: link:../ai
+      '@zf/client':
+        specifier: workspace:*
+        version: link:../client
       '@zf/config':
         specifier: workspace:*
         version: link:../config
@@ -329,6 +340,9 @@ importers:
       '@zf/ai':
         specifier: workspace:*
         version: link:../../ai
+      '@zf/client':
+        specifier: workspace:*
+        version: link:../../client
       '@zf/config':
         specifier: workspace:*
         version: link:../../config

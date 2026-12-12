@@ -81,10 +81,18 @@ export class StreamReader<T> implements AsyncIterableIterator<StreamFrame<T>, un
     }
     this.#signal?.addEventListener('abort', this.#close, { once: true });
     try {
-      this.#stop = this.#subscribe(this.#receive);
+      this.#attach(this.#subscribe(this.#receive));
     } catch (error) {
       this.#close();
       throw error;
+    }
+  }
+
+  #attach(stop: Unsubscribe): void {
+    if (this.#closed) {
+      stop();
+    } else {
+      this.#stop = stop;
     }
   }
 

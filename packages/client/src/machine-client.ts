@@ -1,3 +1,4 @@
+import type { ClientContract } from './host-contract.ts';
 import type { ActorClient } from './actor-client.ts';
 import type { Page, PageRequest } from './query.ts';
 import type { Readable } from './readable.ts';
@@ -7,6 +8,7 @@ export interface MachineMetadata {
   readonly id: string;
   readonly name?: string;
   readonly description?: string;
+  readonly contract?: ClientContract;
 }
 
 /** Durable execution status is distinct from the native actor lifecycle. */
@@ -42,7 +44,19 @@ export const createRunClient = <
     readonly status: Readable<RunStatus>;
   },
   actor: ActorClient<State, Event, Emitted, Data, Queries, Commands>,
-): RunClient<State, Event, Emitted, Data, Queries, Commands> => ({ ...actor, ...identity, actor });
+): RunClient<State, Event, Emitted, Data, Queries, Commands> => ({
+  ...identity,
+  actor,
+  snapshot: actor.snapshot,
+  state: actor.state,
+  data: actor.data,
+  emitted: actor.emitted,
+  queries: actor.queries,
+  commands: actor.commands,
+  send: (event) => actor.send(event),
+  check: (event) => actor.check(event),
+  resync: () => actor.resync(),
+});
 
 /** A bounded discovery capability. Implementations decide persistence and filtering. */
 export interface RunCatalog<Run, Request extends PageRequest = PageRequest> {

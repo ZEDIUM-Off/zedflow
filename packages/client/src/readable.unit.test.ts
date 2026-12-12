@@ -98,7 +98,7 @@ describe('createReadable', () => {
       }
     });
     const stopB = value.subscribe((next) => seen.push(next));
-    expect(() => source.set(1)).toThrow(AggregateError);
+    expect(() => source.set(1)).not.toThrow();
     expect(seen).toEqual([0, 1]);
     stopA();
     stopB();

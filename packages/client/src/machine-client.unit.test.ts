@@ -15,7 +15,7 @@ describe('createRunClient', () => {
     expect(run.commands).toBe(actor.commands);
     expect(run.queries).toBe(actor.queries);
     expect(run.snapshot).toBe(actor.snapshot);
-    expect(run.resync).toBe(actor.resync);
+    expect(await run.resync()).toBe(actor.snapshot.get());
     hostStatus.set('waiting');
     expect(run.status.get()).toBe('waiting');
     expect(run.actor.status.get()).toBe('active');

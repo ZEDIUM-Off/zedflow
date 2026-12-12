@@ -18,6 +18,7 @@
     "@toon-format/toon": "4.4.0",
     "@xstate/store": "5.0.0-alpha.8",
     "@zf/ai": "workspace:*",
+    "@zf/client": "workspace:*",
     "@zf/config": "workspace:*",
     "@zf/tools": "workspace:*",
     "d3-dsv": "3.0.1",
