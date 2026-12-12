@@ -8,6 +8,7 @@ import { SubscriptionCursor } from './subscription-cursor.ts';
 interface Subscription {
   readonly cursor: SubscriptionCursor;
   stop?: Unsubscribe;
+  failure?: RpcError;
 }
 
 export class ServerSubscriptions {
@@ -38,7 +39,9 @@ export class ServerSubscriptions {
       this.#attach(subscriptionId, entry, stop);
       return { subscriptionId };
     } catch (error) {
-      this.stop(subscriptionId);
+      if (this.#entries.get(subscriptionId) === entry) {
+        this.stop(subscriptionId);
+      }
       throw error;
     }
   }
@@ -49,18 +52,26 @@ export class ServerSubscriptions {
     try {
       assertPortable(update);
       updateSchema.parse(update);
-      const sequence = entry.cursor.accept(update);
-      this.#wire.send({
-        jsonrpc: '2.0',
-        method: 'run/update',
-        params: {
-          subscriptionId,
-          sequence,
-          update,
-        },
-      });
+      this.#notify(subscriptionId, entry, update);
     } catch {
       this.#wire.close();
+    }
+  }
+  #notify(subscriptionId: string, entry: Subscription, update: RunUpdate): void {
+    const initial = !entry.cursor.initialized;
+    const sequence = entry.cursor.accept(update);
+    const sent = this.#wire.trySend({
+      jsonrpc: '2.0',
+      method: 'run/update',
+      params: { subscriptionId, sequence, update },
+    });
+    if (!sent) {
+      if (initial && !this.#wire.ended) {
+        entry.failure = new RpcError(-32003, 'Result too large');
+        this.stop(subscriptionId);
+      } else {
+        this.#wire.close();
+      }
     }
   }
   #attach(id: string, entry: Subscription, stop: Unsubscribe): void {
@@ -69,6 +80,9 @@ export class ServerSubscriptions {
       stop();
     } else if (!entry.cursor.initialized) {
       throw new Error('Missing initial snapshot');
+    }
+    if (entry.failure) {
+      throw entry.failure;
     }
   }
   public stop(subscriptionId: string): void {

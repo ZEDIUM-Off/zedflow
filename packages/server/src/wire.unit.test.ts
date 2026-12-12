@@ -52,6 +52,14 @@ describe('bounded NDJSON wire', () => {
     second.wire.send({ callback: () => {} });
     expect(second.wire.ended).toBe(true);
   });
+  it('can refuse an oversized outgoing frame without writing or closing', () => {
+    const peer = open(4);
+    expect(peer.wire.trySend('éé')).toBe(false);
+    expect(peer.wire.ended).toBe(false);
+    expect(peer.wire.trySend(null)).toBe(true);
+    expect(peer.wire.ended).toBe(false);
+    peer.wire.close();
+  });
   it('makes close idempotent and owns stream destruction by default', async () => {
     const peer = open();
     peer.wire.close();

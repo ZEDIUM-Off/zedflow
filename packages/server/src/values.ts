@@ -73,12 +73,17 @@ export const assertPortable = (value: unknown, depth = 0): void => {
   if (typeof value !== 'object') {
     throw new Error('Non-JSON value');
   }
-  if (!Array.isArray(value) && Object.getPrototypeOf(value) !== Object.prototype) {
+  if (!Array.isArray(value) && !isJsonObject(value)) {
     throw new Error('Non-JSON object');
   }
   for (const child of Object.values(value)) {
     assertPortable(child, depth + 1);
   }
+};
+
+const isJsonObject = (value: object): boolean => {
+  const prototype: unknown = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
 };
 
 const isPrimitive = (value: unknown): value is null | string | boolean | number =>

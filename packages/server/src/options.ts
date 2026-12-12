@@ -1,10 +1,10 @@
 export interface TransportOptions {
-  readonly maxFrameBytes?: number;
-  readonly maxOutputBytes?: number;
-  readonly maxPending?: number;
-  readonly maxSubscriptions?: number;
-  readonly maxConnections?: number;
-  readonly timeoutMs?: number;
+  readonly maxFrameBytes?: number | undefined;
+  readonly maxOutputBytes?: number | undefined;
+  readonly maxPending?: number | undefined;
+  readonly maxSubscriptions?: number | undefined;
+  readonly maxConnections?: number | undefined;
+  readonly timeoutMs?: number | undefined;
 }
 export interface Limits {
   readonly maxFrameBytes: number;
@@ -23,11 +23,16 @@ const defaults: Limits = {
   timeoutMs: 30_000,
 };
 export const limitsFor = (options: TransportOptions = {}): Limits => {
-  const limits = { ...defaults, ...options };
-  for (const [key, value] of Object.entries(limits)) {
-    if (!Number.isSafeInteger(value) || value < 1 || value > defaults[key as keyof Limits]) {
+  const limits = { ...defaults };
+  for (const key of Object.keys(options) as (keyof Limits)[]) {
+    const value = options[key];
+    if (value === undefined) {
+      continue;
+    }
+    if (!Number.isSafeInteger(value) || value < 1 || value > defaults[key]) {
       throw new RangeError(`Invalid transport limit: ${key}`);
     }
+    limits[key] = value;
   }
   return limits;
 };

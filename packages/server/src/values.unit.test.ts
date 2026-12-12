@@ -21,6 +21,14 @@ describe('portable DTOs', () => {
       expect(() => assertPortable(value)).not.toThrow();
     },
   );
+  it('accepts null-prototype JSON dictionaries without accepting non-JSON members', () => {
+    const dictionary = Object.assign(Object.create(null) as Record<string, unknown>, {
+      nested: Object.assign(Object.create(null) as Record<string, unknown>, { value: 1 }),
+    });
+    expect(() => assertPortable(dictionary)).not.toThrow();
+    dictionary['invalid'] = undefined;
+    expect(() => assertPortable(dictionary)).toThrow('Non-JSON value');
+  });
   it('rejects cyclic and excessively nested values', () => {
     const cyclic: unknown[] = [];
     cyclic.push(cyclic);

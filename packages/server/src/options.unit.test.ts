@@ -12,6 +12,19 @@ describe('transport limits', () => {
       timeoutMs: 30000,
     });
   });
+  it('uses defaults for explicitly undefined options, including through the public type', () => {
+    expect(
+      limitsFor({
+        maxFrameBytes: undefined,
+        maxOutputBytes: undefined,
+        maxPending: undefined,
+        maxSubscriptions: undefined,
+        maxConnections: undefined,
+        timeoutMs: undefined,
+      }),
+    ).toEqual(limitsFor());
+    expect(limitsFor({ maxPending: 1, timeoutMs: undefined }).maxPending).toBe(1);
+  });
   it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 65])(
     'rejects invalid pending limit %s',
     (maxPending) => {

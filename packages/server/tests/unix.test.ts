@@ -116,12 +116,18 @@ describe('private Unix ZCP listener public lifetime', () => {
       await started;
       await client.close();
       await rejected;
-      await expect(connectUnix(directory.path)).rejects.toThrow('closed');
+      const busy = await connectUnix(directory.path);
+      await expect(busy.projects()).rejects.toMatchObject({ code: -32005, message: 'Host busy' });
+      await expect(busy.subscribe(target, () => {})).rejects.toMatchObject({ code: -32005 });
+      expect(fake.state.readers.size).toBe(0);
       release?.();
       await new Promise<void>((resolve) => setImmediate(resolve));
-      const recovered = await connectUnix(directory.path);
-      expect(await recovered.projects()).toHaveLength(1);
-      await recovered.close();
+      expect(await busy.projects()).toHaveLength(1);
+      const stop = await busy.subscribe(target, () => {});
+      stop();
+      await expect.poll(() => fake.state.readers.size).toBe(0);
+      await busy.projects();
+      await busy.close();
     } finally {
       release?.();
       await listener.close();

@@ -52,11 +52,7 @@ export class ServerPeer {
       return;
     }
     const call = parsed.data;
-    if (
-      this.#pending.has(call.id) ||
-      this.#pending.size >= this.#limits.maxPending ||
-      !this.#budget.acquire()
-    ) {
+    if (this.#pending.has(call.id) || this.#pending.size >= this.#limits.maxPending) {
       this.#wire.close();
       return;
     }
@@ -67,34 +63,46 @@ export class ServerPeer {
     try {
       const method = validateCall(call.method, call.params);
       const result = await this.#execute(method, call.params);
-      this.#wire.send({ jsonrpc: '2.0', id: call.id, result });
+      if (!this.#wire.trySend({ jsonrpc: '2.0', id: call.id, result })) {
+        throw new RpcError(-32003, 'Result too large');
+      }
     } catch (error) {
       this.#error(call.id, error);
     } finally {
       clearTimeout(this.#pending.get(call.id));
       this.#pending.delete(call.id);
-      this.#budget.release();
     }
   }
-  #execute(method: Method, params: unknown): Promise<unknown> {
+  async #execute(method: Method, params: unknown): Promise<unknown> {
     if (method === 'initialize') {
       return this.#initialize();
     }
     if (!this.#initialized) {
       throw new RpcError(-32002, 'Initialize first');
     }
-    if (method === 'run/subscribe') {
-      const target = params as { projectId: string; runId: string; subscriptionId: string };
-      return this.#subscriptions.start(
-        { projectId: target.projectId, runId: target.runId },
-        target.subscriptionId,
-      );
-    }
     if (method === 'run/unsubscribe') {
       this.#subscriptions.stop((params as { subscriptionId: string }).subscriptionId);
-      return Promise.resolve({});
+      return {};
     }
-    return invoke(this.#host, method, params);
+    return this.#hostCall(method, params);
+  }
+  async #hostCall(method: Method, params: unknown): Promise<unknown> {
+    if (!this.#budget.acquire()) {
+      throw new RpcError(-32005, 'Host busy');
+    }
+    try {
+      if (method === 'run/subscribe') {
+        const target = params as { projectId: string; runId: string; subscriptionId: string };
+        return await this.#subscriptions.start(
+          { projectId: target.projectId, runId: target.runId },
+          target.subscriptionId,
+        );
+      }
+      return await invoke(this.#host, method, params);
+    } finally {
+      // Disconnecting releases observers, but not capacity for unsettled host work.
+      this.#budget.release();
+    }
   }
   #initialize(): Promise<unknown> {
     if (this.#initialized) {

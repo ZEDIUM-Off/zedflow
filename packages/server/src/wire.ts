@@ -50,27 +50,39 @@ export class Wire {
   }
 
   public readonly send = (value: unknown): void => {
-    if (this.#ended) {
-      return;
-    }
-    try {
-      assertPortable(value);
-      const frame = Buffer.from(`${JSON.stringify(value)}\n`);
-      if (
-        frame.length - 1 > this.#limits.maxFrameBytes ||
-        this.#output.writableLength + frame.length > this.#limits.maxOutputBytes
-      ) {
-        this.close();
-        return;
-      }
-      if (!this.#output.write(frame) && !this.#timer) {
-        this.#timer = setTimeout(this.close, this.#limits.timeoutMs);
-      }
-    } catch {
+    if (!this.trySend(value)) {
       this.close();
     }
   };
 
+  /** Oversized frames are refused without closing, allowing a bounded RPC error instead. */
+  public readonly trySend = (value: unknown): boolean => {
+    if (this.#ended) {
+      return false;
+    }
+    try {
+      assertPortable(value);
+      const frame = Buffer.from(`${JSON.stringify(value)}\n`);
+      if (frame.length - 1 > this.#limits.maxFrameBytes) {
+        return false;
+      }
+      return this.#write(frame);
+    } catch {
+      this.close();
+      return false;
+    }
+  };
+
+  #write(frame: Buffer): boolean {
+    if (this.#output.writableLength + frame.length > this.#limits.maxOutputBytes) {
+      this.close();
+      return false;
+    }
+    if (!this.#output.write(frame) && !this.#timer) {
+      this.#timer = setTimeout(this.close, this.#limits.timeoutMs);
+    }
+    return true;
+  }
   readonly #drain = (): void => {
     clearTimeout(this.#timer);
     this.#timer = undefined;
