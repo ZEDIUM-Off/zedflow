@@ -59,3 +59,7 @@ Disconnect and reattach after a `gap`.
 Create a new view after replacing a host: versions belong to one host lifetime.
 `disconnect()` ends pending update streams and leaves execution alone.
 Return or abort standalone actor streams when the reader closes.
+
+Pass a callback as the third argument of `connectRun` to receive updates during attachment.
+The host can emit fragments after the initial snapshot but before the connection promise resolves.
+Later listeners receive only new notifications.
