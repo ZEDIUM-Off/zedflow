@@ -1,9 +1,4 @@
-import {
-  getMarkdownTheme,
-  getSelectListTheme,
-  initTheme,
-  rawKeyHint,
-} from '@earendil-works/pi-coding-agent';
+import { getMarkdownTheme, getSelectListTheme, initTheme, rawKeyHint } from './pi-components.ts';
 
 import type { RunView } from '@zf/client';
 import { safeText } from './safe-text.ts';

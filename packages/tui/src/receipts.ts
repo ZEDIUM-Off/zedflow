@@ -32,7 +32,7 @@ export const receipt = (context: TuiContext, event: PublicEvent, result?: SendRe
 const acknowledge = (screen: TuiContext['screen'], event: PublicEvent): void => {
   if (event.type === 'RESET') {
     screen.transcript.clear();
-    screen.followUps.restore();
+    screen.followUps.pause();
     screen.message('Conversation cleared');
   }
   if (event.type === 'CANCEL') {

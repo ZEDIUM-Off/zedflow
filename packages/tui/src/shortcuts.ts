@@ -1,4 +1,4 @@
-import { CustomEditor } from '@earendil-works/pi-coding-agent';
+import { CustomEditor } from './pi-components.ts';
 import type { TuiContext } from './context.ts';
 import { inTurn } from './presentation.ts';
 import { cycleModel, selectModel } from './models.ts';

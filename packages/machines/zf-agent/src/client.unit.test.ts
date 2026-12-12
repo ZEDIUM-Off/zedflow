@@ -157,3 +157,19 @@ test('publishes progress counts and outcomes, never queued prompts, exceptions o
   });
   expect(JSON.stringify(data)).not.toContain('private');
 });
+
+test('clears a previous failure on every new prompt before publishing another outcome', async () => {
+  const failure = { stopReason: 'error', errorMessage: 'private' } as const;
+  const fake = createFakeKitActors({ modelResponses: [failure, failure, { text: 'recovered' }] });
+  const actor = createActor(bindKitActors(agentMachine, fake.actors), { input: {} }).start();
+  const client = agentClientDefinition.connect(actor);
+  for (const text of ['one', 'two', 'three']) {
+    actor.send({ type: 'PROMPT', text });
+    expect(client.data.get()).not.toHaveProperty('turnFailed');
+    await waitFor(actor, (snapshot) => snapshot.value === 'idle');
+    expect(Boolean(client.data.get().turnFailed)).toBe(text !== 'three');
+    expect(JSON.stringify(client.data.get())).not.toContain('private');
+  }
+  expect(client.data.get().lastReply).toBe('recovered');
+  actor.stop();
+});

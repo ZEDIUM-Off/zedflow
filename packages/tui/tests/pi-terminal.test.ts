@@ -236,3 +236,40 @@ test('an installed panel owns keys until Escape, uses normal grants, and dispose
   await app.done;
   expect(dispose).toHaveBeenCalledOnce();
 });
+
+test('notifies once per failed turn and permits a follow-up on the next successful turn', async () => {
+  const app = open();
+  await flush();
+  for (const version of [2, 5]) {
+    app.snapshot(version, busy().state, 0);
+    for (const offset of [1, 2]) {
+      app.emit({
+        type: 'snapshot',
+        view: {
+          ...agentView(),
+          version: version + offset,
+          data: { ...agentView().data, turnFailed: true },
+        },
+      });
+    }
+  }
+  app.snapshot(8, busy().state, 0);
+  app.press('try again', '\u001b\r');
+  app.snapshot(9, 'idle', 1);
+  await flush();
+  expect(app.screen().match(/Turn failed/gu)).toHaveLength(2);
+  expect(app.events()).toEqual([{ type: 'PROMPT', text: 'try again' }]);
+});
+
+test('keeps unsent local input paused across an explicit reset', async () => {
+  const app = open(busy());
+  await flush();
+  app.press('keep me', '\u001b\r');
+  app.snapshot(2, 'idle', 0);
+  app.press('/reset confirm', '\r');
+  await flush();
+  expect(app.screen()).toContain('Paused');
+  app.press('\u001b[1;3A', '\r');
+  await flush();
+  expect(app.events()).toEqual([{ type: 'RESET' }, { type: 'PROMPT', text: 'keep me' }]);
+});

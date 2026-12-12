@@ -1,4 +1,4 @@
-import { getSelectListTheme } from '@earendil-works/pi-coding-agent';
+import { getSelectListTheme } from './pi-components.ts';
 import { truncateToWidth, visibleWidth, type Component } from '@earendil-works/pi-tui';
 import type { RunView } from '@zf/client';
 import { inline, thinking } from './presentation.ts';

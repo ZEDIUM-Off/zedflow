@@ -1,7 +1,7 @@
 import { Markdown, Text, type Component } from '@earendil-works/pi-tui';
 import type { TuiBlock } from './types.ts';
 import { safeText } from './safe-text.ts';
-import { getMarkdownTheme } from '@earendil-works/pi-coding-agent';
+import { getMarkdownTheme } from './pi-components.ts';
 import { styledLine } from './rich-text.ts';
 
 /** Sanitize both sides of Markdown parsing: entities and links can introduce controls too. */

@@ -1,4 +1,4 @@
-import { CustomEditor, getSelectListTheme } from '@earendil-works/pi-coding-agent';
+import { CustomEditor, getSelectListTheme } from './pi-components.ts';
 import {
   CombinedAutocompleteProvider,
   Editor,

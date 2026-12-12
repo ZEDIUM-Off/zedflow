@@ -18,6 +18,7 @@ The agent checks actual dependency edges with `pnpm test:quality`.
 
 Code keeps provider access outside the TypeScript loader.
 Code imports Pi coding tools only through `@zf/tools`.
+The [terminal client](../clients/terminal.md) imports Pi presentation components through `@zf/tui` without starting a Pi agent session.
 Code uses local `@statelyai/graph` analysis and never imports `@statelyai/sdk`.
 Read the [kit methodology](kit-methodology.md) for [actor](../product/terms/actor/TERM.md) binding and tool contracts.
 

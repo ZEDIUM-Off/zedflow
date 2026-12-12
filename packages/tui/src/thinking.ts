@@ -1,4 +1,4 @@
-import { ThinkingSelectorComponent, getSelectListTheme } from '@earendil-works/pi-coding-agent';
+import { ThinkingSelectorComponent, getSelectListTheme } from './pi-components.ts';
 import { Text, getKeybindings, setKeybindings } from '@earendil-works/pi-tui';
 import type { TuiContext } from './context.ts';
 import { bindings } from './editor.ts';

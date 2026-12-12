@@ -1,4 +1,4 @@
-import { AssistantMessageComponent, UserMessageComponent } from '@earendil-works/pi-coding-agent';
+import { AssistantMessageComponent, UserMessageComponent } from './pi-components.ts';
 import { stripTerminalSequences, type Component } from '@earendil-works/pi-tui';
 import { safeText } from './safe-text.ts';
 import type { TuiBlock } from './types.ts';

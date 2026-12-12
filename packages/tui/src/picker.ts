@@ -1,4 +1,4 @@
-import { DynamicBorder, getSelectListTheme } from '@earendil-works/pi-coding-agent';
+import { DynamicBorder, getSelectListTheme } from './pi-components.ts';
 import {
   fuzzyFilter,
   getKeybindings,

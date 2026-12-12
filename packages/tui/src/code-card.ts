@@ -1,4 +1,4 @@
-import { ToolExecutionComponent } from '@earendil-works/pi-coding-agent';
+import { ToolExecutionComponent } from './pi-components.ts';
 import { Text, type TUI } from '@earendil-works/pi-tui';
 import { inline } from './presentation.ts';
 import type { TuiBlock } from './types.ts';

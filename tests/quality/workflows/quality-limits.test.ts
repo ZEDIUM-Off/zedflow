@@ -252,7 +252,7 @@ const typeScriptFiles = async (directory: string): Promise<string[]> => {
     .map((entry) => join(entry.parentPath, entry.name));
 };
 
-test('only packages/tools depends on the Pi coding agent, through its package root', async () => {
+test('only tools and terminal presentation depend on Pi Coding Agent, through its package root', async () => {
   const top = await readdir('packages', { withFileTypes: true });
   const nested = await readdir(join('packages', 'machines'), { withFileTypes: true });
   const manifests = [
@@ -277,8 +277,37 @@ test('only packages/tools depends on the Pi coding agent, through its package ro
       dependents.push(manifest);
     }
   }
-  expect(dependents).toEqual(['packages/tools/package.json']);
+  expect(dependents.sort()).toEqual(['packages/tools/package.json', 'packages/tui/package.json']);
   for (const file of await typeScriptFiles('packages')) {
-    expect(await readFile(file, 'utf8'), file).not.toMatch(new RegExp(`['"]${piPackage}/`));
+    const source = await readFile(file, 'utf8');
+    expect(source, file).not.toMatch(new RegExp(`['"]${piPackage}/`));
+    if (!file.startsWith('packages/tools/') && file !== 'packages/tui/src/pi-components.ts') {
+      expect(source, file).not.toContain(piPackage);
+    }
   }
+});
+
+test('the terminal adapter only re-exports public Pi presentation symbols', async () => {
+  const source = await readFile('packages/tui/src/pi-components.ts', 'utf8');
+  const body = source.replace(/\/\*[^]*?\*\//gu, '').trim();
+  const match = /^export\s*\{([\w,\s]+)\}\s*from\s*['"]([^'"]+)['"];$/u.exec(body);
+  expect(match?.[2]).toBe(piPackage);
+  expect(
+    match?.[1]
+      ?.split(',')
+      .map((name) => name.trim())
+      .filter(Boolean)
+      .sort(),
+  ).toEqual([
+    'AssistantMessageComponent',
+    'CustomEditor',
+    'DynamicBorder',
+    'ThinkingSelectorComponent',
+    'ToolExecutionComponent',
+    'UserMessageComponent',
+    'getMarkdownTheme',
+    'getSelectListTheme',
+    'initTheme',
+    'rawKeyHint',
+  ]);
 });
