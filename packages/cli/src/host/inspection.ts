@@ -1,15 +1,23 @@
+import { structuralActivity } from '../client/structure.ts';
 import type { ClientDefinition } from '@zf/client';
 import type { InspectionEvent, Subscription } from 'xstate';
 import type { RunViews } from './views.ts';
 
 /** Inspection is a transient, explicit projection; it never exposes trace payloads. */
 export class RunInspection {
+  readonly #structure: boolean;
   readonly #views: RunViews;
   readonly #runId: string;
   readonly #definition: ClientDefinition | undefined;
   readonly #subscriptions: Subscription[] = [];
 
-  public constructor(views: RunViews, runId: string, definition: ClientDefinition | undefined) {
+  public constructor(
+    views: RunViews,
+    runId: string,
+    definition: ClientDefinition | undefined,
+    structure = false,
+  ) {
+    this.#structure = structure;
     this.#views = views;
     this.#runId = runId;
     this.#definition = definition;
@@ -22,13 +30,18 @@ export class RunInspection {
     if (event.type === '@xstate.actor') {
       this.#views.emit(this.#runId, {
         type: 'activity',
-        event: { type: 'START', actorId: safeActorId(event.id) },
+        event: this.#structure
+          ? structuralActivity(event)
+          : { type: 'START', actorId: safeActorId(event.id) },
       });
       if (hasEmitted(event.actorRef)) {
         this.#subscriptions.push(event.actorRef.on('*', (emitted) => this.#emitted(emitted)));
       }
     } else if (event.type === '@xstate.transition') {
-      this.#views.emit(this.#runId, { type: 'activity', event: { type: 'transition' } });
+      this.#views.emit(this.#runId, {
+        type: 'activity',
+        event: this.#structure ? structuralActivity(event) : { type: 'transition' },
+      });
     }
   };
 

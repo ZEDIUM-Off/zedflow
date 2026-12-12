@@ -55,7 +55,7 @@ export const requirePublicEvent = (
   return event;
 };
 
-const validateLimit = (limit: number): void => {
+export const validateLimit = (limit: number): void => {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_QUERY_LIMIT) {
     throw new RangeError(`limit must be between 1 and ${MAX_QUERY_LIMIT}`);
   }

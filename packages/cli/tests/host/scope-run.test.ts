@@ -59,6 +59,17 @@ describe('scopeRun', () => {
     ).toMatchObject({ persisted: true });
   });
 
+  test('a child with a registered machine id cannot be controlled through a broader host', async () => {
+    const { host } = await scopeFixture();
+    const target = { projectId: 'project', runId: 'child' };
+    expect(await host.read(target)).toMatchObject({ interactive: false, events: [] });
+    await expect(
+      host.send?.({ ...target, requestId: 'blocked', event: { type: 'ADD' } }),
+    ).rejects.toThrow(/parent/);
+    await expect(host.resume?.(target)).rejects.toThrow(/parent/);
+    await expect(host.check?.({ ...target, event: { type: 'ADD' } })).rejects.toThrow(/parent/);
+  });
+
   test('rootRunId applies the same scope without start capability', async () => {
     const { root, ctx, hostOptions } = await scopeFixture();
     const rooted = await createProjectHost(ctx, { ...hostOptions, rootRunId: root.runId });

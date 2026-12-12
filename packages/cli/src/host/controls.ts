@@ -2,7 +2,7 @@ import type { CheckResult, Page, RunQuery, SendRequest } from '@zf/client';
 import type { HostCatalog } from './catalog.ts';
 import type { ProjectHostOptions } from './options.ts';
 import type { HostReader } from './reader.ts';
-import { pageOffset, publicCheck, requireIdentity, requirePublicEvent } from './validation.ts';
+import { validateLimit, publicCheck, requireIdentity, requirePublicEvent } from './validation.ts';
 import type { RunViews } from './views.ts';
 
 export class HostControls {
@@ -25,6 +25,9 @@ export class HostControls {
 
   public async check(request: Omit<SendRequest, 'requestId'>): Promise<CheckResult> {
     const view = await this.#reader.read(request);
+    if (view.parentRunId !== undefined) {
+      throw new Error('A durable child is controlled by its parent');
+    }
     requireIdentity(this.#catalog.machine(view.machineId).env.logic, view.machineId);
     const definition = this.#options.definitions?.[view.machineId];
     if (definition === undefined) {
@@ -42,7 +45,7 @@ export class HostControls {
   }
 
   public async query(query: RunQuery): Promise<Page<unknown>> {
-    pageOffset(query);
+    validateLimit(query.limit);
     const view = await this.#reader.read(query);
     requireIdentity(this.#catalog.machine(view.machineId).env.logic, view.machineId);
     const definition = this.#options.definitions?.[view.machineId];

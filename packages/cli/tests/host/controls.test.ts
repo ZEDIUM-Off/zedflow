@@ -59,6 +59,20 @@ describe('host public controls', () => {
     await expect(host.resume?.(run)).rejects.toThrow(/active runs/);
   });
 
+  test('custom queries own their cursor format, but the host still enforces a finite page', async () => {
+    const definition = {
+      ...counterDefinition,
+      query: (_: unknown, query: { cursor?: string }) => ({ items: [query.cursor] }),
+    };
+    const { host } = await fixture({ definitions: { counter: definition } });
+    const run = requireRun(
+      await host.start?.({ projectId: 'project', machineId: 'counter', requestId: 'start' }),
+    );
+    const query = { ...run, name: 'count', cursor: 't:previous', limit: 1 };
+    expect(await host.query?.(query)).toEqual({ items: ['t:previous'] });
+    await expect(host.query?.({ ...query, limit: 0 })).rejects.toThrow(/limit/);
+  });
+
   test('contract declarations and finite query bounds remain enforced after custom parsing', async () => {
     const definition = {
       ...counterDefinition,

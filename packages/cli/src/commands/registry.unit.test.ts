@@ -10,8 +10,12 @@ describe('createCommandHandlers', () => {
       'docs',
       'machines',
       'models',
+      'projects',
       'run',
       'runs',
+      'serv',
+      'serve',
+      'tui',
     ]);
   });
 });

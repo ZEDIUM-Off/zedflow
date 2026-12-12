@@ -1,3 +1,4 @@
+import { routeClient } from './commands/routes.ts';
 import type { AuthInteraction } from '@zf/ai';
 import { ScopePaths } from '@zf/config';
 import type { KitActors } from '@zf/kit';
@@ -19,7 +20,7 @@ export interface CommandOptions {
 }
 
 const USAGE_TEXT = [
-  'Usage: zf <run|runs|config|auth|models|machines|docs> [options]',
+  'Usage: zf <run|runs|config|auth|models|machines|docs|projects|serve|tui> [options]',
   '',
   'Commands:',
   '  docs      Read the installed handbook or locate it with docs path [--json]',
@@ -29,6 +30,21 @@ const USAGE_TEXT = [
   '  auth      Manage provider credentials (login [--oauth], status, logout, --profile/--machine)',
   '  models    List or check registered models',
   '  machines  List, inspect, validate, graph, or simulate machines',
+  '',
+  '  projects  List explicitly registered projects: zf projects list',
+  '  serve     Serve registered projects, or one exact directory: zf serve . [--machine id]',
+  '  tui       Open a machine (default: agent) or attach with --attach <runId>',
+  '',
+  'Client Options:',
+  '  --connect <socket>     Use a Unix endpoint instead of local configuration',
+  '  --project <id>         Select a registered project by opaque identifier',
+  '  runs read|check|send <runId> [--event <JSON>] [--request-id <id>]',
+  '  runs query <runId> <name> [--input <JSON>] [--limit <n>] [--cursor <cursor>]',
+  '  --zcp                  Expose only this run and its descendants (zf run)',
+  '  --socket <path>        Use an owner-only Unix socket instead of stdio',
+  '  --structure            Expose statechart topology, tags and activity identifiers',
+  '  --allow-start          Permit launches on a project or machine endpoint',
+  '  --allow-control        Permit resume and declared events (read only by default)',
   '',
   'Run Options:',
   '  --resume <runId>       Resume an existing durable run',
@@ -76,7 +92,7 @@ export class Command {
       presenter.text(USAGE_TEXT);
       return 0;
     }
-    const handler = this.#handlers[parsed.command];
+    const handler = routeClient(parsed) ?? this.#handlers[parsed.command];
     if (handler === undefined) {
       presenter.error(`Unknown command: ${parsed.command}\n${USAGE_TEXT}`);
       return 1;

@@ -1,5 +1,5 @@
-import { bindKitActors } from '@zf/kit';
-import { StateMachine } from 'xstate';
+import { resolve } from 'node:path';
+import { runtimeClient } from '../client/model-menu.ts';
 import { parseCliArgs, type CliFlags } from '../args/parser.ts';
 import type { DiscoveredMachine } from '../discovery/catalog.ts';
 import { isRecord } from '../loader/ts-loader.ts';
@@ -7,9 +7,14 @@ import { ConfigDocumentStore } from './config-store.ts';
 import type { CliContext } from './context.ts';
 import { LiveActorFactory } from './live-actors.ts';
 import { bindMachineCatalog } from './machine-config.ts';
-import { prepareRuntimeMachine, type RuntimeMachine } from './runtime-machine.ts';
+import {
+  bindRuntimeActors,
+  prepareRuntimeMachine,
+  type RuntimeMachine,
+} from './runtime-machine.ts';
 
 export interface ResolvedRunEnvironment extends RuntimeMachine {
+  readonly client?: NonNullable<ReturnType<typeof runtimeClient>>;
   readonly config: Readonly<Record<string, unknown>>;
   readonly ephemeral: boolean;
   readonly runsDir: string;
@@ -27,7 +32,7 @@ const resolveDurable = (
   const restartLimit = flags.restartLimit ?? limit;
   return {
     ephemeral: flags.ephemeral || section['mode'] === 'ephemeral',
-    runsDir: flags.dir ?? dir,
+    runsDir: resolve(ctx.paths.cwd, flags.dir ?? dir),
     ...(restartLimit !== undefined ? { restartLimit } : {}),
   };
 };
@@ -53,11 +58,11 @@ export class RunRuntimeBuilder {
       ...ctx.kitActors,
     };
     const configured = bindMachineCatalog(rawLogic, factory.catalog);
-    const logic =
-      configured instanceof StateMachine ? bindKitActors(configured, actors) : configured;
+    const client = ctx.clientCatalog ? runtimeClient(entry, configured) : undefined;
     return {
       config,
-      logic,
+      logic: bindRuntimeActors(configured, actors),
+      ...(client ? { client } : {}),
       ...machine,
       ...durable,
     };

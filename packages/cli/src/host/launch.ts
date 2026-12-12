@@ -35,6 +35,7 @@ export const launchExecution = (
     views,
     config.runId,
     config.options.definitions?.[config.machine.entry.id],
+    config.options.flags.structure,
   );
   const runner = executionRunner(config, inspection);
   const onLive = observeExecution(config, views, { ready, first });

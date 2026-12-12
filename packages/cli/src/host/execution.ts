@@ -124,6 +124,9 @@ export class HostExecution {
     readonly runner: DurableRunner;
   }> {
     const view = await this.#reader.read(target);
+    if (view.parentRunId !== undefined) {
+      throw new Error('A durable child is controlled by its parent');
+    }
     const machine = this.#catalog.machine(view.machineId);
     requireIdentity(machine.env.logic, view.machineId);
     const { runner, stored } = await this.#catalog.locate(target.runId);

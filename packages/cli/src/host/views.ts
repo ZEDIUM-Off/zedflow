@@ -1,3 +1,4 @@
+import { describeStructure } from '../client/structure.ts';
 import type { ClientDefinition, RunInfo, RunUpdate, RunView, Unsubscribe } from '@zf/client';
 import type { LiveRunSnapshot } from '@zf/durable';
 import type { AnyActorLogic } from 'xstate';
@@ -112,10 +113,9 @@ export class RunViews {
       ...info,
       version,
       state: native['value'] ?? null,
-      data: structuredClone(definition?.project(snapshot) ?? {}),
-      events: definition === undefined ? [] : Object.keys(definition.contract.events),
+      ...structureFor(this.#catalog, this.#options, info.machineId, native),
+      ...projectData(info.interactive, definition, snapshot),
       ...(isActorStatus(actorStatus) ? { actorStatus } : {}),
-      ...(definition === undefined ? {} : { contract: structuredClone(definition.contract) }),
     };
   }
 
@@ -126,6 +126,29 @@ export class RunViews {
       : undefined;
   }
 }
+
+const projectData = (
+  interactive: boolean,
+  definition: ClientDefinition | undefined,
+  snapshot: unknown,
+): Pick<RunView, 'data' | 'contract' | 'events'> =>
+  definition
+    ? {
+        data: structuredClone(definition.project(snapshot)),
+        contract: structuredClone(definition.contract),
+        events: interactive ? Object.keys(definition.contract.events) : [],
+      }
+    : { data: {}, events: [] };
+
+const structureFor = (
+  catalog: HostCatalog,
+  options: ProjectHostOptions,
+  machineId: string,
+  native: Record<string, unknown>,
+): Pick<RunView, 'structure'> =>
+  options.flags.structure
+    ? { structure: describeStructure(catalog.machines.get(machineId)?.env.logic, native) }
+    : {};
 
 const isActorStatus = (value: unknown): value is NonNullable<RunView['actorStatus']> =>
   value === 'active' || value === 'done' || value === 'error' || value === 'stopped';

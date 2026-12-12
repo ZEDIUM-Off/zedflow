@@ -50,7 +50,10 @@ const loadModelRegistry = async (
   await registry.loadFromPaths(ctx.paths);
   return {
     registry,
-    catalog: modelCatalog ? new RegistryModelCatalog(registry, modelCatalog) : undefined,
+    catalog:
+      modelCatalog || ctx.clientCatalog
+        ? new RegistryModelCatalog(registry, modelCatalog)
+        : undefined,
   };
 };
 

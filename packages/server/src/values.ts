@@ -15,6 +15,23 @@ export const machine = z.strictObject({
   id,
   name: z.string().optional(),
   description: z.string().optional(),
+  graph: z
+    .strictObject({
+      initial: z.string().optional(),
+      truncated: z.boolean(),
+      states: z
+        .array(
+          z.strictObject({
+            id: id,
+            type: id,
+            events: z.array(z.string()),
+            invokes: z.array(z.string()),
+          }),
+        )
+        .max(128),
+      transitions: z.array(z.strictObject({ source: id, target: id, event: z.string() })).max(512),
+    })
+    .optional(),
   contract: contract.optional(),
 });
 export const status = z.enum(['running', 'waiting', 'done', 'error', 'stopped']);
@@ -32,6 +49,14 @@ export const run = z.strictObject({
 export const view = run.extend({
   version: revision,
   state: z.json(),
+  structure: z
+    .strictObject({
+      nodes: z.array(z.string()),
+      tags: z.array(z.string()),
+      children: z.array(z.string()),
+      timerCount: revision.optional(),
+    })
+    .optional(),
   actorStatus: z.enum(['active', 'done', 'error', 'stopped']).optional(),
   data: record,
   events: z.array(id).max(1000),

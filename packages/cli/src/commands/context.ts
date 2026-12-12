@@ -4,6 +4,7 @@ import type { KitActors } from '@zf/kit';
 import type { CliPresenter } from '../output/presenter.ts';
 
 export interface CliContext {
+  readonly clientCatalog?: boolean;
   readonly paths: ScopePaths;
   readonly presenter: CliPresenter;
   readonly env: Readonly<Record<string, string | undefined>>;

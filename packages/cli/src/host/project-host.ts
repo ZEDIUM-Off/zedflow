@@ -1,4 +1,5 @@
-import type { ZedflowClient } from '@zf/client';
+import { describeGraph } from '../client/structure.ts';
+import type { ClientDefinition, ZedflowClient } from '@zf/client';
 import type { CliContext } from '../commands/context.ts';
 import { HostCatalog } from './catalog.ts';
 import { HostControls } from './controls.ts';
@@ -18,6 +19,21 @@ export const createProjectHost = async (
   }
   const catalog = new HostCatalog(options);
   await catalog.initialize(ctx);
+  if (options.machineId !== undefined) {
+    catalog.machine(options.machineId);
+  }
+  const definitions = Object.create(null) as Record<string, ClientDefinition>;
+  for (const [id, { env }] of catalog.machines) {
+    if (env.client) {
+      definitions[id] = env.client;
+    }
+  }
+  return withClients(catalog, {
+    ...options,
+    definitions: Object.assign(definitions, options.definitions),
+  });
+};
+const withClients = (catalog: HostCatalog, options: ProjectHostOptions): ZedflowClient => {
   const views = new RunViews(catalog, options);
   const reader = new HostReader(catalog, views, options);
   const execution = new HostExecution(catalog, reader, views, options);
@@ -39,11 +55,12 @@ const bindHost = (services: HostServices, options: ProjectHostOptions): ZedflowC
   projects: async () => [{ id: options.projectId }],
   machines: async (target) => {
     services.catalog.assertProject(target.projectId);
-    return [...services.catalog.machines.values()].map(({ entry }) => {
+    return [...services.catalog.machines.values()].map(({ entry, env }) => {
       const definition = options.definitions?.[entry.id];
       return {
         id: entry.id,
         description: entry.description,
+        ...(options.flags.structure ? describeGraph(env.logic) : {}),
         ...(definition === undefined ? {} : { contract: structuredClone(definition.contract) }),
       };
     });

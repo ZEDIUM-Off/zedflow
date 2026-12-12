@@ -123,6 +123,7 @@ export class HostReader {
   #interactive(entry: RunIndexEntry): boolean {
     const definition = this.#options.definitions?.[entry.machineId];
     return (
+      entry.parentRunId === undefined &&
       definition !== undefined &&
       Object.keys(definition.contract.events).length > 0 &&
       (entry.status === 'running' || entry.status === 'waiting')

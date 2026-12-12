@@ -43,7 +43,7 @@ export const bindMachineCatalog = (
   return bind(logic);
 };
 
-const isAgentMachine = (logic: AnyActorLogic): logic is AgentMachine =>
+export const isAgentMachine = (logic: AnyActorLogic): logic is AgentMachine =>
   isRecord(logic) &&
   logic['id'] === 'agent' &&
   isRecord(logic['agentConfig']) &&

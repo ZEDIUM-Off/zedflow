@@ -1,9 +1,13 @@
 import type { ZedflowTool } from '@zf/tools';
-import type { AnyActorLogic } from 'xstate';
+import { StateMachine, type AnyActorLogic } from 'xstate';
+import { bindKitActors, type KitActors } from '@zf/kit';
 import type { ZodType } from 'zod';
 import type { DiscoveredMachine } from '../discovery/catalog.ts';
 import { instantiateMachine, readMachineConfigContract } from './machine-config.ts';
 import { collectMachineTools, selectMachineTools } from './machine-tools.ts';
+
+export const bindRuntimeActors = (logic: AnyActorLogic, actors: KitActors): AnyActorLogic =>
+  logic instanceof StateMachine ? bindKitActors(logic, actors) : logic;
 
 export interface RuntimeMachine {
   readonly logic: AnyActorLogic;

@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import {
   DurableRunner,
   openFsBackend,
@@ -89,7 +90,7 @@ export class HostCatalog {
   }
 
   async #addDefault(ctx: CliContext): Promise<void> {
-    const dir = this.#options.flags.dir ?? ctx.paths.runsDir('project');
+    const dir = resolve(ctx.paths.cwd, this.#options.flags.dir ?? ctx.paths.runsDir('project'));
     const ephemeral = this.#options.flags.ephemeral;
     const runner = await DurableRunner.open(ephemeral ? openMemoryBackend() : openFsBackend(dir));
     this.runners.add(runner);

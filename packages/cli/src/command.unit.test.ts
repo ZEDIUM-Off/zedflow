@@ -49,7 +49,9 @@ describe('Command', () => {
       expect(await command.run([removed])).toBe(1);
     }
     expect(await command.run(['--help'])).toBe(0);
-    expect(stdout.chunks.join('')).toContain('<run|runs|config|auth|models|machines|docs>');
+    expect(stdout.chunks.join('')).toContain(
+      '<run|runs|config|auth|models|machines|docs|projects|serve|tui>',
+    );
     expect(stdout.chunks.join('')).not.toContain('scaffold');
   });
 });
