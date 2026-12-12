@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import {
   bindSdkModules,
   type CodemodeTool,
@@ -6,6 +7,7 @@ import {
   toCodemodeIdentifier,
   toCodemodeTool,
 } from '@zf/tools';
+import { readDoc, usesHandbook } from '../handbook.ts';
 import { capabilities, skillBindings } from './capabilities.ts';
 import { runtimeDeclarations, runtimeModules } from './runtime.ts';
 import type { CodeContext } from './types.ts';
@@ -97,6 +99,22 @@ const describeMember = (
 
 const helpersFor = (ctx: CodeContext, describe: Environment['describe']): CodemodeTool[] => [
   ...skillBindings(ctx),
+  ...(usesHandbook(ctx.options.skills ?? [])
+    ? [
+        {
+          name: 'docs.read',
+          spread: true,
+          signature: '(page:string,from?:string):Promise<string>',
+          execute: (args: unknown) => {
+            const [page, from] = z
+              .tuple([z.string()], z.string())
+              .refine((parts) => parts.length <= 2)
+              .parse(args);
+            return readDoc(page, from);
+          },
+        },
+      ]
+    : []),
   {
     name: 'api',
     signature: '(query?:string):Promise<string>',

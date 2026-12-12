@@ -6,13 +6,13 @@ description: Read before you open, deliver or integrate a Zedflow mission.
 
 ## Purpose
 
-The operator isolates each [mission](/home/zedium/workspaces/docs/domains/governance/terms/mission/TERM.md) until its reviewed changes reach the assigned parent.
+The operator isolates each mission (`workspace:docs/domains/governance/terms/mission/TERM.md`) until its reviewed changes reach the assigned parent.
 The tracked `.gitflow` owns repository routing.
 
 ## Preconditions
 
-Read the [workspace Git rules](/home/zedium/workspaces/docs/domains/architecture/protocols/local-git/PROTOCOL.md).
-Read the [mission lifecycle](/home/zedium/workspaces/docs/domains/architecture/protocols/mission-lifecycle/PROTOCOL.md).
+Read the workspace Git rules (`workspace:docs/domains/architecture/protocols/local-git/PROTOCOL.md`).
+Read the mission lifecycle (`workspace:docs/domains/architecture/protocols/mission-lifecycle/PROTOCOL.md`).
 Use the native Gitflow version required by those rules.
 Assign one writing owner per worktree.
 Record the objective, scope, parent, checks, budget and stop condition before opening a mission.
@@ -37,7 +37,7 @@ git config --show-origin --show-scope --get-regexp '^gitflow\.'
 Resolve any routing mismatch before a lifecycle command.
 Serialize shared configuration changes.
 Use `git flow config sync` only to apply an approved repository configuration.
-Use command-scoped bindings for [contributions](/home/zedium/workspaces/docs/domains/architecture/protocols/local-git/PROTOCOL.md#contribution-routing).
+Use command-scoped bindings for contributions (`workspace:docs/domains/architecture/protocols/local-git/PROTOCOL.md#contribution-routing`).
 
 ### Open a mission
 

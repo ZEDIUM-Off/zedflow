@@ -19,11 +19,14 @@
   "dependencies": {
     "@statelyai/graph": "2.7.1",
     "@zf/ai": "workspace:*",
+    "@zf/client": "workspace:*",
     "@zf/config": "workspace:*",
     "@zf/durable": "workspace:*",
     "@zf/kit": "workspace:*",
     "@zf/machines": "workspace:*",
+    "@zf/server": "workspace:*",
     "@zf/tools": "workspace:*",
+    "@zf/tui": "workspace:*",
     "xstate": "6.0.0-beta.11",
     "zod": "4.6.7"
   }

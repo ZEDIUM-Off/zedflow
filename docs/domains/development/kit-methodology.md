@@ -4,8 +4,8 @@ description: Read before you author tools, bind kit actors, or compose agent mac
 
 # Kit methodology
 
-Code uses `@zf/kit` beside native XState machines rather than replacing statechart semantics.
-The operator chooses individual actors, tool arrays, request builders, and child machines.
+Code uses `@zf/kit` beside native XState [machines](../product/terms/machine/TERM.md) rather than replacing statechart semantics.
+The operator chooses individual [actors](../product/terms/actor/TERM.md), tool arrays, request builders, and child machines.
 
 ## Machine authoring
 
@@ -68,7 +68,6 @@ export const sum = defineTool({
 
 Code executes `ZedflowTool[]` through `DirectToolExecutor({ tools })`.
 Code normalizes Pi built-ins from `createReadOnlyTools`, `createCodingTools`, and `createAllTools` to the same contract.
-Code exposes Symbol-free JSON Schemas to models.
 
 The operator chooses `safe` only when repeating interrupted execution preserves correctness.
 Code blocks interrupted `unsafe` replay and returns partial output for recovery.
@@ -78,13 +77,13 @@ Code maps `api.memo()` to durable steps and `api.output()` to tool output events
 ## Programmable requests
 
 The operator assembles requests with ordinary TypeScript or dedicated context-factory machines.
-Code supports request elements for system instructions, history, tools, and custom sections.
+Combine instructions, history, tools and custom request elements.
 The operator keeps request assembly deterministic and traceable.
 
 ## Composable agent
 
 ```ts
-import { agentMachine } from '@zf/machines/zf-agent';
+import { agentMachine } from '@zf/machines/agent';
 
 const researcher = agentMachine.configure({
   tools: [sum],
@@ -97,7 +96,7 @@ const researcher = agentMachine.configure({
 Code exposes configured tools through `researcher.tools`.
 The model sees only `codemode`.
 Read the [codeCall guide](code-call.md) for SDKs, skills, TypeScript programs and recovery.
-Code keeps executable tools and `buildRequest` hooks outside serializable context.
+Keep tools and `buildRequest` outside serializable context.
 The operator provides `prompt` through invocation input for immediate execution.
 Code uses `autoStop: true` to finish after a reply without tool calls.
 Code accumulates model usage and stops when token or cost budgets reach their limits.

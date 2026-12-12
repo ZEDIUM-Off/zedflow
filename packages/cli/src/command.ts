@@ -19,9 +19,10 @@ export interface CommandOptions {
 }
 
 const USAGE_TEXT = [
-  'Usage: zf <run|runs|config|auth|models|machines> [options]',
+  'Usage: zf <run|runs|config|auth|models|machines|docs> [options]',
   '',
   'Commands:',
+  '  docs      Read the installed handbook or locate it with docs path [--json]',
   '  run       Run or resume a durable state machine',
   '  runs      List, inspect, or read code and traces for durable runs',
   '  config    Validate, inspect, or get layered configuration',

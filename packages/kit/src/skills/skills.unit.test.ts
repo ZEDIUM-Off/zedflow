@@ -91,9 +91,12 @@ describe('configured progressive skills', () => {
   test('loads the shipped library and keeps capitalization and recipes on demand', () => {
     const skills = loadSkills(['skills']);
     expect(skills.map((skill) => skill.name).sort()).toEqual([
+      'zf',
       'zf-agent',
+      'zf-client',
       'zf-codecall',
       'zf-graph-of-thoughts',
+      'zf-machine',
       'zf-xstate',
     ]);
     const prompt = new SkillsElement(skills)
@@ -101,7 +104,9 @@ describe('configured progressive skills', () => {
       .systemSections.join('');
     expect(prompt).not.toContain('Capitalization');
     expect(prompt).not.toContain('runGraph');
-    expect(readSkill(skills, 'zf-agent', 'references/capitalization.md')).toContain('**Zedflow**');
+    expect(readSkill(skills, 'zf-agent')).toContain('../../docs/domains/agents/capitalization.md');
+    expect(prompt).toContain('docs.read');
+    expect(prompt).not.toContain('Extract an approved revision');
     expect(listSkillFiles(skills, 'zf-graph-of-thoughts')).toContain('recipes/sort-graph.ts');
   });
 });

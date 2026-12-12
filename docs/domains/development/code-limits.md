@@ -55,7 +55,7 @@ Name the class after the responsibility.
 Use hard-private `#` fields, explicit member accessibility and `readonly` where possible.
 The class keeps one invariant or lifecycle that the caller no longer manages.
 
-Do not work around the limit. Each of these changes the count without changing the design:
+Do not work around the limit. Avoid these workarounds:
 
 - Splitting by line range or by name (`part1`, `helper2`, `doRun`).
 - Passing an options object invented to pass `max-params`.
