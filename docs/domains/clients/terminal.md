@@ -26,10 +26,11 @@ Type `/` to complete a command.
 Enter submits a prompt while idle and steers during a turn.
 Use Alt+Enter during a turn to queue a local follow-up for the next completed turn.
 Use Alt+Up to edit queued follow-ups.
-An interruption pauses pending follow-ups.
+A connection gap, failed turn or reset pauses pending follow-ups.
 Detaching discards unsent local input.
 
 Press Escape to dismiss a menu or interrupt active work.
+When you interrupt with Escape, the editor restores unsent follow-ups before your draft.
 Ctrl+C clears the editor.
 Press Ctrl+C twice quickly to detach.
 Use `/reset confirm` to clear the agent history.

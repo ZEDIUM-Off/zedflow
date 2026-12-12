@@ -365,3 +365,17 @@ test('a panel closed during an async check can no longer dispatch its pending co
   await expect(pending).rejects.toThrow('Inactive panel');
   expect(app.events()).toEqual([]);
 });
+
+test('interrupt restores the local queue ahead of the draft without adding a synthetic command to history', async () => {
+  const app = open(busy());
+  await flush();
+  app.press('steering', '\r', 'next', '\u001b\r', 'draft', '\u001b');
+  await flush();
+  expect(app.events()).toEqual([{ type: 'STEER', text: 'steering' }, { type: 'CANCEL' }]);
+  expect(app.screen()).not.toContain('Paused');
+  app.snapshot(2, 'idle', 0);
+  app.press('\r', '\u001b[A', '\u001b[A', '\u001b[A');
+  await flush();
+  expect(app.events().at(-1)).toEqual({ type: 'PROMPT', text: 'next\n\ndraft' });
+  expect(app.screen()).not.toContain('/cancel');
+});

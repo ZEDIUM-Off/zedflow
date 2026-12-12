@@ -47,7 +47,7 @@ export class Input {
     } else {
       this.#cleared = Date.now();
       screen.editor.setText('');
-      screen.message('Press ctrl+c again to exit');
+      screen.tui.requestRender();
     }
   }
 
