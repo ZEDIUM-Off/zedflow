@@ -1,25 +1,32 @@
 schema: 1
 scope: "@zf/kit"
 runtime: v24.16.0/linux/arm64
-inputsSha256: f6a36f8583b3343088c3fce50032b342aaad0e72f6c6da0384b642dbf15381fe
-files[39]{path,sha256,result,passed}:
+inputsSha256: c9ca8776cc372b8afe6c247985f835185448a7581ec38141a912697ab8f8377c
+files[49]{path,sha256,result,passed}:
   "packages/kit/src/actors/classify-call.unit.test.ts",782723be6f679ce2e493aed3e42bbebdbf9411f01b1d14f31feb3929d7257372,passed,3
   "packages/kit/src/actors/effect-policy.unit.test.ts",b7c5697cec66dc22252290bfa2ba6c1a099e54d058ccc5eff8591a0a296aa344,passed,5
   "packages/kit/src/actors/image-call.unit.test.ts",1252c8f8e22dc7f6ca70610d672746f54e7cfae466d79835beaa52cbe62b45ed,passed,2
-  "packages/kit/src/actors/model-call.unit.test.ts",6c9e823983f73f5ffe9ac61073573e54079392d438506c274cbf910e42d8a11e,passed,2
+  "packages/kit/src/actors/model-call.unit.test.ts",195ebf09f96ef7f1dcf97bb9e5722ee3923d38e51a4073e82308bdfcecd0de19,passed,8
   "packages/kit/src/actors/pi-classify-call.unit.test.ts",2943b69e102c7bae7106656fa4b3aaca54cd44d464a7127d13801f5bc3bc42c3,passed,7
   "packages/kit/src/actors/tool-call.unit.test.ts",0fd1dc17e0f9813bfd7e7749f438f4973a5b88ceb5cfabfd89f7f2159b0ed2ed,passed,5
   "packages/kit/src/actors/types.unit.test.ts",4685540ce56a87b65855e690610345fe27e11850ef8632faba9aabd7511396e5,passed,3
+  "packages/kit/src/clients/client-query.unit.test.ts",58c0979a289a09011820a7ba134a0ad9f5c8e1b3588c15e333f4ece654c45168,passed,1
+  "packages/kit/src/clients/custom.unit.test.ts",f2ac7930894d439c9b6f3389fac36c3205089704cafa8d6119ce0bbfa3dfc3e0,passed,2
+  "packages/kit/src/clients/define.unit.test.ts",c784dd17f205799feece4d430f194940f3c26777bff4873232159cdcdebddc12,passed,6
+  "packages/kit/src/clients/native.unit.test.ts",c41c0d6cc73777aeb16bf305a3c4758b78ee6604ae9be93a66b9d8b692dba090,passed,5
+  "packages/kit/src/clients/subscribe.unit.test.ts",5763b2134dfe1296ddf1bba779977b636cb07d8e9f1432968b15dedf8307e446,passed,2
   "packages/kit/src/code/archive.unit.test.ts",0ce21b1a5c02fd6bd3b6e6662ac86197e83b3306d8774ab3360e37b2ac816bd5,passed,2
   "packages/kit/src/code/binding.unit.test.ts",d6d7b068efd0c79d018473a66b6f5a4cefc5330866b7219af3cecc29252d2495,passed,1
+  "packages/kit/src/code/client-module.unit.test.ts",9d6bd42670e2d616a2576378a17a666530a7813dcb66bbf3be92e919ac34f68f,passed,2
   "packages/kit/src/code/command.unit.test.ts",075a3e2f04569b7a08574ee7b928ddccaaf29a212179377e477898fb21b12385,passed,3
   "packages/kit/src/code/history.unit.test.ts",1a090921bb3d96fc8aff71c94a8db663b2ce2571ae6a8817fa6cdc91179866ce,passed,2
   "packages/kit/src/code/storage.unit.test.ts",1ec0977fe7aa799573fdf01ed1eb91337b434b6e7faf3570aa7e993b2ba56c00,passed,3
   "packages/kit/src/code/workspace.unit.test.ts",c7fb7c50574dcb050074133a0444fccc9c4871f93cd112516b4d4e7c6a517d69,passed,3
+  "packages/kit/src/handbook.unit.test.ts",183a35581cb492a41d9d18b6337bb99bb987ec42720564d59f03ca51b522f8dc,passed,10
   "packages/kit/src/inspect/activity.unit.test.ts",547873d4727f4c3aec2c75cd0540f633ba8c56e3e275fe705deb0a6f67be119b,passed,1
   "packages/kit/src/paradigm/bind-kit-actors.unit.test.ts",e74757eef56ecc9c4ba97443577df1e2302ee53223b551f8078eaebc280f4d8c,passed,3
   "packages/kit/src/paradigm/kit-services.unit.test.ts",0b27dc13942635350aa14dff527088f4e11816f56a3dbcc430a63ef641aeed90,passed,2
-  "packages/kit/src/paradigm/machine-package.unit.test.ts",750bfebed5195d425493732229f60f74dbac37dd93f7b728c3c82932970fec29,passed,2
+  "packages/kit/src/paradigm/machine-package.unit.test.ts",58d438fd321354e4eb2c1ad2856295ad68a89ef522a35e9cebd68a6780e8c1ac,passed,2
   "packages/kit/src/request/assemble.unit.test.ts",6d8241c2a23030bf4079c894f364764941bef0ade118a13e745f5db26e5e33cf,passed,1
   "packages/kit/src/request/compaction.unit.test.ts",c824188b163415a91a842395f099da5fc911774474b5c9e4c6d087d035c446e0,passed,2
   "packages/kit/src/request/custom-section-element.unit.test.ts",bda57a8412246f726a67ee6c0ace3a3bdd96f086aeea1736fee5a9524971234c,passed,1
@@ -30,8 +37,9 @@ files[39]{path,sha256,result,passed}:
   "packages/kit/src/request/system-prompt-element.unit.test.ts",27a9d57b356e996f8f6cccfbc8be9e862b20c5bb0f0654bbb03bd16355858a20,passed,1
   "packages/kit/src/request/tool-list-element.unit.test.ts",7bd84ac6241f52dd76bedd278052446f9130f11c03f8e018520a32082c0225fc,passed,1
   "packages/kit/src/skills/evidence-graph.unit.test.ts",3528eed565f73d4c5a38d26dabf22fc0201b4877625340f96d3cf5c55f5b3e1e,passed,4
-  "packages/kit/src/skills/skills.unit.test.ts",d904206f3aeed27f4f0d698cda48c2572ff1883f4c119de0209dd56e96fbfc92,passed,6
+  "packages/kit/src/skills/skills.unit.test.ts",125b932230240af796c3f7770204521cff841df7f48a926fd6c0869003f1010b,passed,6
   "packages/kit/src/skills/sort-graph.unit.test.ts",d779462d33209481034e97fa5ffb3a9cf9f021503f547968ece843f8349043aa,passed,3
+  "packages/kit/src/store.unit.test.ts",931476d46a87119b2cbef821b0f6cb4a9ef2d00a2634c15addc93b8fc80be19a,passed,8
   "packages/kit/src/testing/fake-machine.unit.test.ts",307088e14bed0a62dd83b692a4e6a94adb972f9e6281372a4ca7cd89e1578897,passed,5
   "packages/kit/src/testing/fakes.unit.test.ts",2e6e8d85a6d6f68c971cefd93788f2583752c4e0e7cd01877adf3f5775c213be,passed,2
   "packages/kit/src/testing/harness.unit.test.ts",aa50d6c7fee5ca0a5326e5518c429bd4110c189d7c0ba1f3a696005d9a02d730,passed,4
@@ -39,6 +47,8 @@ files[39]{path,sha256,result,passed}:
   "packages/kit/src/testing/scripted-image-caller.unit.test.ts",3fa13c78a01410f95e7a8a1dc1de369483c958eb4f949a937bd834af5ee7291f,passed,1
   "packages/kit/src/testing/scripted-model-caller.unit.test.ts",bc761d4d8d342153bec90e8d69f984d3396c42422d68741977b055a9616d25de,passed,1
   "packages/kit/src/testing/scripted-tool-executor.unit.test.ts",7b37f14599c731148f018ceace17a4a98462f5f04bf4b324477e06125ce378ea,passed,4
-  "packages/kit/tests/workflows/code-call.test.ts",64cb09517086def2c645e1082dec28ca0cace7ab46666cbda15b22932cc88120,passed,9
+  "packages/kit/tests/store.test.ts",4e3e0c369fc53a6dd1b7d8a2a1e7e68dd9e68bbec8820b544a0728e3ed2c6212,passed,3
+  "packages/kit/tests/workflows/client-module.test.ts",cc08e0e6da2b53a5f0167ea8818befb056cc701b1e35d07386375dfe6de68d3c,passed,2
+  "packages/kit/tests/workflows/code-call.test.ts",192612972b5c9d59fbec0c7f38f30527c00ce447367a9c97fb6bbc05bcc32731,passed,9
   "packages/kit/tests/workflows/code-workspace.test.ts",e69584c362c3327f21ab270909d389bf2b2a7b9249257f70765b253ddf16631f,passed,12
   "packages/kit/tests/workflows/kit-workflows.test.ts",0138603a597345b29232c8d4e4efe41e46aec31738f822ddb6ddce0d5550f900,passed,2

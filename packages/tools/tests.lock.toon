@@ -1,8 +1,8 @@
 schema: 1
 scope: "@zf/tools"
 runtime: v24.16.0/linux/arm64
-inputsSha256: 42a80de66297bee3c7560b1f5af2e4de1c85f448b47b5c4d4493701e50164bc5
-files[20]{path,sha256,result,passed}:
+inputsSha256: c30fa592b2e5c2535ffad4695e07d6458101d2230c3bdbf1f2aadec01209c5b3
+files[21]{path,sha256,result,passed}:
   "packages/tools/src/compiler/compile-code.unit.test.ts",5647c8fadb88d524d57e1bc73caf91813b2b84913963e02bc0e366c9045d93ec,passed,43
   "packages/tools/src/compiler/format-source.unit.test.ts",349693b6772e4b89c29bc6d3136b39091c9230eaacb25d61c154ad1fa5a2b90f,passed,3
   "packages/tools/src/custom/define-tool.unit.test.ts",d52e1d40cbe2902a744289f67395f4618b7f1d8ee5984a0a5302a5efd1ac8e55,passed,5
@@ -20,6 +20,7 @@ files[20]{path,sha256,result,passed}:
   "packages/tools/src/schema/vite-plugin.unit.test.ts",27b3230f78effbb5cd6c39df02f1bf68bbb5d5e8f754ae25b1b46d668ca3475a,passed,7
   "packages/tools/src/sdk/bind-sdk-modules.unit.test.ts",7d4d1c6a155eb1a15f5de69fe69075207310634b5e09c1a4a08d5a0bccbf0e2a,passed,5
   "packages/tools/src/sdk/octokit.unit.test.ts",869a3e0990bf7bf1b2cfca4b2eaaece2269e79ba7929bab46ce001e321ada412,passed,3
+  "packages/tools/src/sdk/operation.unit.test.ts",4e85a0cc8b22c8c87f07f5b8d3cc5e5be6791128d14dbe6f5e6588b384e66d54,passed,1
   "packages/tools/src/trace/trace-reader.unit.test.ts",15af8879105d2828419271077e51c2f286f95571886d790c1b7dec72b40498ee,passed,5
   "packages/tools/src/trace/trace-tools.unit.test.ts",0a7da2a2b2063ebb0567c2ca9d6a97bb3898d903b1ddb2be66c4d03020a8c3e8,passed,2
   "packages/tools/tests/tooling/tools-surface.test.ts",16b134d476a2a6ac3574bd9a18feda4a9780c1cf5773e585e8167ccc4a195d32,passed,4

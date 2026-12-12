@@ -1,24 +1,28 @@
 schema: 1
 scope: "@zf/cli"
 runtime: v24.16.0/linux/arm64
-inputsSha256: d69b7d25c39175dda53c90ca08e247b3c6a7bd575a0db51dbabfef408e876d22
-files[33]{path,sha256,result,passed}:
-  "packages/cli/src/args/parser.unit.test.ts",a3742098bba2f90d6b1e037ac2d01f334a7408a576692288e49feb5173bf273d,passed,5
-  "packages/cli/src/command.unit.test.ts",829253c2236698eccbd015c47848ea6508b0d816af33afcdc81681af9d0a0110,passed,3
+inputsSha256: aec7f2a5ad521c965d42116c582f31f826b3615c9c456bbd837091e4acb213c7
+files[48]{path,sha256,result,passed}:
+  "packages/cli/src/args/parser.unit.test.ts",aa1c054b72b012615edc2ef3965410597882a688d7d490b33fa6d8e9b4e1bbfe,passed,6
+  "packages/cli/src/client/projects.unit.test.ts",e1fa47a6d003edbc7b2b7de1cb010237d0e1bff47dda04759ee0dd621a8a3282,passed,2
+  "packages/cli/src/client/request.unit.test.ts",1e3fa49376cfa0ad4673ce4503e41ef06d29390c83fd69c862e2416616cffe51,passed,3
+  "packages/cli/src/client/structure.unit.test.ts",412f342a057a2518c2d66c518e5acdad2a34304aa7ff102fcbdfcbf716248966,passed,2
+  "packages/cli/src/command.unit.test.ts",10a11745a4db76521a9e6be285291d08ead86ac0b5328b9eb2ee52d71c0c7b6b,passed,3
   "packages/cli/src/commands/auth-interaction.unit.test.ts",93e3d2a667abd5a5e0be5e0bf37d8270085510c7f1f97c5f2892f5076a51f659,passed,7
   "packages/cli/src/commands/auth-status.unit.test.ts",001e2ba20cc46ea8b5df5bdb12644147f9cb5a134a6cdf3388d14d34d0f89766,passed,3
   "packages/cli/src/commands/auth.unit.test.ts",65485a2e3e6bfc8ad88aac39165353049aa11bf3e8397fad70e4e5fbe71899fd,passed,6
   "packages/cli/src/commands/config-store.unit.test.ts",26bf6f9baacb1f99e90bf571e19c8224dd164a00abe3b1287a169bf0844c3c14,passed,4
   "packages/cli/src/commands/config.unit.test.ts",2dec702e6b31d28f503ab2c5e24c6a2c87b2bdba076b4249aa3e667970d76dfd,passed,2
   "packages/cli/src/commands/context.unit.test.ts",843d25486bffde047654dad25add8d368501fdc7b4da8edee19d4629a5ad9567,passed,1
+  "packages/cli/src/commands/docs.unit.test.ts",1dc0f36c950b3be00116618b5cea556aba888e34797c4d2173421a66cb32be9e,passed,1
   "packages/cli/src/commands/live-actors.unit.test.ts",ce9301af6a22d52291d75b8ce143230990163b9959ef3018f544098f84373fd5,passed,1
-  "packages/cli/src/commands/machine-config.unit.test.ts",0ca2c6b7ee895718397dba4aab3298629c51b6bf2c6a780300a6d30022e475c1,passed,3
+  "packages/cli/src/commands/machine-config.unit.test.ts",b2ffe8fd4015ae8a1082148e5691ed66dd631512a83caf8a2f9b405b695656f4,passed,5
   "packages/cli/src/commands/machine-tools.unit.test.ts",e88412d899040262675328be45b37e4c8f382d3c9585ea7ae14eaaa999b3b366,passed,2
   "packages/cli/src/commands/machines.unit.test.ts",314fbaba6b954816b96a785808eb8c99de5b3fa550e906be58b31e08b40b57d6,passed,2
   "packages/cli/src/commands/models.unit.test.ts",91c2e749d910d4e48bf4a4e83da999663e841f58ed08f97d75148fcc93dc08a8,passed,1
-  "packages/cli/src/commands/registry.unit.test.ts",d47803f5292ae4dbd05239ceb7e45e60049f0697abea6ff9c9f2ce7074b28134,passed,1
+  "packages/cli/src/commands/registry.unit.test.ts",249aca4b85c3a230427753321f1676ab99f522ab5b592b3cc485dd3bbcf436da,passed,1
   "packages/cli/src/commands/run-options.unit.test.ts",e9e77430874dbbb00dbfe425c9c29c2edc8e49f38583a5fb0743646d4a5c13b3,passed,2
-  "packages/cli/src/commands/run-runtime.unit.test.ts",a58957791e7c91676437d3379de35d16b228a97faab70ab0df241ab8e9587209,passed,2
+  "packages/cli/src/commands/run-runtime.unit.test.ts",09b53511170667b1c012ba4ee4e3ca3c2e7771843c3cd504270592b4653af2fd,passed,2
   "packages/cli/src/commands/run.unit.test.ts",23b766fc5249098d7c4dac49e16db4e38b44e7ecf4f3224cc3ec153645ec77b6,passed,8
   "packages/cli/src/commands/runs-details.unit.test.ts",26659b9859dddcad806cf38b0cb48ba13b4f103abf21f2296e79d19b27460896,passed,1
   "packages/cli/src/commands/runs-format.unit.test.ts",f2c0e66b398bdc915d476616182bef3ee0e68da6aa171da595daf75f8f8a01a3,passed,3
@@ -32,7 +36,18 @@ files[33]{path,sha256,result,passed}:
   "packages/cli/src/graph/renderers.unit.test.ts",e2a624281cc8d1b80aa2a1f61cd57c979c50f9b41b49c0bf793c7a288cfbd8b5,passed,1
   "packages/cli/src/graph/simulate.unit.test.ts",b25178300e1270e3d5f7b5ed6c7b09b816f259b22df8803c25b4a30cc919db5a,passed,2
   "packages/cli/src/graph/xstate-graph.unit.test.ts",b63f3c65fa7249d60f23dc5e4ab7e1d45941ade8c8b0c2fda8dd932af6b3b7ea,passed,5
+  "packages/cli/src/host/attachment.unit.test.ts",0ecabcc44aeaae493f8b8b0ffdaaf4e21d50cb8a2f4b8377e87c8feb44fd1c2c,passed,2
+  "packages/cli/src/host/polling.unit.test.ts",4bafbbd8d2171ab2921f647d5c8e9e78b1bf2f7450d61aa0f60ed97d46d2e703,passed,1
   "packages/cli/src/loader/module-hooks.unit.test.ts",af5a148440c52afbbf2318b26c3a5138dbe91939a9e11933a57f7dd8539d2fab,passed,1
   "packages/cli/src/loader/ts-loader.unit.test.ts",b80d0bf58dcb05bad1bef70ce87189cc62f10043836551bd48a5138efa134c81,passed,3
   "packages/cli/src/output/presenter.unit.test.ts",70138b8092d1067bf78faedff0cfebb51fd6b5c4444debceebcb3edf6927ff5f,passed,2
+  "packages/cli/tests/clients/agent.test.ts",b3fb8c9ba39210dce4f552e728218d9dc5b4f49da456a6d12834399e1f10d2d7,passed,3
+  "packages/cli/tests/clients/cli.test.ts",e3057180c35c0e8e17e8018960671530fc3494720cdb1b189ccecca60d787013,passed,5
+  "packages/cli/tests/clients/structure.test.ts",f431f720af2151df40c47abf3071c601d21c4679d39ada80cbdcd52cd24a98d1,passed,2
   "packages/cli/tests/commands/cli-workflows.test.ts",d71a63911e49741a4c3e6c03609929d40ba0d7776902b9a524b8a477e1283d73,passed,9
+  "packages/cli/tests/host/active-delivery.test.ts",338263a0ac3b98408aa6d1f1267b09a7f101a54511a736ac312864e0af3ef97b,passed,3
+  "packages/cli/tests/host/controls.test.ts",b12ec03dabb341c0a9d1d7924da7aac52398e0583c02ba53dc502801d6d55c33,passed,4
+  "packages/cli/tests/host/execution.test.ts",7e8d77c789e65102f9d08d81103f86cbb7d284f567639712d573fd96810b0897,passed,11
+  "packages/cli/tests/host/inspection.test.ts",2c4f994e16e13af204d76e3d030f0cc700f37c8f69ce145e911e1dbafc6118da,passed,1
+  "packages/cli/tests/host/project-host.test.ts",9fe54a074a2d591c46a4f4d9aa32587c4ed5965c02c9f3e197d6da7caf9f48b2,passed,4
+  "packages/cli/tests/host/scope-run.test.ts",065fe334aa64ecb60253209d475d2d05482142c7fc6cd795e04a4f910c868966,passed,4

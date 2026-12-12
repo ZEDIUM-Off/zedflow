@@ -1,13 +1,16 @@
 schema: 1
 scope: "@zf/zf-agent"
 runtime: v24.16.0/linux/arm64
-inputsSha256: 3857b7a420979cb2e79946d123495ba1c5c6ca436618fecea7640943f22bb1b5
-files[12]{path,sha256,result,passed}:
+inputsSha256: c91265e3d3540743cef2e31ac61b7031319903e8cdb0b7c8ddfcaff94d906df6
+files[15]{path,sha256,result,passed}:
   "packages/machines/zf-agent/src/budgets.unit.test.ts",854f4e8b105a46acf6aff0db02c7dbff424a661556f78e2cb64a3cbad5911da1,passed,2
-  "packages/machines/zf-agent/src/config.unit.test.ts",fc53ceadbf91a9844bf9b86a6de040f1c23495d47fba0ab2dd1b0cdd71e5a680,passed,2
+  "packages/machines/zf-agent/src/client.unit.test.ts",1caa28ba02746925042ede8f443303ee6fe1fef6311d7aa7e003afc3e235da0b,passed,5
+  "packages/machines/zf-agent/src/config.unit.test.ts",6054d05ea452c952a64267a501cae691af4c145d78100a9eea2ca716780785c9,passed,4
   "packages/machines/zf-agent/src/helpers.unit.test.ts",1d9e664d95fabd5882c7aa4c01bf6999ce3020bc946df18b6c4235932d64c85b,passed,3
   "packages/machines/zf-agent/src/machine.unit.test.ts",975b53ecf3f87ede9544c617770158f6579a44ed58a608c1ec59ef9013d8ec39,passed,8
-  "packages/machines/zf-agent/src/transitions.unit.test.ts",6a5ff5034fce0ee9a9bcfef34bca005c7182b5ed59b206c6e02b46aa57e039e9,passed,6
+  "packages/machines/zf-agent/src/model-policy.unit.test.ts",844084ecba19fa1d695bdaf90dc704bbc91f89796068d698c97b86d8adc623f4,passed,3
+  "packages/machines/zf-agent/src/setup.unit.test.ts",6ac865478a42803d81ec3041cb9831df08bcc5a8df324b6e8fcaad9567e5ca36,passed,1
+  "packages/machines/zf-agent/src/transitions.unit.test.ts",0ff30343a7301df1e5b53331522caec24a37a3293a319407f2e9966a056f0d3e,passed,6
   "packages/machines/zf-agent/src/turn-helpers.unit.test.ts",f9a06d73e487451c92eca5c5793b7cf7fa4f4ea241639f05b4d3c952f3449b2f,passed,5
   "packages/machines/zf-agent/tests/agent/agent-budgets.test.ts",29d8fa3a3fffe7df342fa12f7bce8c8afc7e7873c0689787ca8296c7e3d51293,passed,4
   "packages/machines/zf-agent/tests/agent/agent-composition.test.ts",8a80b8e3a370dd94928ee8bcd7244354b69d4d53bd04a7c0cdd0c201b6d43397,passed,3
