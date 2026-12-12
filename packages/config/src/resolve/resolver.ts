@@ -17,6 +17,7 @@ export interface CascadeLayer {
 export interface ResolveInput<TOutput> {
   readonly schema: ZodType<TOutput>;
   readonly machineId?: string | undefined;
+  readonly schemaModelExplicit?: boolean | undefined;
   readonly schemaDefaults?: Readonly<Record<string, unknown>> | undefined;
   readonly globalConfig?: ZedflowConfigInput | undefined;
   readonly globalSource?: string | undefined;
@@ -35,7 +36,13 @@ const stripConfigSections = (config?: ZedflowConfigInput): Record<string, unknow
   if (!config) {
     return undefined;
   }
-  const { machines: _machines, machineConfigs: _machineConfigs, defaults, ...rest } = config;
+  const {
+    projects: _projects,
+    machines: _machines,
+    machineConfigs: _machineConfigs,
+    defaults,
+    ...rest
+  } = config;
   return defaults ? mergeRecords(defaults, rest) : rest;
 };
 
@@ -76,6 +83,28 @@ const buildCascadeLayers = <TOutput>(input: ResolveInput<TOutput>): readonly Cas
   ];
 };
 
+const modelOriginKey = (name: string, value: unknown): string =>
+  typeof value === 'object' ? `${name}.provider` : name;
+
+const applyModelDefault = (
+  merged: Record<string, unknown>,
+  tracker: ProvenanceTracker,
+  schemaModelExplicit = false,
+): void => {
+  const origin = tracker.get(modelOriginKey('model', merged['model']));
+  if (
+    merged['defaultModel'] === undefined ||
+    (merged['model'] !== undefined && (schemaModelExplicit || origin?.level !== 'schema-default'))
+  ) {
+    return;
+  }
+  merged['model'] = merged['defaultModel'];
+  const source = tracker.get(modelOriginKey('defaultModel', merged['defaultModel']));
+  if (source) {
+    tracker.record({ model: merged['model'] }, source);
+  }
+};
+
 export class ConfigResolver {
   readonly #title: string;
 
@@ -93,6 +122,7 @@ export class ConfigResolver {
       merged = mergeRecords(merged, layer.values);
       tracker.record(layer.values, layer.origin);
     }
+    applyModelDefault(merged, tracker, input.schemaModelExplicit);
     const parsed = input.schema.safeParse(merged);
     if (!parsed.success) {
       throw this.#validationError(parsed.error, tracker);

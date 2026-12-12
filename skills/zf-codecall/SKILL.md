@@ -10,3 +10,4 @@ description: Write or repair a Zedflow codeCall program, recover a workspace or 
 - [Inspect an interrupted call](../../docs/domains/agents/recovery.md).
 - [Write a program](../../docs/domains/agents/runtime.md).
 - [Test or restore code after compaction](../../docs/domains/agents/workspace.md).
+- [Inspect other executions from CodeCall](../../docs/domains/agents/meta-agents.md).

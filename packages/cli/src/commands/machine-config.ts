@@ -1,5 +1,5 @@
-import { mergeRecords, parseWithSchema } from '@zf/config';
-import { agentConfigSchema } from '@zf/machines';
+import { mergeRecords, parseWithSchema, type ResolveInput } from '@zf/config';
+import { agentConfigSchema } from '@zf/machines/agent';
 import type { AnyActorLogic } from 'xstate';
 import { z, type ZodType } from 'zod';
 import type { DiscoveredMachine } from '../discovery/catalog.ts';
@@ -7,6 +7,7 @@ import { isRecord } from '../loader/ts-loader.ts';
 
 export interface MachineConfigContract {
   readonly schema: ZodType;
+  readonly modelExplicit?: boolean;
   readonly defaults: Readonly<Record<string, unknown>>;
 }
 
@@ -53,9 +54,20 @@ const readLogicConfigContract = (
     return withSchemaDefaults({ schema: logic['configSchema'], defaults: {} });
   }
   if (isRecord(logic) && isRecord(logic['agentConfig'])) {
-    return { schema: agentConfigSchema, defaults: logic['agentConfig'] };
+    return {
+      schema: agentConfigSchema,
+      defaults: logic['agentConfig'],
+      modelExplicit: logic['agentModelExplicit'] === true,
+    };
   }
   return undefined;
+};
+
+export const readMachineResolutionDefaults = (
+  entry: DiscoveredMachine | undefined,
+): Pick<ResolveInput<unknown>, 'schemaDefaults' | 'schemaModelExplicit'> => {
+  const contract = readMachineConfigContract(entry);
+  return { schemaDefaults: contract?.defaults, schemaModelExplicit: contract?.modelExplicit };
 };
 
 export const parseMachineConfig = (
@@ -87,3 +99,5 @@ export const instantiateMachine = (
   }
   return logic;
 };
+
+export { bindMachineCatalog } from './machine-model-catalog.ts';

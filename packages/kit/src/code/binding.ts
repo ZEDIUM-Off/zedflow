@@ -25,5 +25,12 @@ export const bindCodeCall = (
   if (service && !host) {
     return service;
   }
-  return configureCodeCall({ ...host, ...local });
+  return configureCodeCall({
+    ...host,
+    ...local,
+    validateModel: (ref) => {
+      host?.validateModel?.(ref);
+      local.validateModel?.(ref);
+    },
+  });
 };

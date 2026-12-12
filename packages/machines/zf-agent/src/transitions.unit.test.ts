@@ -97,7 +97,7 @@ describe('model and tool completion transitions', () => {
       ).target,
     ).toBe('executingTools');
     expect(handleModelDone({ ...ctx, queuedSteering: ['Pivot'] }, modelResult())).toMatchObject({
-      target: 'callingModel',
+      target: 'checkingModel',
       reenter: true,
     });
     expect(
@@ -123,7 +123,7 @@ describe('model and tool completion transitions', () => {
     };
     expect(handleToolDone(base, out)).toMatchObject({ target: 'executingTools', reenter: true });
     expect(handleToolDone({ ...base, queuedSteering: ['Stop reading'] }, out)).toMatchObject({
-      target: 'callingModel',
+      target: 'checkingModel',
       context: { pendingToolCalls: [], queuedSteering: [], toolCallsExecuted: 1 },
     });
     expect(
@@ -131,6 +131,6 @@ describe('model and tool completion transitions', () => {
         { ...base, pendingToolCalls: [{ id: 'tc-1', name: 'read', arguments: {} }] },
         out,
       ).target,
-    ).toBe('callingModel');
+    ).toBe('checkingModel');
   });
 });

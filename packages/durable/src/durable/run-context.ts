@@ -17,6 +17,7 @@ import {
 import type { JsonlTraceSink } from '../trace/jsonl-sink.ts';
 import type { HostDurableAdapter } from './adapter.ts';
 import { RunCheckpointWriter } from './run-checkpoint-writer.ts';
+import { LiveRun } from './live-run.ts';
 import { checkExternalEvent } from './event-check.ts';
 import { CHILD_SETTLED_EVENT } from './child-session.ts';
 import type { DurableEffectJournal } from './effect-journal.ts';
@@ -35,6 +36,7 @@ export interface DurableRunContextOptions<TLogic extends AnyActorLogic> {
   readonly store: DurableRunStore;
   readonly journal?: DurableEffectJournal;
   readonly waitForTimers: boolean;
+  readonly liveEventCapacity?: number;
   readonly onSnapshot?: (snapshot: DurableSnapshot<TLogic>) => void;
 }
 
@@ -82,6 +84,7 @@ export class DurableRunContext<TLogic extends AnyActorLogic> {
   public readonly durable: DurableExecution<TLogic>;
   public readonly adapter: HostDurableAdapter<TLogic>;
   public readonly waitForTimers: boolean;
+  public readonly live: LiveRun<TLogic>;
   readonly #traceSink: JsonlTraceSink;
   readonly #store: DurableRunStore;
   readonly #journal: DurableEffectJournal | undefined;
@@ -93,6 +96,11 @@ export class DurableRunContext<TLogic extends AnyActorLogic> {
     this.durable = options.durable;
     this.adapter = options.adapter;
     this.waitForTimers = options.waitForTimers;
+    this.live = new LiveRun(
+      options.liveEventCapacity ?? 128,
+      (token) => this.adapter.events.push(token),
+      () => this.adapter.abort(),
+    );
     this.#traceSink = options.traceSink;
     this.#store = options.store;
     this.#journal = options.journal;
@@ -190,8 +198,14 @@ export class DurableRunContext<TLogic extends AnyActorLogic> {
 
   public async dispose(): Promise<void> {
     this.adapter.timers.dispose();
-    await this.adapter.children?.dispose();
-    await this.#journal?.flush();
-    await this.#traceSink.flush();
+    try {
+      await this.adapter.children?.dispose();
+    } finally {
+      try {
+        await this.#journal?.flush({ close: true });
+      } finally {
+        await this.#traceSink.flush();
+      }
+    }
   }
 }

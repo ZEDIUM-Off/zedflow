@@ -13,6 +13,7 @@ import {
   committableError,
   resolveOccurrenceKey,
   settleInterruptedEntry,
+  settleIfPresent,
 } from './effect-journal-helpers.ts';
 import {
   type EffectPolicyResolution,
@@ -45,17 +46,6 @@ export interface DurableEffectJournalOptions {
 const DEFAULT_RESTART_LIMIT = 5;
 const DEFAULT_PERSIST_WITHIN_MS = 1_000;
 
-const settleIfPresent = async (
-  entry: EffectJournalEntry | undefined,
-  patch: Partial<EffectJournalEntry>,
-  persist: (next: EffectJournalEntry) => Promise<void>,
-  now: () => number,
-): Promise<void> => {
-  if (entry !== undefined) {
-    await persist(patchEntry(entry, patch, now));
-  }
-};
-
 export class DurableEffectJournal {
   readonly #runId: string;
   readonly #backend: CheckpointBackend;
@@ -85,13 +75,16 @@ export class DurableEffectJournal {
     }
   }
 
-  public async flush(): Promise<void> {
+  /** Closing fences late effect/output writes before the owning run releases its lock. */
+  public async flush(options: { readonly close?: boolean } = {}): Promise<void> {
+    const writes: Promise<void>[] = [];
     for (const key of this.#partialFlusher.drain()) {
       if (this.#entries[key] !== undefined) {
-        await this.#persist({ kind: 'entry', entry: this.#entries[key] });
+        writes.push(this.#persist({ kind: 'entry', entry: this.#entries[key] }));
       }
     }
-    await this.#writer.flush();
+    writes.push(options.close === true ? this.#writer.close() : this.#writer.flush());
+    await Promise.all(writes);
   }
 
   public snapshot(): EffectJournalState {
@@ -184,7 +177,7 @@ export class DurableEffectJournal {
       this.#persist({ kind: 'entry', entry });
     const unsubscribe = subscribeToolOutput(actor, (chunk) => {
       const cur = getCur();
-      if (cur?.status === 'in_flight') {
+      if (cur?.status === 'in_flight' && !this.#writer.isClosed) {
         const partialOutput = `${cur.partialOutput}${chunk}`;
         this.#entries[effectKey] = patchEntry(cur, { partialOutput }, this.#now);
         this.#partialFlusher.schedule(effectKey);
@@ -204,6 +197,9 @@ export class DurableEffectJournal {
   }
 
   #persist(event: EffectJournalEvent): Promise<void> {
+    if (this.#writer.isClosed) {
+      return Promise.resolve();
+    }
     if (event.kind === 'entry') {
       this.#entries[event.entry.key] = event.entry;
       this.#partialFlusher.clear(event.entry.key);

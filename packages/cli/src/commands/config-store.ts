@@ -10,7 +10,7 @@ import { parseCliArgs, type ParsedCliArgs } from '../args/parser.ts';
 import { type DiscoveredMachine, MachineCatalog } from '../discovery/catalog.ts';
 import { TsModuleLoader } from '../loader/ts-loader.ts';
 import type { CliContext } from './context.ts';
-import { parseMachineConfig, readMachineConfigContract } from './machine-config.ts';
+import { parseMachineConfig, readMachineResolutionDefaults } from './machine-config.ts';
 import { buildCliOverrides } from './run-options.ts';
 
 const resolvedConfigSchema = z.record(z.string(), z.unknown());
@@ -90,7 +90,7 @@ export class ConfigDocumentStore {
     const resolved = this.#resolver.resolve({
       schema: resolvedConfigSchema,
       machineId: entry?.id,
-      schemaDefaults: readMachineConfigContract(entry)?.defaults,
+      ...readMachineResolutionDefaults(entry),
       globalConfig,
       globalSource,
       projectConfig,

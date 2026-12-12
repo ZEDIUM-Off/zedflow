@@ -1,4 +1,15 @@
+import { BOOLEAN_FLAG_MAP, INT_FLAG_MAP, STRING_FLAG_MAP } from './flags.ts';
 export interface CliFlags {
+  readonly connect?: string;
+  readonly socket?: string;
+  readonly attach?: string;
+  readonly project?: string;
+  readonly cursor?: string;
+  readonly input?: string;
+  readonly structure?: boolean;
+  readonly zcp?: boolean;
+  readonly allowStart?: boolean;
+  readonly allowControl?: boolean;
   readonly cwd?: string;
   readonly globalDir?: string;
   readonly json: boolean;
@@ -35,67 +46,6 @@ export interface ParsedCliArgs {
   readonly positionals: readonly string[];
   readonly flags: CliFlags;
 }
-
-type StringFlagKey =
-  | 'cwd'
-  | 'globalDir'
-  | 'resume'
-  | 'dir'
-  | 'prompt'
-  | 'event'
-  | 'config'
-  | 'model'
-  | 'thinking'
-  | 'tools'
-  | 'format'
-  | 'scope'
-  | 'key'
-  | 'provider'
-  | 'requestId'
-  | 'machine'
-  | 'profile'
-  | 'status';
-
-type BooleanFlagKey = 'json' | 'help' | 'ephemeral' | 'trace' | 'oauth' | 'flat';
-
-type IntFlagKey = 'maxStates' | 'restartLimit' | 'limit';
-
-const STRING_FLAG_MAP: Readonly<Record<string, StringFlagKey>> = {
-  '--cwd': 'cwd',
-  '--global-dir': 'globalDir',
-  '--resume': 'resume',
-  '--dir': 'dir',
-  '--prompt': 'prompt',
-  '--event': 'event',
-  '--config': 'config',
-  '--model': 'model',
-  '--thinking': 'thinking',
-  '--tools': 'tools',
-  '--format': 'format',
-  '--scope': 'scope',
-  '--key': 'key',
-  '--provider': 'provider',
-  '--request-id': 'requestId',
-  '--machine': 'machine',
-  '--profile': 'profile',
-  '--status': 'status',
-};
-
-const BOOLEAN_FLAG_MAP: Readonly<Record<string, BooleanFlagKey>> = {
-  '--json': 'json',
-  '--help': 'help',
-  '-h': 'help',
-  '--ephemeral': 'ephemeral',
-  '--trace': 'trace',
-  '--oauth': 'oauth',
-  '--flat': 'flat',
-};
-
-const INT_FLAG_MAP: Readonly<Record<string, IntFlagKey>> = {
-  '--max-states': 'maxStates',
-  '--restart-limit': 'restartLimit',
-  '--limit': 'limit',
-};
 
 type MutableFlags = {
   -readonly [K in keyof CliFlags]: K extends 'sets' ? string[] : CliFlags[K];

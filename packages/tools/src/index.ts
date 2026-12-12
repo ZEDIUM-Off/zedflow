@@ -1,6 +1,6 @@
 export { compileCode, formatSource } from './compiler/index.ts';
 export type { CompileCodeInput } from './compiler/index.ts';
-export { bindSdkModules } from './sdk/index.ts';
+export { bindSdkModules, sdkOperation } from './sdk/index.ts';
 export { runCode, SafeExecutionError } from './execution/index.ts';
 export type { CodeExecutionOptions } from './execution/index.ts';
 export {

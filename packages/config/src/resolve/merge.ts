@@ -1,3 +1,6 @@
+import { parseWithSchema } from '../schema/errors.ts';
+import { intersectModelCatalogConfig, modelCatalogSchema } from '../schema/model-policy.ts';
+
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -41,7 +44,17 @@ export const mergeRecords = (
 ): Record<string, unknown> => {
   const merged: Record<string, unknown> = { ...base };
   for (const [key, value] of Object.entries(override)) {
-    merged[key] = mergeField(merged[key], value);
+    merged[key] =
+      key === 'modelCatalog' && value !== undefined
+        ? intersectModelCatalogConfig(
+            merged[key] === undefined
+              ? undefined
+              : parseWithSchema(modelCatalogSchema, merged[key]),
+            parseWithSchema(modelCatalogSchema, value),
+          )
+        : key === 'modelSelection' && merged[key] === 'fixed'
+          ? 'fixed'
+          : mergeField(merged[key], value);
   }
   return merged;
 };

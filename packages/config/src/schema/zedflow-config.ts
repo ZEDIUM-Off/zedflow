@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import {
+  modelCatalogSchema,
+  modelSelectionSchema,
+  type ModelCatalogConfig,
+  type ModelSelection,
+} from './model-policy.ts';
 import { type ConfigIssueContext, parseWithSchema } from './errors.ts';
 
 export const machineIdSchema = z
@@ -51,11 +57,15 @@ export const registeredMachineLikeSchema = z.custom<RegisteredMachineLike>(
 export const zedflowConfigSchema = z
   .object({
     model: z.union([modelRefSchema, z.string().min(1)]).optional(),
+    defaultModel: z.union([modelRefSchema, z.string().min(1)]).optional(),
+    modelCatalog: modelCatalogSchema.optional(),
+    modelSelection: modelSelectionSchema.optional(),
     thinking: thinkingLevelSchema.optional(),
     durable: durableSettingsSchema.optional(),
     authProfile: z.string().min(1).optional(),
     auth: authProfileMapSchema.optional(),
     defaults: z.record(z.string(), z.unknown()).optional(),
+    projects: z.record(machineIdSchema, z.string().trim().min(1)).optional(),
     machines: z.record(machineIdSchema, registeredMachineLikeSchema).optional(),
     machineConfigs: z.record(machineIdSchema, z.record(z.string(), z.unknown())).optional(),
   })
@@ -68,23 +78,37 @@ export type DurableSettingsInput = z.input<typeof durableSettingsSchema>;
 export type AuthProfileMap = z.output<typeof authProfileMapSchema>;
 
 export interface ZedflowConfig {
+  /** Explicit initial selection; legacy model settings remain runtime-selectable. */
   readonly model?: ModelRef | string | undefined;
+  /** Used when no explicit model was selected; overrides the built-in agent default. */
+  readonly defaultModel?: ModelRef | string | undefined;
+  readonly modelCatalog?: ModelCatalogConfig | undefined;
+  readonly modelSelection?: ModelSelection | undefined;
   readonly thinking?: ThinkingLevel | undefined;
   readonly durable?: DurableSettings | undefined;
   readonly authProfile?: string | undefined;
   readonly auth?: AuthProfileMap | undefined;
   readonly defaults?: Readonly<Record<string, unknown>> | undefined;
+  /** Global host registry. Paths resolve against the global directory. */
+  readonly projects?: Readonly<Record<string, string>> | undefined;
   readonly machines?: Readonly<Record<string, RegisteredMachineLike>> | undefined;
   readonly machineConfigs?: Readonly<Record<string, Readonly<Record<string, unknown>>>> | undefined;
 }
 
 export interface ZedflowConfigInput {
+  /** Explicit initial selection; legacy model settings remain runtime-selectable. */
   readonly model?: ModelRef | string | undefined;
+  /** Used when no explicit model was selected; overrides the built-in agent default. */
+  readonly defaultModel?: ModelRef | string | undefined;
+  readonly modelCatalog?: ModelCatalogConfig | undefined;
+  readonly modelSelection?: ModelSelection | undefined;
   readonly thinking?: ThinkingLevel | undefined;
   readonly durable?: DurableSettingsInput | undefined;
   readonly authProfile?: string | undefined;
   readonly auth?: AuthProfileMap | undefined;
   readonly defaults?: Readonly<Record<string, unknown>> | undefined;
+  /** Global host registry. Paths resolve against the global directory. */
+  readonly projects?: Readonly<Record<string, string>> | undefined;
   readonly machines?: Readonly<Record<string, RegisteredMachineLike>> | undefined;
   readonly machineConfigs?: Readonly<Record<string, Readonly<Record<string, unknown>>>> | undefined;
 }

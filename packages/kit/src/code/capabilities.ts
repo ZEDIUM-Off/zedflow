@@ -1,3 +1,4 @@
+import { isModelEnabled } from '@zf/ai';
 import { setTimeout as wait } from 'node:timers/promises';
 import { type AnyActorLogic, createActor, StateMachine, toPromise } from 'xstate';
 import { type CodemodeTool, schemaToType } from '@zf/tools';
@@ -123,8 +124,14 @@ const kitBindings = (ctx: CodeContext): Binding[] =>
         declaration: `export function ${name}(input:${input}):Promise<${op.result}>;`,
         call: {
           name: `__kit_${name}`,
-          execute: (args, { signal }) =>
-            runActor(logic, op.input.parse(args), signal).then(publicResult),
+          execute: (args, { signal }) => {
+            const parsed = op.input.parse(args);
+            if (!isModelEnabled(parsed.modelRef, ctx.input.modelCatalog)) {
+              throw new Error('Model is disabled by the agent catalog');
+            }
+            ctx.options.validateModel?.(parsed.modelRef);
+            return runActor(logic, parsed, signal).then(publicResult);
+          },
         },
       },
     ];

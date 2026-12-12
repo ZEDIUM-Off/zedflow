@@ -1,3 +1,4 @@
+import { operationFor } from './operation.ts';
 import { type BoundMember, internalName, methodExpression } from './binding.ts';
 import type { ModuleSurface } from './octokit.ts';
 import { assertJsonInput, assertPlainObject, encodeWire } from './wire.ts';
@@ -12,12 +13,21 @@ const unavailable = new Set([
   'defaults',
 ]);
 
+const singleArgument = (args: readonly unknown[]): unknown => {
+  if (args.length !== 1) {
+    throw new Error('Expected one argument');
+  }
+  return args[0];
+};
+
 const functionMember = (path: readonly string[], fn: Function, receiver: object): BoundMember => {
   const name = internalName(path);
+  const operation = operationFor(fn);
   return {
     path: path.join('.'),
-    signature: '(...args: SdkJson[]) => Promise<unknown>',
+    signature: operation?.signature ?? '(...args: SdkJson[]) => Promise<unknown>',
     description:
+      operation?.description ??
       'Explicit host function. Runtime TypeScript parameter and result types are erased; JSON arguments only.',
     expression: methodExpression(name, true),
     tool: {
@@ -29,6 +39,9 @@ const functionMember = (path: readonly string[], fn: Function, receiver: object)
           throw new Error('SDK positional arguments must be an array');
         }
         try {
+          if (operation) {
+            return encodeWire(await operation.execute(singleArgument(args), context.signal));
+          }
           return encodeWire(await Reflect.apply(fn, receiver, args));
         } catch {
           throw new Error(`SDK call failed: ${path.join('.')}`);
