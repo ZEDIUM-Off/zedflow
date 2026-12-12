@@ -70,3 +70,5 @@ export type { TraceReadInput, TraceSummaryInput, TraceSummaryOutput } from './tr
 export type { JsonSchemaObject } from './schema/type-to-json-schema.ts';
 export { ToolSchemaExtractionError } from './schema/type-to-json-schema.ts';
 export { transformToolModuleSource, zedflowToolSchemaPlugin } from './schema/vite-plugin.ts';
+export { loadSkillsFromDir, formatSkillsForPrompt } from './skills/index.ts';
+export type { Skill } from './skills/index.ts';
