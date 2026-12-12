@@ -1,6 +1,7 @@
 import type { PublicEvent } from '@zf/client';
 import type { TuiContext } from './context.ts';
-import { jsonText } from './safe-text.ts';
+import { isAgent } from './presentation.ts';
+import { echo, receipt } from './receipts.ts';
 
 export const parseEvent = (text: string): PublicEvent => {
   const value: unknown = JSON.parse(text);
@@ -34,15 +35,30 @@ const assertSend = (context: TuiContext, event: PublicEvent): void => {
 const checkEvent = async (context: TuiContext, event: PublicEvent): Promise<void> => {
   const checked = await context.client.check?.({ ...context.target, event });
   if (checked && checked.status !== 'accepted' && checked.status !== 'unknown') {
-    throw new Error(`Event check: ${jsonText(checked)}`);
+    throw new Error(`Event check: ${event.type} ${checked.status}`);
   }
 };
 
 /** One tail per attachment context orders picker and editor sends, including their checks. */
 const queues = new WeakMap<TuiContext, Promise<void>>();
+const generations = new WeakMap<TuiContext, number>();
+
+export const invalidateSends = (context: TuiContext): void => {
+  generations.set(context, (generations.get(context) ?? 0) + 1);
+  queues.delete(context);
+};
 
 export const sendEvent = (context: TuiContext, event: PublicEvent): Promise<void> => {
-  const pending = (queues.get(context) ?? Promise.resolve()).then(() => dispatch(context, event));
+  const generation = generations.get(context);
+  const valid = (): void => {
+    if (generation !== generations.get(context)) {
+      throw new Error('Connection changed. Submit again.');
+    }
+    assertSend(context, event);
+  };
+  const pending = (queues.get(context) ?? Promise.resolve()).then(() =>
+    dispatch(context, event, valid),
+  );
   queues.set(
     context,
     pending.catch(() => {}),
@@ -50,12 +66,19 @@ export const sendEvent = (context: TuiContext, event: PublicEvent): Promise<void
   return pending;
 };
 
-const dispatch = async (context: TuiContext, event: PublicEvent): Promise<void> => {
-  assertSend(context, event);
+const dispatch = async (
+  context: TuiContext,
+  event: PublicEvent,
+  valid: () => void,
+): Promise<void> => {
+  valid();
   await checkEvent(context, event);
-  assertSend(context, event);
+  valid();
   if (['PROMPT', 'CANCEL', 'RESET'].includes(event.type)) {
     context.screen.blocks(context.extensions.reset());
+  }
+  if (isAgent(context.view())) {
+    echo(context, event);
   }
   const result = await context.client.send?.({
     ...context.target,
@@ -63,7 +86,6 @@ const dispatch = async (context: TuiContext, event: PublicEvent): Promise<void> 
     requestId: globalThis.crypto.randomUUID(),
   });
   if (!context.closed()) {
-    context.screen.blocks([{ text: `Sent ${event.type}: ${jsonText(result)}` }]);
-    context.screen.message(`Send: ${result?.status ?? 'unavailable'}`);
+    receipt(context, event, result);
   }
 };

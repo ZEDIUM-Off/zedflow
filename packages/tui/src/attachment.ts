@@ -1,4 +1,6 @@
 import { connectRun, type RunConnection, type RunUpdate, type RunView } from '@zf/client';
+import { invalidateSends } from './send.ts';
+import { jsonText } from './safe-text.ts';
 import type { TuiContext } from './context.ts';
 
 /** An attachment owns observation only. Recovery never sends a workflow event. */
@@ -69,7 +71,14 @@ export class Attachment {
     } else if (update.type === 'snapshot') {
       this.#snapshot(update.view);
     } else {
-      this.#context.screen.blocks(this.#context.extensions.event(update.event, this.view()));
+      const { screen, extensions } = this.#context;
+      const blocks = extensions.event(update.event, this.view());
+      if (screen.inspecting && !blocks.length) {
+        screen.diagnostics.push({ text: jsonText(update.event) });
+        screen.tui.requestRender();
+      } else {
+        screen.blocks(blocks);
+      }
     }
   }
 
@@ -77,10 +86,16 @@ export class Attachment {
     this.#current = view;
     this.#context.screen.view(view);
     this.#context.screen.blocks(this.#context.extensions.view(view));
+    this.#context.screen.settle(view);
+    this.#context.screen.followUps.observe(this.#context, view);
   }
 
   async #recover(dropped: number): Promise<void> {
     this.#recovering = true;
+    invalidateSends(this.#context);
+    this.#context.screen.focus();
+    this.#context.screen.transcript.interrupt();
+    this.#context.screen.followUps.pause();
     this.close();
     this.#context.screen.blocks(this.#context.extensions.reset());
     this.#context.screen.blocks([

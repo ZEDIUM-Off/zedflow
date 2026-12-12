@@ -1,7 +1,8 @@
-import { SelectList, type SelectItem } from '@earendil-works/pi-tui';
+import type { SelectItem } from '@earendil-works/pi-tui';
 import type { TuiContext } from './context.ts';
 import { safeText, errorText } from './safe-text.ts';
-import { selectTheme } from './theme.ts';
+import { inline } from './presentation.ts';
+import { ModelPicker } from './picker.ts';
 import { sendEvent } from './send.ts';
 
 export const modelItem = (value: unknown): SelectItem[] => {
@@ -25,56 +26,121 @@ const validModel = (model: string): SelectItem[] => {
   return [{ value: model, label: safeText(model) }];
 };
 
-export const selectModel = async (context: TuiContext, cursor?: string): Promise<void> => {
-  if (!context.client.query || !context.view().contract?.queries.includes('models')) {
+const rows = (items: readonly unknown[], current: string): SelectItem[] =>
+  items.flatMap((value) => {
+    const [item] = modelItem(value);
+    if (!item) {
+      return [];
+    }
+    const name = value && typeof value === 'object' && 'name' in value ? inline(value.name) : '';
+    return [
+      {
+        ...item,
+        label: `${item.value === current ? '✓ ' : ''}${item.label}`,
+        description: name.slice(0, 120),
+      },
+    ];
+  });
+
+const catalog = (context: TuiContext): NonNullable<TuiContext['client']['query']> => {
+  const query = context.client.query?.bind(context.client);
+  if (!query || !context.view().contract?.queries.includes('models')) {
     throw new Error('Model catalog is not advertised');
   }
-  const page = await context.client.query({
-    ...context.target,
-    name: 'models',
-    limit: 100,
-    ...(cursor ? { cursor } : {}),
-  });
-  if (context.closed()) {
-    return;
-  }
-  const items = page.items.flatMap(modelItem);
-  addNavigation(items, page.nextCursor, cursor);
-  if (items.length === 0) {
-    throw new Error('No enabled models');
-  }
-  openModels(context, items, page.nextCursor);
+  return query;
 };
-const addNavigation = (
-  items: SelectItem[],
-  next: string | undefined,
-  cursor: string | undefined,
-): void => {
-  if (next && next !== cursor) {
-    items.push({ value: 'next', label: 'Next page →' });
-  }
-  if (cursor) {
-    items.push({ value: 'first', label: '← First page' });
+
+const pages = async (
+  context: TuiContext,
+  current: string,
+  receive: (items: SelectItem[], loading: boolean) => boolean,
+): Promise<void> => {
+  const query = catalog(context);
+  const seen = new Set<string>();
+  let cursor: string | undefined;
+  do {
+    const page = await query({
+      ...context.target,
+      name: 'models',
+      limit: 500,
+      ...(cursor !== undefined ? { cursor } : {}),
+    });
+    if (context.closed() || !receive(rows(page.items, current), page.nextCursor !== undefined)) {
+      return;
+    }
+    cursor = page.nextCursor;
+    if (cursor !== undefined) {
+      if (seen.has(cursor) || seen.size >= 15) {
+        throw new Error('Model catalog pagination limit reached');
+      }
+      seen.add(cursor);
+    }
+  } while (cursor !== undefined);
+};
+
+export const selectModel = async (context: TuiContext, initial = ''): Promise<void> => {
+  const { screen } = context;
+  const selected = inline(context.view().data['model']);
+  const picker = new ModelPicker({
+    selected,
+    initial,
+    height: () => screen.tui.terminal.rows,
+    cancel: () => screen.focus(),
+    confirm: (model) => {
+      screen.focus();
+      void sendEvent(context, { type: 'SET_MODEL', model }).catch((error: unknown) => {
+        if (!context.closed()) {
+          screen.message(errorText(error));
+        }
+      });
+    },
+  });
+  screen.focus(picker);
+  try {
+    await populate(context, picker, selected);
+  } catch (error) {
+    if (context.closed() || screen.dialog !== picker) {
+      return;
+    }
+    screen.focus();
+    throw error;
   }
 };
 
-const openModels = (context: TuiContext, items: SelectItem[], next?: string): void => {
-  const list = new SelectList(items, 8, selectTheme);
-  const overlay = context.screen.tui.showOverlay(list, { width: '90%', maxHeight: 10 });
-  list.onCancel = () => overlay.hide();
-  list.onSelect = ({ value }) => {
-    overlay.hide();
-    const action =
-      value === 'next'
-        ? selectModel(context, next)
-        : value === 'first'
-          ? selectModel(context)
-          : sendEvent(context, { type: 'SET_MODEL', model: value });
-    void action.catch((error: unknown) => {
-      if (!context.closed()) {
-        context.screen.message(errorText(error));
-      }
-    });
-  };
-  context.screen.message('Select model: Up/Down, Enter, Escape');
+const populate = async (
+  context: TuiContext,
+  picker: ModelPicker,
+  selected: string,
+): Promise<void> => {
+  let count = 0;
+  await pages(context, selected, (items, loading) => {
+    if (context.screen.dialog !== picker) {
+      return false;
+    }
+    count += items.length;
+    if (!count && !loading) {
+      throw new Error('No enabled models');
+    }
+    picker.append(items, loading);
+    context.screen.tui.requestRender();
+    return true;
+  });
+};
+
+export const cycleModel = async (context: TuiContext, direction: number): Promise<void> => {
+  const model = inline(context.view().data['model']);
+  const items: string[] = [];
+  await pages(context, model, (page) => {
+    items.push(...page.map((item) => item.value));
+    return true;
+  });
+  if (context.closed() || context.view().data['model'] !== model) {
+    return;
+  }
+  const next = items[(items.indexOf(model) + direction + items.length) % items.length];
+  if (next && next !== model) {
+    await sendEvent(context, { type: 'SET_MODEL', model: next });
+  } else {
+    context.screen.message('No other enabled models');
+  }
 };

@@ -1,7 +1,8 @@
-import { Markdown, Text, stripTerminalSequences, type Component } from '@earendil-works/pi-tui';
+import { Markdown, Text, type Component } from '@earendil-works/pi-tui';
 import type { TuiBlock } from './types.ts';
 import { safeText } from './safe-text.ts';
-import { markdownTheme } from './theme.ts';
+import { getMarkdownTheme } from '@earendil-works/pi-coding-agent';
+import { styledLine } from './rich-text.ts';
 
 /** Sanitize both sides of Markdown parsing: entities and links can introduce controls too. */
 export class TextBlock implements Component {
@@ -12,7 +13,7 @@ export class TextBlock implements Component {
     this.#text = safeText(block.text);
     this.#component =
       block.format === 'markdown'
-        ? new Markdown(this.#text, 0, 0, markdownTheme)
+        ? new Markdown(this.#text, 0, 0, getMarkdownTheme())
         : new Text(this.#text, 0, 0);
   }
 
@@ -22,7 +23,7 @@ export class TextBlock implements Component {
   }
 
   public render(width: number): readonly string[] {
-    return this.#component.render(width).map((line) => safeText(stripTerminalSequences(line)));
+    return this.#component.render(width).map(styledLine);
   }
 
   public invalidate(): void {

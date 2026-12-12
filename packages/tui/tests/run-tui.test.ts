@@ -51,6 +51,8 @@ describe('runTui public terminal application', () => {
     expect(app.state.sent[1]?.event).toEqual(app.state.sent[0]?.event);
     expect(exited).toBe(false);
     app.input('\u0003');
+    expect(app.terminal.state.stops).toBe(0);
+    app.input('\u0003');
     await app.done;
     expect(app.state.sent.some(({ event }) => event.type === 'STOP')).toBe(false);
     expect(app.state.disconnects).toBe(1);
@@ -66,7 +68,12 @@ describe('runTui public terminal application', () => {
     await flush();
     app.submit('/steer change direction');
     await flush();
+    app.emit({
+      type: 'snapshot',
+      view: { ...agentView(), version: 2, state: { turn: 'callingModel' } },
+    });
     app.input('\u001b');
+    app.emit({ type: 'snapshot', view: { ...agentView(), version: 3 } });
     await flush();
     app.submit('/reset');
     await flush();
@@ -119,7 +126,7 @@ describe('runTui public terminal application', () => {
     await flush();
     expect(app.terminal.screen.text()).toContain('Final answer');
     expect(app.terminal.screen.text()).not.toContain('Hello world');
-    expect(app.terminal.output.join('')).toContain('Progress:');
+    expect(app.terminal.output.join('')).toContain('CodeCall');
     expect(agentExtension.match?.contract).toEqual({ id: 'agent', version: 1 });
   });
 
@@ -145,6 +152,9 @@ describe('runTui public terminal application', () => {
     app.input('\u001b[1;5F');
     await flush();
     expect(app.terminal.screen.text()).toContain('entry-249');
+    expect(app.terminal.screen.text()).not.toContain('State:');
+    app.submit('/inspect');
+    await flush();
     expect(app.terminal.screen.text()).toContain('State:');
   });
 
@@ -238,6 +248,8 @@ describe('runTui public terminal application', () => {
     await flush();
     expect(app.state.subscriptions).toBe(2);
     expect(app.state.disconnects).toBe(1);
+    app.submit('/state');
+    await flush();
     expect(app.terminal.screen.text()).toContain('recovered');
     expect(app.terminal.screen.text().replaceAll('\n', ' ')).toContain('cannot be reconstructed');
     app.abort.abort();

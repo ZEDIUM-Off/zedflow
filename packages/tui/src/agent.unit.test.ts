@@ -17,7 +17,7 @@ describe('agentExtension transient replies', () => {
       append: true,
     });
     expect(
-      renderer.view?.({ ...view, data: { ...view.data, lastReply: 'final', turnCount: 1 } })[1],
+      renderer.view?.({ ...view, data: { ...view.data, lastReply: 'final', turnCount: 1 } })[0],
     ).toMatchObject({ key: first?.key, text: 'final' });
   });
 
@@ -31,7 +31,7 @@ describe('agentExtension transient replies', () => {
     expect(after?.key).not.toBe(before?.key);
     expect(after?.append).toBe(false);
     expect(
-      renderer.view?.({ ...view, data: { ...view.data, lastReply: 'final', turnCount: 1 } })[1],
+      renderer.view?.({ ...view, data: { ...view.data, lastReply: 'final', turnCount: 1 } })[0],
     ).toMatchObject({ key: after?.key, text: 'final' });
   });
 

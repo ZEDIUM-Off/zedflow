@@ -266,6 +266,8 @@ describe('runTui capability and cleanup boundaries', () => {
     fake.emit({ type: 'snapshot', view: { ...agentView(), version: 4, state: 'newest' } });
     fake.emit({ type: 'snapshot', view: { ...agentView(), version: 2, state: 'stale' } });
     await flush();
+    app.submit('/state');
+    await flush();
     expect(app.terminal.screen.text()).toContain('newest');
     expect(app.terminal.screen.text()).not.toContain('stale');
   });
@@ -321,8 +323,7 @@ it('follows opaque model menu cursors without sending a page action as an event'
   await flush();
   app.submit('/model');
   await flush();
-  app.terminal.state.input?.('\u001b[B');
-  app.terminal.state.input?.('\r');
+  app.terminal.state.input?.('second');
   await flush();
   expect(fake.state.sent).toEqual([]);
   expect(app.terminal.screen.text()).toContain('a/second');
@@ -331,7 +332,7 @@ it('follows opaque model menu cursors without sending a page action as an event'
   expect(fake.state.sent[0]?.event).toEqual({ type: 'SET_MODEL', model: 'a/second' });
 });
 
-it('Ctrl+C detaches even with the model overlay open', async () => {
+it('Ctrl+C closes the model dialog and Ctrl+D then detaches', async () => {
   const fake = fakeClient();
   const app = session(fake.client);
   await flush();
@@ -339,6 +340,9 @@ it('Ctrl+C detaches even with the model overlay open', async () => {
   await flush();
   expect(app.terminal.screen.text()).toContain('fake/two');
   app.terminal.state.input?.('\u0003');
+  await flush();
+  expect(app.terminal.screen.text()).not.toContain('fake/two');
+  app.terminal.state.input?.('\u0004');
   await app.done;
   expect(app.terminal.state.stops).toBe(1);
   expect(fake.state.sent).toEqual([]);

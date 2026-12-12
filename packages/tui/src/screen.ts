@@ -1,6 +1,6 @@
 import {
   Container,
-  Editor,
+  type Editor,
   ScrollView,
   Text,
   TuiAltScreen,
@@ -8,87 +8,148 @@ import {
   type Terminal,
 } from '@earendil-works/pi-tui';
 import type { RunView } from '@zf/client';
-import type { TuiBlock } from './types.ts';
-import { TextBlock } from './text-block.ts';
-import { editorTheme } from './theme.ts';
+import type { TuiBlock, TuiOptions, TuiPanel } from './types.ts';
+import { Transcript } from './transcript.ts';
 import { jsonText, safeText } from './safe-text.ts';
+import { border, createEditor, genericEditor } from './editor.ts';
+import { footer } from './footer.ts';
+import { isAgent, inTurn, prepareTheme, startup, thinking } from './presentation.ts';
+import { FollowUps } from './follow-ups.ts';
+import { Activity } from './activity.ts';
 
 const summary = (view: RunView): string =>
-  view.contract?.id === 'agent' && view.contract.version === 1
-    ? `Model: ${jsonText(view.data['model'])} | Usage: ${jsonText(view.data['usage']).replaceAll('\n', '')}`
-    : `Events: ${view.events.join(', ') || '(read only)'}`;
+  safeText(
+    `${view.machineId} / ${view.runId} | ${view.status} | actor: ${view.actorStatus ?? 'unknown'} | v${view.version}\nState: ${jsonText(view.state)}\nEvents: ${view.events.join(', ') || '(read only)'}`,
+  );
 
 const layout = (screen: Screen): VStack =>
   new VStack([
-    { component: screen.header, shrink: 0, maxSize: 3 },
-    { component: screen.scroll, grow: 1, minSize: 1 },
-    { component: screen.status, shrink: 0, maxSize: 2 },
-    { component: screen.editor, shrink: 1, maxSize: 8, minSize: 3 },
+    { component: screen.header, maxSize: 3 },
+    { component: screen.scroll, basis: 0, grow: 1, minSize: 1 },
+    { component: screen.followUps, maxSize: 2 },
+    { component: screen.activity, maxSize: 3 },
+    { component: screen.status, maxSize: 2 },
+    { component: screen.dock, shrink: 1, minSize: 3 },
+    { component: screen.footer, shrink: 0, maxSize: 2 },
   ]);
 
 export class Screen {
   public readonly tui: TuiAltScreen;
-  public readonly editor: Editor;
-  public readonly header = new Text('', 0, 0);
-  public readonly status = new Text('', 0, 0);
-  readonly #log = new Container();
-  public readonly scroll = new ScrollView(this.#log, { follow: 'end', primary: true });
-  readonly #keys = new Map<string, TextBlock>();
+  public editor: Editor;
+  public readonly header = new Container();
+  public readonly footer = new Container();
+  public readonly status = new Container();
+  public readonly dock = new Container();
+  public readonly transcript: Transcript;
+  public readonly scroll: ScrollView;
+  public readonly followUps = new FollowUps();
+  public readonly activity: Activity;
+  public inspecting = false;
+  public readonly diagnostics: Transcript;
+  public dialog: TuiPanel | undefined;
+  readonly #options: TuiOptions;
+  readonly #welcome = new Text('', 1, 1);
+  #expanded = false;
+  #agent: boolean | undefined;
 
-  public constructor(terminal: Terminal) {
-    this.tui = new TuiAltScreen(terminal, true, undefined, { mouse: false, copyOnSelect: false });
-    this.editor = new Editor(this.tui, editorTheme, { paddingX: 0 });
+  public constructor(terminal: Terminal, options: TuiOptions = {}) {
+    this.#options = options;
+    this.tui = new TuiAltScreen(terminal, false, undefined, { mouse: false, copyOnSelect: false });
+    this.activity = new Activity(this.tui);
+    this.editor = genericEditor(this.tui);
+    this.transcript = new Transcript(this.tui);
+    this.diagnostics = new Transcript(this.tui);
+    const document = new Container();
+    document.addChild(this.#welcome);
+    document.addChild(this.transcript);
+    document.addChild(this.diagnostics);
+    this.scroll = new ScrollView(document, { follow: 'end', primary: true });
     this.tui.setLayoutRoot(layout(this));
-    this.tui.setFocus(this.editor);
-    this.message(
-      'Enter send | Shift+Enter/Ctrl+J newline | Up/Down history | PgUp/PgDn scroll | /help | Ctrl+C detach',
-    );
+  }
+
+  #start(agent: boolean): void {
+    this.#agent = agent;
+    if (agent) {
+      prepareTheme();
+      this.editor = createEditor(this.tui);
+      this.#welcome.setText(startup(false));
+      if (this.#options.initialPrompt) {
+        this.transcript.push({ format: 'user', text: this.#options.initialPrompt });
+      }
+    } else {
+      this.message(
+        'Enter send | Shift+Enter newline | Up/Down history | PgUp/PgDn scroll | /help | Ctrl+C detach',
+      );
+    }
+    this.focus();
   }
 
   public view(view: RunView): void {
-    this.header.setText(
-      safeText(
-        `${view.machineId} / ${view.runId} | ${view.status} | actor: ${view.actorStatus ?? 'unknown'} | v${view.version}\nState: ${jsonText(view.state)}\n${summary(view)}`,
-      ),
-    );
+    const agent = isAgent(view);
+    if (this.#agent === undefined) {
+      this.#start(agent);
+    }
+    if (agent !== this.#agent) {
+      throw new Error('Run contract changed during attachment');
+    }
+    this.header.clear();
+    if (!agent || this.inspecting) {
+      this.header.addChild(new Text(summary(view), 0, 0));
+    }
+    if (agent) {
+      this.#updateAgent(view);
+    }
+    this.tui.requestRender();
+  }
+
+  #updateAgent(view: RunView): void {
+    this.footer.clear();
+    this.footer.addChild(footer(view, this.#options.location));
+    this.editor.borderColor = border(thinking(view));
+    this.activity.view(view);
+  }
+
+  public settle(view: RunView): void {
+    if (this.#agent && !inTurn(view.state)) {
+      this.transcript.interrupt();
+    }
+  }
+
+  public focus(component?: TuiPanel): void {
+    this.releaseDialog();
+    this.dialog = component;
+    this.dock.clear();
+    this.dock.addChild(component ?? this.editor);
+    this.tui.setFocus(component ?? this.editor);
+    this.tui.requestRender();
+  }
+
+  public releaseDialog(): void {
+    this.dialog?.dispose?.();
+    this.dialog = undefined;
+  }
+
+  public expand(): void {
+    this.#expanded = !this.#expanded;
+    this.#welcome.setText(startup(this.#expanded));
+    this.transcript.expand(this.#expanded);
     this.tui.requestRender();
   }
 
   public message(text: string): void {
-    this.status.setText(safeText(text));
+    this.status.clear();
+    if (text) {
+      this.status.addChild(new Text(safeText(text), 1, 0));
+    }
     this.tui.requestRender();
   }
 
   public blocks(blocks: readonly TuiBlock[]): void {
     for (const block of blocks) {
-      this.#block(block);
+      this.transcript.push(block);
     }
-    this.#prune();
-    this.tui.requestRender();
-  }
-
-  #block(block: TuiBlock): void {
-    const existing = block.key === undefined ? undefined : this.#keys.get(block.key);
-    if (existing) {
-      existing.update(block);
-      return;
-    }
-    const component = new TextBlock(block);
-    this.#log.addChild(component);
-    this.#log.addChild(new Text('', 0, 1));
-    if (block.key !== undefined) {
-      this.#keys.set(block.key, component);
-    }
-  }
-
-  #prune(): void {
-    while (this.#log.children.length > 400) {
-      this.#log.children.splice(0, 2);
-    }
-    for (const [key, component] of this.#keys) {
-      if (!this.#log.children.includes(component)) {
-        this.#keys.delete(key);
-      }
+    if (blocks.length) {
+      this.tui.requestRender();
     }
   }
 }

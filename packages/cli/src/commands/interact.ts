@@ -1,3 +1,4 @@
+import { terminalOptions } from '../client/terminal-options.ts';
 import { resolve } from 'node:path';
 import type { RunTarget, ZedflowClient } from '@zf/client';
 import { connectUnix } from '@zf/server';
@@ -10,7 +11,8 @@ import type { CliContext } from './context.ts';
 const terminal = async (
   client: ZedflowClient,
   parsed: ParsedCliArgs,
-  signal?: AbortSignal,
+  signal: AbortSignal,
+  cwd: string,
 ): Promise<number> => {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     throw new Error('zf tui requires an interactive terminal');
@@ -23,7 +25,7 @@ const terminal = async (
   await runTui(
     client,
     { projectId: target.projectId, runId: target.runId },
-    signal ? { signal } : {},
+    terminalOptions(flags, cwd, signal),
   );
   return 0;
 };
@@ -47,7 +49,7 @@ export class ClientCommand {
       const client = remote ?? (await localClient(ctx, parsed));
       if (parsed.command === 'tui') {
         void remote?.closed.then(() => controller.abort());
-        return await terminal(client, parsed, controller.signal);
+        return await terminal(client, parsed, controller.signal, ctx.paths.cwd);
       }
       const payload = await clientRequest(client, parsed);
       ctx.presenter.data(payload);

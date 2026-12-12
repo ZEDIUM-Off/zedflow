@@ -1,5 +1,6 @@
 import type { PublicEvent, RunView } from '@zf/client';
 import type { TuiBlock, TuiExtension, TuiMatch, TuiRenderer } from './types.ts';
+import { isAgent } from './presentation.ts';
 import { agentExtension } from './agent.ts';
 import { errorText, jsonText } from './safe-text.ts';
 
@@ -57,12 +58,14 @@ export class Extensions {
 
   public view(view: RunView): readonly TuiBlock[] {
     const blocks = this.#render(view);
-    return blocks.length > 0 ? blocks : [{ key: 'projection', text: jsonText(view.data) }];
+    return blocks.length > 0 || isAgent(view)
+      ? blocks
+      : [{ key: 'projection', text: jsonText(view.data) }];
   }
 
   public event(event: PublicEvent, view: RunView): readonly TuiBlock[] {
     const blocks = this.#render(view, event);
-    return blocks.length > 0 ? blocks : [{ text: jsonText(event) }];
+    return blocks.length > 0 || isAgent(view) ? blocks : [{ text: jsonText(event) }];
   }
 
   public submit(text: string, view: RunView): PublicEvent | undefined {
@@ -80,6 +83,13 @@ export class Extensions {
       }
     }
     return undefined;
+  }
+
+  public panel(id: string, view: RunView): TuiRenderer['panel'] {
+    const instance = this.#instances.find((item) => item.definition.id === id);
+    return instance && matches(instance.definition.match, view)
+      ? instance.renderer.panel
+      : undefined;
   }
 
   public reset(): readonly TuiBlock[] {

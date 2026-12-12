@@ -1,8 +1,8 @@
 import type { PublicEvent, RunView } from '@zf/client';
 import type { TuiBlock, TuiExtension } from './types.ts';
-import { jsonText } from './safe-text.ts';
+import { Executions } from './executions.ts';
+import { inTurn } from './presentation.ts';
 
-/** Pi-like interaction over the public agent v1 contract, not an agent/host dependency. */
 export const agentExtension: TuiExtension = {
   id: 'agent',
   match: { contract: { id: 'agent', version: 1 } },
@@ -17,66 +17,79 @@ export const agentExtension: TuiExtension = {
   },
 };
 
-const inTurn = (state: unknown): boolean =>
-  typeof state === 'object' && state !== null && Object.hasOwn(state, 'turn');
-
 class AgentReplies {
+  readonly #code = new Executions();
   #lastReply: string | undefined;
   #turnCount: unknown;
   #sequence = 0;
   #streaming = false;
+  #failed = false;
 
   public reset(): void {
     this.#streaming = false;
+    this.#code.interrupt();
   }
 
   public view(view: RunView): readonly TuiBlock[] {
-    const blocks = this.#view(view);
+    const blocks = this.#code.snapshot(view);
+    const failed = view.data['turnFailed'] === true || view.status === 'error';
+    const reply = this.#confirmed(view);
+    if (reply) {
+      blocks.push(reply);
+    }
+    if (failed && !this.#failed) {
+      blocks.push({ text: 'Turn failed. Check the model, credentials and run diagnostics.' });
+    }
+    this.#failed = failed;
     if (!inTurn(view.state)) {
       this.reset();
     }
     return blocks;
   }
 
-  #view(view: RunView): readonly TuiBlock[] {
-    const status: TuiBlock = {
-      key: 'status',
-      text: `Model: ${jsonText(view.data['model'])} | Thinking: ${jsonText(view.data['thinking'])}\nUsage: ${jsonText(view.data['usage'])} | Turns: ${jsonText(view.data['turnCount'])}`,
-    };
+  #confirmed({ data }: RunView): TuiBlock | undefined {
+    const reply = data['lastReply'];
     if (
-      typeof view.data['lastReply'] !== 'string' ||
-      (view.data['lastReply'] === this.#lastReply && view.data['turnCount'] === this.#turnCount)
+      typeof reply !== 'string' ||
+      (reply === this.#lastReply && data['turnCount'] === this.#turnCount)
     ) {
-      return [status];
+      return undefined;
     }
-    this.#lastReply = view.data['lastReply'];
-    this.#turnCount = view.data['turnCount'];
+    this.#lastReply = reply;
+    this.#turnCount = data['turnCount'];
+    if (!this.#streaming && !reply) {
+      return undefined;
+    }
     if (!this.#streaming) {
       this.#sequence += 1;
     }
     this.#streaming = false;
-    return [status, { key: `reply:${this.#sequence}`, text: this.#lastReply, format: 'markdown' }];
+    return { key: `reply:${this.#sequence}`, text: reply, format: 'assistant' };
   }
 
   public event(event: PublicEvent): readonly TuiBlock[] {
     if (event.type === 'model.delta' && typeof event['text'] === 'string') {
-      return [this.#delta(event['text'])];
+      const append = this.#streaming;
+      if (!append) {
+        this.#sequence += 1;
+      }
+      this.#streaming = true;
+      return [
+        {
+          key: `reply:${this.#sequence}`,
+          text: event['text'],
+          format: 'assistant',
+          streaming: true,
+          append,
+        },
+      ];
     }
     if (event.type === 'code.progress') {
-      return [{ text: `Progress: ${jsonText(event['phase'])}\n${jsonText(event['entry'])}` }];
+      return [this.#code.progress(event)];
     }
     if (event.type === 'tool.output' && typeof event['text'] === 'string') {
-      return [{ text: `Tool output:\n${event['text']}` }];
+      return [{ text: event['text'] }];
     }
     return [];
-  }
-
-  #delta(text: string): TuiBlock {
-    const append = this.#streaming;
-    if (!append) {
-      this.#sequence += 1;
-      this.#streaming = true;
-    }
-    return { key: `reply:${this.#sequence}`, text, format: 'markdown', append };
   }
 }

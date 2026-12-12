@@ -37,7 +37,7 @@ class Session {
     this.#context = {
       client,
       target,
-      screen: new Screen(options.terminal ?? new ProcessTerminal()),
+      screen: new Screen(options.terminal ?? new ProcessTerminal(), options),
       extensions: new Extensions(options.extensions ?? []),
       view: () => this.#attachment.view(),
       exit: this.#exit,
@@ -55,13 +55,19 @@ class Session {
         await this.#completion;
       }
     } finally {
-      this.#closed = true;
-      this.#options.signal?.removeEventListener('abort', this.#exit);
-      this.#removeInput?.();
-      this.#attachment.close();
-      if (this.#started) {
-        this.#context.screen.tui.stop();
-      }
+      this.#dispose();
+    }
+  }
+
+  #dispose(): void {
+    this.#closed = true;
+    this.#options.signal?.removeEventListener('abort', this.#exit);
+    this.#removeInput?.();
+    this.#attachment.close();
+    this.#context.screen.activity.stop();
+    this.#context.screen.releaseDialog();
+    if (this.#started) {
+      this.#context.screen.tui.stop();
     }
   }
 

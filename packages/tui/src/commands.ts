@@ -1,11 +1,12 @@
 import type { PublicEvent } from '@zf/client';
 import type { TuiContext } from './context.ts';
+import { Panel } from './panel.ts';
 import { parseEvent, sendEvent } from './send.ts';
 import { selectModel } from './models.ts';
+import { selectThinking } from './thinking.ts';
+import { commands } from './editor.ts';
+import { isAgent } from './presentation.ts';
 import { jsonText } from './safe-text.ts';
-
-const help =
-  '/quit detach (never STOP) | /event {"type":"EVENT",...} | /prompt text | /steer text | /cancel | /reset confirm | /model [provider/id] | /thinking value | /query name\nEnter sends agent prompt or generic JSON. Shift+Enter/Ctrl+J newline; Up/Down local history; PgUp/PgDn viewport; Ctrl+Home/End top/end.';
 
 const agentCommand = (command: string, value: string): PublicEvent | undefined => {
   const events: Readonly<Record<string, PublicEvent>> = {
@@ -32,39 +33,75 @@ const query = async (context: TuiContext, name: string): Promise<void> => {
   }
 };
 
-export const execute = async (context: TuiContext, input: string): Promise<void> => {
-  const { command, value } = splitInput(input);
-  if (command === '/quit') {
-    context.exit();
-  } else if (command === '/help') {
-    context.screen.blocks([{ text: `${help}\nContract: ${jsonText(context.view().contract)}` }]);
-  } else if (command === '/model' && !value) {
-    await selectModel(context);
-  } else if (command === '/query') {
-    await query(context, value);
-  } else {
-    await submit(context, { input, command, value });
+const inspect = ({ screen, view }: TuiContext): void => {
+  screen.inspecting = !screen.inspecting;
+  if (!screen.inspecting) {
+    screen.diagnostics.clear();
   }
+  screen.view(view());
+  screen.message(
+    screen.inspecting ? 'Machine activity visible · /inspect to hide' : 'Machine activity hidden',
+  );
 };
 
-interface Submission {
-  readonly input: string;
-  readonly command: string;
-  readonly value: string;
-}
+const help = Object.entries(commands)
+  .map(([name, description]) => `/${name}  ${description}`)
+  .join('\n');
 
-const splitInput = (input: string): Submission => {
+const local = (context: TuiContext, command: string, value: string): boolean => {
+  const view = context.view();
+  const show = (text: string): void => context.screen.blocks([{ text }]);
+  const actions: Record<string, () => void> = {
+    '/help': () =>
+      show(
+        isAgent(view)
+          ? help
+          : `/event {"type":"EVENT",...} | /query name | /panel id | /quit\nContract: ${jsonText(view.contract)}`,
+      ),
+    '/state': () => show(`State: ${jsonText(view.state)}`),
+    '/usage': () =>
+      show(`Usage · ${jsonText(view.data['turnCount'])} turns\n${jsonText(view.data['usage'])}`),
+    '/workspace': () =>
+      show(
+        `Workspace · ${jsonText(view.data['revision'] ?? 'no revision')}\n${context.screen.transcript.workspace()}`,
+      ),
+    '/panel': () => context.screen.focus(new Panel(context, value)),
+    '/inspect': () => inspect(context),
+    '/quit': context.exit,
+  };
+  if (command === '/thinking' && !value && isAgent(view)) {
+    actions[command] = () => selectThinking(context);
+  }
+  if (!Object.hasOwn(actions, command)) {
+    return false;
+  }
+  actions[command]?.();
+  return true;
+};
+
+export const execute = async (context: TuiContext, input: string): Promise<void> => {
   const trimmed = input.trim();
   const boundary = trimmed.search(/\s/u);
-  return {
-    input,
-    command: boundary < 0 ? trimmed : trimmed.slice(0, boundary),
-    value: boundary < 0 ? '' : trimmed.slice(boundary + 1).trim(),
-  };
+  const command = boundary < 0 ? trimmed : trimmed.slice(0, boundary);
+  const value = boundary < 0 ? '' : trimmed.slice(boundary + 1).trim();
+  if (local(context, command, value)) {
+    return;
+  }
+  if (command === '/model' && !value.includes('/') && isAgent(context.view())) {
+    return selectModel(context, value);
+  }
+  if (command === '/query') {
+    return query(context, value);
+  }
+  await submit(context, input, command, value);
 };
 
-const submit = async (context: TuiContext, submission: Submission): Promise<void> => {
-  const { input, command, value } = submission;
+const submit = async (
+  context: TuiContext,
+  input: string,
+  command: string,
+  value: string,
+): Promise<void> => {
   const event =
     command === '/event'
       ? parseEvent(value)
@@ -74,6 +111,8 @@ const submit = async (context: TuiContext, submission: Submission): Promise<void
   if (!event) {
     throw new Error('Unknown command. Use /help');
   }
-  context.screen.blocks([{ text: `You: ${input}` }]);
+  if (!isAgent(context.view())) {
+    context.screen.blocks([{ text: `You: ${input}` }]);
+  }
   await sendEvent(context, event);
 };
