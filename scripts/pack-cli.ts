@@ -16,14 +16,38 @@ const manifest = z.object({
   name: z.string(),
   version: z.string(),
   dependencies: z.record(z.string(), z.string()).optional(),
+  exports: z.unknown().optional(),
 });
 const readManifest = (file: string): z.infer<typeof manifest> =>
   manifest.parse(JSON.parse(readFileSync(file, 'utf8')));
 
+const workspaces = [...globSync(['packages/*/package.json', 'packages/machines/*/package.json'])];
+
+// Package public entry points together so configuration imports and the host share runtime identity.
+const entryPoints = (): { sources: Record<string, string>; aliases: Record<string, string> } => {
+  const sources: Record<string, string> = { zf: 'packages/cli/bin/zf.ts' };
+  const aliases: Record<string, string> = {};
+  for (const file of workspaces) {
+    const pkg = readManifest(file);
+    for (const [subpath, source] of Object.entries(
+      z.record(z.string(), z.string()).parse(pkg.exports),
+    )) {
+      const specifier = pkg.name + subpath.slice(1);
+      const key = specifier.slice(4).replaceAll('/', '--');
+      if (Object.hasOwn(sources, key)) {
+        throw new Error(`Duplicate entry point: ${key}`);
+      }
+      sources[key] = join(dirname(file), source);
+      aliases[specifier] = `./${key}.mjs`;
+    }
+  }
+  return { sources, aliases };
+};
+
 // Pin each direct external to the version resolved by the worktree bootstrap.
 const externals = (): Record<string, string> => {
   const versions = new Map<string, string>();
-  for (const file of globSync(['packages/*/package.json', 'packages/machines/*/package.json'])) {
+  for (const file of workspaces) {
     for (const name of Object.keys(readManifest(file).dependencies ?? {})) {
       if (name.startsWith('@zf/')) {
         continue;
@@ -60,7 +84,8 @@ const installResources = (stage: string): void => {
 const output = resolve('.artifacts/cli');
 mkdirSync(output, { recursive: true });
 const stage = mkdtempSync(join(output, 'package-'));
-const entry = 'packages/cli/bin/zf.mjs';
+const bin = 'packages/cli/bin';
+const { sources, aliases } = entryPoints();
 const dependencies = externals();
 const { name, version } = readManifest('package.json');
 writeFileSync(
@@ -71,7 +96,7 @@ writeFileSync(
       version,
       private: true,
       type: 'module',
-      bin: { zf: entry },
+      bin: { zf: `${bin}/zf.mjs` },
       dependencies,
     },
     null,
@@ -80,8 +105,11 @@ writeFileSync(
 );
 installResources(stage);
 await build({
-  entryPoints: ['packages/cli/bin/zf.ts'],
-  outfile: join(stage, entry),
+  entryPoints: sources,
+  outdir: join(stage, bin),
+  outExtension: { '.js': '.mjs' },
+  splitting: true,
+  define: { __ZF_CLI_MODULES__: JSON.stringify(aliases) },
   bundle: true,
   platform: 'node',
   format: 'esm',

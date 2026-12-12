@@ -11,7 +11,7 @@ compgen -G '.artifacts/docs/site/assets/chunks/@localSearchIndex*.js' >/dev/null
 archive=$(node -p 'const p=require("./package.json"); `${p.name}-${p.version}.tgz`')
 consumer=$(mktemp -d "$root/.artifacts/cli/consumer-XXXXXX")
 cd "$consumer"
-printf '{"private":true,"dependencies":{"zedflow":"file:../%s"}}\n' "$archive" >package.json
+printf '{"private":true,"type":"module","dependencies":{"zedflow":"file:../%s"}}\n' "$archive" >package.json
 pnpm --ignore-workspace --store-dir="$root/.artifacts/pnpm-store" \
   --config.cache-dir="$root/.artifacts/pnpm-cache" install --offline --ignore-scripts
 mkdir -p project/docs
@@ -29,3 +29,6 @@ for source in docs skills; do
   (cd "$root" && find "$source" -type f ! -path 'docs/.vitepress/*' ! -path 'docs/public/*' -print0) |
     while IFS= read -r -d '' file; do cmp "$root/$file" "$package/$file"; done
 done
+
+# From outside the checkout, a coding agent follows an installed route without loading the project.
+python3 -I "$root/scripts/docs/installed.py" "$zf" "$package"

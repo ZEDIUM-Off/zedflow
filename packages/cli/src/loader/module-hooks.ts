@@ -4,6 +4,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { transformToolModuleSource } from '@zf/tools';
 
+// Only the packaged CLI injects this allowlist, derived from workspace package exports.
+declare const __ZF_CLI_MODULES__: Readonly<Record<string, string>>;
+const installed = new Map(
+  Object.entries(typeof __ZF_CLI_MODULES__ === 'undefined' ? {} : __ZF_CLI_MODULES__),
+);
 const LOADER_URL = import.meta.url;
 let hooksRegistered = false;
 let schemaCacheDir: string;
@@ -19,6 +24,10 @@ export const ensureModuleHooks = (cacheDir = join(process.cwd(), '.zedflow', 'ca
   hooksRegistered = true;
   registerHooks({
     resolve: (specifier, context, nextResolve) => {
+      const entry = installed.get(specifier);
+      if (entry) {
+        return nextResolve(new URL(entry, LOADER_URL).href, context);
+      }
       try {
         return nextResolve(specifier, context);
       } catch (error: unknown) {
