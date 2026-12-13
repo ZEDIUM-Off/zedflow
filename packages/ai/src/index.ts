@@ -1,5 +1,5 @@
 export * from '@earendil-works/pi-ai';
-export { getModelType, isModelType } from '@earendil-works/pi-ai';
+export { createModels, getModelType, isModelType } from '@earendil-works/pi-ai';
 export { AuthFileStorage } from './auth/auth-storage.ts';
 export type { AuthFileStorageOptions } from './auth/auth-storage.ts';
 export { createHostAuthContext } from './auth/host-auth-context.ts';
