@@ -1,8 +1,8 @@
 schema: 1
 scope: "@zf/tui"
 runtime: v24.16.0/linux/arm64
-inputsSha256: 5d1f84a0c68480fb15e59d866d2611b1e34c01f96843b3194473ba4ecc038ce9
-files[18]{path,sha256,result,passed}:
+inputsSha256: edc8db76bb8301b425f3b9879c5070029b8fab19ca277f83a0ec3b8cec05e6a3
+files[20]{path,sha256,result,passed}:
   "packages/tui/src/agent.unit.test.ts",46e572d06d5a0de9b4146af9314fa531081ce9910d8b54c2e3172b603c4b3baa,passed,4
   "packages/tui/src/attachment.unit.test.ts",44d991f53d90d94fb3876713d7bf8718372c65a86daaaab929d6524326cd849f,passed,5
   "packages/tui/src/auth-dialog.unit.test.ts",47b7258eaf9c463687e9ccdf6ff9f1393af50c10c3fe062287bbb72154b1b577,passed,4
@@ -10,14 +10,16 @@ files[18]{path,sha256,result,passed}:
   "packages/tui/src/auth-selector.unit.test.ts",327a6792d3da805ae0f80c1a9186b7d8520fa886afc427f835e6875856d8852d,passed,2
   "packages/tui/src/auth.unit.test.ts",5e1c96e00e6d1d0062eb11da4169394a29e8afe0534890e6c8763a97372ff4e7,passed,4
   "packages/tui/src/extensions.unit.test.ts",9bfbe04f53c19c5c8a6915d50b92ccb34a2b26b3f14e7df9359361c68adc6f1e,passed,5
+  "packages/tui/src/input.unit.test.ts",b03a259ebce3676f668ebdf6653025b714407efac039e1f8e65f7aea4996d6e0,passed,2
   "packages/tui/src/model-cycle.unit.test.ts",0210f288b3fb9d1d273f2e532e8a00a5c31b0181ec16b3f8462b8821e4b96c87,passed,3
   "packages/tui/src/models.unit.test.ts",2131ea4c755f70a4fa7ead64937bd19d144dea3f2035b70e54e6d426ce8c47aa,passed,8
   "packages/tui/src/picker.unit.test.ts",7b41d7293873042cc2b9bc908e999af9e262c9338583c5dec875ac9150212205,passed,5
   "packages/tui/src/presentation.unit.test.ts",61ea0ab2b13af54d8a3c9be097fb64432589e9dd56152ff0c40393de01da6ed9,passed,12
   "packages/tui/src/safe-text.unit.test.ts",067a20279ea5513d23fa466030f32e67ee1e14d27e1b4fe45f49e1eed323fd3b,passed,3
+  "packages/tui/src/screen.unit.test.ts",beb35236bda4385d2bf9c9a74e577cec8a0049027066aaef015207f5692359f2,passed,2
   "packages/tui/src/send.unit.test.ts",1cf88e8e726e2e9b1b5cb136158b84ff6be82d79dc9ef48443ddfb720205ed65,passed,8
   "packages/tui/tests/model-availability.test.ts",1c8ef77e8e6d10b4947c568c8f59a75a8fac1107c37c69d17bd0bd5b13aa3aa3,passed,4
-  "packages/tui/tests/oauth-login.test.ts",de471b4f7df537f9b69060e68471e0fe7d0c09a93beaba1cc0d8193ec4374acb,passed,6
+  "packages/tui/tests/oauth-login.test.ts",f2d895e92a353819f7c31ac8effb12ae57fc850dce36bb5d071d56864c9c31a0,passed,6
   "packages/tui/tests/pi-terminal.test.ts",172719ed03c70af9e614c3b3ef02ec00552e500e92fc6d0fce636d5cb2be744c,passed,16
   "packages/tui/tests/run-tui-lifecycle.test.ts",7f1c3c97c2db5bb79bbeca00f28c74f026b881c074081220c825d11234f64f0a,passed,18
-  "packages/tui/tests/run-tui.test.ts",80665306484f97fd30cfdf23c10ddbd394197da33f0ad69712713bf900cc5919,passed,13
+  "packages/tui/tests/run-tui.test.ts",8856b8c247a94aa44e31bce7429c5c976d5135943641593b833a891057f63213,passed,15
