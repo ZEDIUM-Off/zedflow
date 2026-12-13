@@ -97,16 +97,39 @@ export class ScopedAuthStorage {
     return [...merged.values()];
   }
 
+  public async locateKey(
+    parsed: ParsedAuthKey,
+  ): Promise<{ readonly scope: DiskScope; readonly credential: Credential } | undefined> {
+    const project = await this.#projectStorage?.get(parsed.rawKey);
+    if (project !== undefined) {
+      return { scope: 'project', credential: project };
+    }
+    const global = await this.#globalStorage?.get(parsed.rawKey);
+    return global !== undefined ? { scope: 'global', credential: global } : undefined;
+  }
+
   public async modify(
     key: string,
     fn: (current: Credential | undefined) => Promise<Credential | undefined>,
+    scope?: DiskScope,
+    signal?: AbortSignal,
   ): Promise<Credential | undefined> {
-    return (await this.#pickWriteStorage(key)).modify(key, fn);
+    const storage =
+      scope !== undefined ? this.#requireScopeStorage(scope) : await this.#pickWriteStorage(key);
+    return storage.modify(key, fn, signal);
   }
 
   public async delete(key: string): Promise<void> {
     await this.#projectStorage?.remove(key);
     await this.#globalStorage?.remove(key);
+  }
+
+  #requireScopeStorage(scope: DiskScope): AuthFileStorage {
+    const storage = scope === 'project' ? this.#projectStorage : this.#globalStorage;
+    if (storage === undefined) {
+      throw new Error(`LayeredCredentialStore has no ${scope} AuthFileStorage configured`);
+    }
+    return storage;
   }
 
   async #resolveFromStorage(

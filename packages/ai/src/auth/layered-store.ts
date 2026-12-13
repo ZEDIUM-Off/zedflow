@@ -127,13 +127,40 @@ export class LayeredCredentialStore implements CredentialStore {
     return [...merged.values()].sort((left, right) => left.key.localeCompare(right.key));
   }
 
+  public async peekStored(
+    providerId: string,
+    options?: AuthOperationOptions,
+  ): Promise<
+    { readonly scope: DiskScope; readonly key: string; readonly credential: Credential } | undefined
+  > {
+    assertNotAborted(options?.signal);
+    const parsed = parseAuthKey(providerId);
+    if (isCompositeKey(parsed)) {
+      const found = await this.#diskLayers.locateKey(parsed);
+      return found !== undefined ? { ...found, key: parsed.rawKey } : undefined;
+    }
+    const scoped = await this.#locateContextCandidate(parsed.providerId);
+    if (scoped !== undefined) {
+      return scoped;
+    }
+    if (resolveEnvCredential(parsed.providerId, this.#env, this.#envVarMap) !== undefined) {
+      return undefined;
+    }
+    const base = await this.#diskLayers.locateKey(parsed);
+    return base !== undefined ? { ...base, key: parsed.rawKey } : undefined;
+  }
+
   public async modify(
     providerId: string,
     fn: (current: Credential | undefined) => Promise<Credential | undefined>,
     options?: AuthOperationOptions,
   ): Promise<Credential | undefined> {
     assertNotAborted(options?.signal);
-    return this.#diskLayers.modify(providerId, fn);
+    const target = await this.peekStored(providerId, options);
+    if (target !== undefined) {
+      return this.#diskLayers.modify(target.key, fn, target.scope, options?.signal);
+    }
+    return this.#diskLayers.modify(providerId, fn, undefined, options?.signal);
   }
 
   public async delete(providerId: string, options?: AuthOperationOptions): Promise<void> {
@@ -158,6 +185,20 @@ export class LayeredCredentialStore implements CredentialStore {
       const matched = await this.#diskLayers.resolveKey(candidate, signal);
       if (matched !== undefined) {
         return matched;
+      }
+    }
+    return undefined;
+  }
+
+  async #locateContextCandidate(
+    providerId: string,
+  ): Promise<
+    { readonly scope: DiskScope; readonly key: string; readonly credential: Credential } | undefined
+  > {
+    for (const candidate of contextCandidateKeys(providerId, this.#context)) {
+      const matched = await this.#diskLayers.locateKey(candidate);
+      if (matched !== undefined) {
+        return { ...matched, key: candidate.rawKey };
       }
     }
     return undefined;

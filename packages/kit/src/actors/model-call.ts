@@ -11,6 +11,16 @@ import {
 } from '@zf/ai';
 import { tagActorReplayPolicy } from '@zf/config';
 import { type AsyncActorLogic, createAsyncLogic } from 'xstate';
+import {
+  buildAuthFailureResult,
+  buildAuthStreamOptions,
+  type ModelCallAuthOverrides,
+  type ModelCallCredentialResolver,
+  type ModelCallCredentialSnapshot,
+  resolveStaticCredentials,
+  sanitizeModelError,
+  sanitizeModelText,
+} from './model-call-auth.ts';
 import { consumeModelStream } from './model-call-stream.ts';
 import { toPiContext } from '../request/pi-primitives.ts';
 import {
@@ -34,6 +44,7 @@ export interface ModelCaller {
 export interface PiModelCallerOptions {
   readonly registry: ModelRegistry;
   readonly credentials?: CredentialBarrier;
+  readonly resolveCredentials?: ModelCallCredentialResolver;
 }
 
 export interface ModelCallActorOptions {
@@ -54,17 +65,6 @@ const toModelUsage = (usage: Usage): ModelUsage => ({
   costUsd: usage.cost.total,
 });
 
-const sanitizeText = (text: string, credentials: CredentialBarrier | undefined): string => {
-  if (credentials === undefined) {
-    return text;
-  }
-  const sanitized = credentials.sanitizeForTrace(text);
-  if (typeof sanitized !== 'string') {
-    throw new TypeError('Credential sanitizer must return text');
-  }
-  return sanitized;
-};
-
 const extractResult = (
   message: AssistantMessage,
   modelRef: string,
@@ -82,46 +82,25 @@ const extractResult = (
     .filter((block): block is ToolCall => block.type === 'toolCall')
     .map((block) => ({ id: block.id, name: block.name, arguments: block.arguments }));
   return {
-    text: sanitizeText(rawText, credentials),
-    thinking: sanitizeText(rawThinking, credentials),
+    text: sanitizeModelText(rawText, credentials),
+    thinking: sanitizeModelText(rawThinking, credentials),
     toolCalls,
     usage: toModelUsage(message.usage),
     stopReason: message.stopReason,
     modelRef,
     ...(message.responseId !== undefined ? { responseId: message.responseId } : {}),
     ...(message.errorMessage !== undefined
-      ? { errorMessage: sanitizeText(message.errorMessage, credentials) }
+      ? { errorMessage: sanitizeModelText(message.errorMessage, credentials) }
       : {}),
   };
 };
 
-const buildAuthStreamOptions = (
-  provider: string,
-  signal: AbortSignal | undefined,
-  credentials: CredentialBarrier | undefined,
-): ModelsSimpleStreamOptions => {
-  const result: ModelsSimpleStreamOptions = signal !== undefined ? { signal } : {};
-  const secret = credentials?.resolve(provider);
-  if (secret === undefined) {
-    return result;
-  }
-  const apiKey = secret.apiKey ?? secret.token ?? secret.access;
-  if (apiKey !== undefined) {
-    result.apiKey = apiKey;
-  }
-  if (secret.headers !== undefined) {
-    result.headers = { ...secret.headers };
-  }
-  return result;
-};
-
 const buildStreamOptions = (
   input: ModelCallInput,
-  provider: string,
   options: ModelCallOptions | undefined,
-  credentials: CredentialBarrier | undefined,
+  authOverrides: ModelCallAuthOverrides | undefined,
 ): ModelsSimpleStreamOptions => {
-  const result = buildAuthStreamOptions(provider, options?.signal, credentials);
+  const result = buildAuthStreamOptions(options?.signal, authOverrides);
   if (input.temperature !== undefined) {
     result.temperature = input.temperature;
   }
@@ -143,28 +122,67 @@ const buildStreamOptions = (
 export class PiModelCaller implements ModelCaller {
   readonly #registry: ModelRegistry;
   readonly #credentials: CredentialBarrier | undefined;
+  readonly #resolveCredentials: ModelCallCredentialResolver | undefined;
 
   public constructor(options: PiModelCallerOptions) {
     this.#registry = options.registry;
     this.#credentials = options.credentials;
+    this.#resolveCredentials = options.resolveCredentials;
   }
 
   public async call(input: ModelCallInput, options?: ModelCallOptions): Promise<ModelCallResult> {
     assertJsonSerializable(input, 'modelCall.input');
-    const model = this.#registry.resolve(input.modelRef);
+    const model = this.#resolveChatModel(input.modelRef);
+    const modelRef = `${model.provider}/${model.id}`;
+    const snapshot = await this.#resolveSnapshot(model, options?.signal);
+    const result =
+      snapshot?.authError !== undefined
+        ? buildAuthFailureResult(modelRef, snapshot.authError, snapshot.credentials)
+        : await this.#streamResult(model, input, options, snapshot);
+    assertJsonSerializable(result, 'modelCall.result');
+    return result;
+  }
+
+  #resolveChatModel(
+    modelRef: ModelCallInput['modelRef'],
+  ): Parameters<ModelCallCredentialResolver>[0]['model'] {
+    const model = this.#registry.resolve(modelRef);
     if (!isModelType(model, 'chat')) {
       throw new Error(`Model "${model.provider}/${model.id}" is not a chat model`);
     }
-    const streamOptions = buildStreamOptions(input, model.provider, options, this.#credentials);
+    return model;
+  }
+
+  async #streamResult(
+    model: Parameters<ModelCallCredentialResolver>[0]['model'],
+    input: ModelCallInput,
+    options: ModelCallOptions | undefined,
+    snapshot: ModelCallCredentialSnapshot | undefined,
+  ): Promise<ModelCallResult> {
     const stream = this.#registry.piModels.streamSimple(
       model,
       toPiContext(input.request),
-      streamOptions,
+      buildStreamOptions(input, options, snapshot?.authOverrides),
     );
-    const message = await consumeModelStream(stream, options, this.#credentials);
-    const result = extractResult(message, `${model.provider}/${model.id}`, this.#credentials);
-    assertJsonSerializable(result, 'modelCall.result');
-    return result;
+    try {
+      const message = await consumeModelStream(stream, options, snapshot?.credentials);
+      return extractResult(message, `${model.provider}/${model.id}`, snapshot?.credentials);
+    } catch (error) {
+      throw sanitizeModelError(error, snapshot?.credentials);
+    }
+  }
+
+  async #resolveSnapshot(
+    model: Parameters<ModelCallCredentialResolver>[0]['model'],
+    signal: AbortSignal | undefined,
+  ): Promise<ModelCallCredentialSnapshot | undefined> {
+    if (this.#resolveCredentials !== undefined) {
+      return this.#resolveCredentials({
+        model,
+        ...(signal !== undefined ? { signal } : {}),
+      });
+    }
+    return resolveStaticCredentials(this.#credentials, model.provider);
   }
 }
 

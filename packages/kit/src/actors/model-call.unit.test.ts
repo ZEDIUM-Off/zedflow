@@ -148,3 +148,108 @@ test.each(['stop', 'error', 'aborted', 'signal', 'throw'] as const)(
     }
   },
 );
+
+describe('PiModelCaller per-call credential resolution', () => {
+  test('uses per-call barrier snapshots without passing apiKey override and isolates concurrent calls', async () => {
+    const faux = fauxProvider({
+      provider: 'faux',
+      models: [{ id: 'chat-1' }],
+      tokenSize: { min: 1, max: 1 },
+    });
+    faux.setResponses([
+      fauxAssistantMessage([fauxText('first tok-a-111')]),
+      fauxAssistantMessage([fauxText('second tok-b-222')]),
+    ]);
+    const registry = new ModelRegistry({ includeBuiltins: false, providers: [faux.provider] });
+    const spy = vi.spyOn(registry.piModels, 'streamSimple');
+    const tokens = ['tok-a-111', 'tok-b-222'];
+    let callIndex = 0;
+
+    const caller = new PiModelCaller({
+      registry,
+      resolveCredentials: async () => {
+        const token = tokens[callIndex++] ?? '';
+        const barrier = new CredentialBarrier();
+        barrier.seal('faux', { access: token });
+        return { credentials: barrier };
+      },
+    });
+
+    const deltasA: string[] = [];
+    const deltasB: string[] = [];
+    const [resA, resB] = await Promise.all([
+      caller.call(
+        { modelRef: 'faux/chat-1', request: buildRequest('one') },
+        { onDelta: (d) => deltasA.push(d.delta) },
+      ),
+      caller.call(
+        { modelRef: 'faux/chat-1', request: buildRequest('two') },
+        { onDelta: (d) => deltasB.push(d.delta) },
+      ),
+    ]);
+
+    expect(spy.mock.calls[0]?.[2]?.apiKey).toBeUndefined();
+    expect(spy.mock.calls[1]?.[2]?.apiKey).toBeUndefined();
+    expect(resA.text).toBe('first [REDACTED]');
+    expect(resB.text).toBe('second [REDACTED]');
+    expect(deltasA.join('')).toBe('first [REDACTED]');
+    expect(deltasB.join('')).toBe('second [REDACTED]');
+  });
+
+  test('returns sanitized auth failure without invoking streamSimple and enforces catalog policy first', async () => {
+    const faux = fauxProvider({ provider: 'faux', models: [{ id: 'chat-1' }, { id: 'blocked' }] });
+    const registry = new ModelRegistry({
+      includeBuiltins: false,
+      providers: [faux.provider],
+      modelCatalog: { models: ['faux/chat-1'] },
+    });
+    const streamSpy = vi.spyOn(registry.piModels, 'streamSimple');
+    let resolveCalls = 0;
+
+    const caller = new PiModelCaller({
+      registry,
+      resolveCredentials: async () => {
+        resolveCalls += 1;
+        const barrier = new CredentialBarrier();
+        barrier.seal('faux', { refresh: 'secret-ref-999' });
+        return {
+          credentials: barrier,
+          authError: { stopReason: 'error', errorMessage: 'refresh failed for secret-ref-999' },
+        };
+      },
+    });
+
+    await expect(
+      caller.call({ modelRef: 'faux/blocked', request: buildRequest('hi') }),
+    ).rejects.toThrow('Model is disabled by the host catalog');
+    expect(resolveCalls).toBe(0);
+
+    const failure = await caller.call({ modelRef: 'faux/chat-1', request: buildRequest('hi') });
+    expect(resolveCalls).toBe(1);
+    expect(streamSpy).not.toHaveBeenCalled();
+    expect(failure.stopReason).toBe('error');
+    expect(failure.errorMessage).toBe('refresh failed for [REDACTED]');
+  });
+
+  test('sanitizes sealed secrets from thrown stream errors', async () => {
+    const faux = fauxProvider({ provider: 'scripted', models: [{ id: 'chat' }] });
+    const registry = new ModelRegistry({ includeBuiltins: false, providers: [faux.provider] });
+    const stream = createAssistantMessageEventStream();
+    stream.end(fauxAssistantMessage(''));
+    vi.spyOn(stream, 'result').mockRejectedValue(new Error('failed with tok-throw-777'));
+    vi.spyOn(registry.piModels, 'streamSimple').mockReturnValue(stream);
+
+    const caller = new PiModelCaller({
+      registry,
+      resolveCredentials: async () => {
+        const barrier = new CredentialBarrier();
+        barrier.seal('scripted', { access: 'tok-throw-777' });
+        return { credentials: barrier };
+      },
+    });
+
+    await expect(
+      caller.call({ modelRef: 'scripted/chat', request: buildRequest('hi') }),
+    ).rejects.toThrow('failed with [REDACTED]');
+  });
+});

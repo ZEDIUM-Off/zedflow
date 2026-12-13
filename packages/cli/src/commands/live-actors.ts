@@ -22,6 +22,7 @@ import { modelCatalogSchema } from '@zf/config';
 import type { ZedflowTool } from '@zf/tools';
 import { readAuthBindings } from './auth-status.ts';
 import type { CliContext } from './context.ts';
+import { LiveChatCredentials } from './live-chat-credentials.ts';
 
 const sealCredentials = async (
   store: LayeredCredentialStore,
@@ -97,10 +98,14 @@ export class LiveActorFactory {
     const { registry, catalog, availability } = await loadModelRegistry(ctx, store, config);
     this.#catalog = catalog;
     this.#availability = availability;
+    const chatCredentials = new LiveChatCredentials(registry, store);
     const archive = new CodeArchive(this.#runsDir ? join(this.#runsDir, '.code') : undefined);
     return createKitActors({
       code: { validateModel: (ref) => void catalog?.resolve(ref), archive },
-      modelCaller: new PiModelCaller({ registry, credentials: barrier }),
+      modelCaller: new PiModelCaller({
+        registry,
+        resolveCredentials: (request) => chatCredentials.resolve(request),
+      }),
       classifyCaller: new PiClassifyCaller({ registry, credentials: barrier }),
       imageCaller: new PiImageCaller({ registry, credentials: barrier }),
       toolExecutor: new DirectToolExecutor({ tools, credentials: barrier }),

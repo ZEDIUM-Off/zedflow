@@ -235,4 +235,70 @@ describe('LayeredCredentialStore', () => {
     await piStore.delete('openai');
     await expect(piStore.read('openai')).resolves.toBeUndefined();
   });
+
+  test('modify updates active profile entry in its owning layer without cross-contamination', async () => {
+    const paths = await makePaths();
+    const globalStorage = new AuthFileStorage(paths.authFile('global'));
+    const projectStorage = new AuthFileStorage(paths.authFile('project'));
+    const oauth = (access: string, refresh: string, expires = 2_000_000_000_000) => ({
+      type: 'oauth' as const,
+      access,
+      refresh,
+      expires,
+    });
+
+    await globalStorage.set('openai', oauth('base-access', 'base-refresh'));
+    await globalStorage.set('openai@work', oauth('work-stale', 'work-old-refresh', 1));
+    const store = new LayeredCredentialStore({
+      paths,
+      defaultProfile: 'work',
+      defaultWriteScope: 'project',
+    });
+
+    await store.modify('openai', async (current) => {
+      expect(current).toMatchObject({ type: 'oauth', access: 'work-stale' });
+      return oauth('work-fresh', 'work-new-refresh', 3_000_000_000_000);
+    });
+
+    await expect(globalStorage.get('openai@work')).resolves.toMatchObject({
+      access: 'work-fresh',
+      refresh: 'work-new-refresh',
+    });
+    await expect(globalStorage.get('openai')).resolves.toMatchObject({
+      access: 'base-access',
+      refresh: 'base-refresh',
+    });
+    await expect(projectStorage.get('openai@work')).resolves.toBeUndefined();
+    await expect(projectStorage.get('openai')).resolves.toBeUndefined();
+  });
+
+  test('modify updates active machine entry in project layer without touching global base entry', async () => {
+    const paths = await makePaths();
+    const globalStorage = new AuthFileStorage(paths.authFile('global'));
+    const projectStorage = new AuthFileStorage(paths.authFile('project'));
+    const oauth = (access: string, refresh: string, expires = 2_000_000_000_000) => ({
+      type: 'oauth' as const,
+      access,
+      refresh,
+      expires,
+    });
+
+    await projectStorage.set('anthropic#agent', oauth('agent-stale', 'agent-old-refresh', 1));
+    await globalStorage.set('anthropic', oauth('ant-global', 'ant-global-refresh'));
+    const store = new LayeredCredentialStore({ paths, machineId: 'agent' });
+
+    await store.modify('anthropic', async (current) => {
+      expect(current).toMatchObject({ type: 'oauth', access: 'agent-stale' });
+      return oauth('agent-fresh', 'agent-new-refresh', 3_000_000_000_000);
+    });
+
+    await expect(projectStorage.get('anthropic#agent')).resolves.toMatchObject({
+      access: 'agent-fresh',
+      refresh: 'agent-new-refresh',
+    });
+    await expect(globalStorage.get('anthropic')).resolves.toMatchObject({
+      access: 'ant-global',
+      refresh: 'ant-global-refresh',
+    });
+  });
 });

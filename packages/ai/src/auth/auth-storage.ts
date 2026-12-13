@@ -8,6 +8,7 @@ import type {
 } from '@earendil-works/pi-ai';
 import { AtomicConfigWriter, ConfigValidationError, JsonConfigLoader } from '@zf/config';
 import { lock } from 'proper-lockfile';
+import { serializeFileLock } from './file-lock-queue.ts';
 
 const AUTH_FILE_MODE = 0o600;
 const AUTH_DIR_MODE = 0o700;
@@ -173,6 +174,7 @@ export class AuthFileStorage {
   public async modify(
     provider: string,
     updater: (current: Credential | undefined) => Promise<Credential | undefined>,
+    signal?: AbortSignal,
   ): Promise<Credential | undefined> {
     const key = assertProviderName(provider);
     return this.#withLock(async () => {
@@ -188,7 +190,7 @@ export class AuthFileStorage {
         dirMode: AUTH_DIR_MODE,
       });
       return next;
-    });
+    }, signal);
   }
 
   async #readAll(): Promise<Record<string, Credential>> {
@@ -196,17 +198,23 @@ export class AuthFileStorage {
     return parsed === undefined ? {} : parseAuthFile(parsed, this.#filePath);
   }
 
-  async #withLock<T>(work: () => Promise<T>): Promise<T> {
-    const dir = dirname(this.#filePath);
-    await mkdir(dir, { recursive: true, mode: AUTH_DIR_MODE });
-    const release = await lock(dir, {
-      lockfilePath: `${this.#filePath}.lock`,
-      retries: { retries: this.#lockRetries, minTimeout: 20, maxTimeout: 150 },
-    });
-    try {
-      return await work();
-    } finally {
-      await release();
-    }
+  async #withLock<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    return serializeFileLock(
+      this.#filePath,
+      async () => {
+        const dir = dirname(this.#filePath);
+        await mkdir(dir, { recursive: true, mode: AUTH_DIR_MODE });
+        const release = await lock(dir, {
+          lockfilePath: `${this.#filePath}.lock`,
+          retries: { retries: this.#lockRetries, minTimeout: 20, maxTimeout: 150 },
+        });
+        try {
+          return await work();
+        } finally {
+          await release();
+        }
+      },
+      signal,
+    );
   }
 }
