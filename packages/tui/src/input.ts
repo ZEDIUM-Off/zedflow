@@ -1,5 +1,6 @@
-import { matchesKey, type TuiInputListenerResult } from '@earendil-works/pi-tui';
+import { isKeyRelease, matchesKey, type TuiInputListenerResult } from '@earendil-works/pi-tui';
 import type { TuiContext } from './context.ts';
+import { bindings } from './editor.ts';
 import { bindShortcuts } from './shortcuts.ts';
 import { isAgent } from './presentation.ts';
 import { execute } from './commands.ts';
@@ -31,12 +32,36 @@ export class Input {
     if (this.#context.screen.dialog || this.#context.screen.tui.hasOverlay()) {
       return printable(data);
     }
+    return this.#shortcut(data) ? { consume: true } : printable(data);
+  };
+
+  #shortcut(data: string): boolean {
+    if (this.#shouldCopySelection(data)) {
+      this.#copySelection();
+      return true;
+    }
     if (!isAgent(this.#context.view()) && matchesKey(data, 'ctrl+d')) {
       this.#context.exit();
-      return { consume: true };
+      return true;
     }
-    return printable(data);
-  };
+    return false;
+  }
+
+  #shouldCopySelection(data: string): boolean {
+    return (
+      !isKeyRelease(data) &&
+      bindings.matches(data, 'app.message.copy') &&
+      this.#context.screen.tui.hasActiveSelection()
+    );
+  }
+
+  #copySelection(): void {
+    void this.#context.screen.tui.copyActiveSelectionToClipboard().catch((error: unknown) => {
+      if (!this.#context.closed()) {
+        this.#context.screen.message(errorText(error));
+      }
+    });
+  }
 
   #clear(): void {
     const { screen } = this.#context;

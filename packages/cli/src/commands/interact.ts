@@ -9,11 +9,36 @@ import { globalHost, requireProject } from '../client/projects.ts';
 import { clientRequest, launch } from '../client/request.ts';
 import type { CliContext } from './context.ts';
 
+const tuiSignals = ['SIGTERM', 'SIGHUP'] as const;
+
+export interface SignalTarget {
+  readonly once: (signal: (typeof tuiSignals)[number], listener: () => void) => unknown;
+  readonly off: (signal: (typeof tuiSignals)[number], listener: () => void) => unknown;
+}
+
+export const withTuiSignals = async <T>(
+  controller: AbortController,
+  run: () => Promise<T>,
+  target: SignalTarget = process,
+): Promise<T> => {
+  const abort = (): void => controller.abort();
+  for (const signal of tuiSignals) {
+    target.once(signal, abort);
+  }
+  try {
+    return await run();
+  } finally {
+    for (const signal of tuiSignals) {
+      target.off(signal, abort);
+    }
+  }
+};
+
 const terminal = async (
   ctx: CliContext,
   client: ZedflowClient,
   parsed: ParsedCliArgs,
-  signal: AbortSignal,
+  controller: AbortController,
 ): Promise<number> => {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     throw new Error('zf tui requires an interactive terminal');
@@ -27,10 +52,12 @@ const terminal = async (
       ? createLocalTuiAuth(ctx)
       : undefined;
   const { runTui } = await import('@zf/tui');
-  await runTui(
-    client,
-    { projectId: target.projectId, runId: target.runId },
-    terminalOptions(flags, ctx.paths.cwd, signal, localAuth),
+  await withTuiSignals(controller, () =>
+    runTui(
+      client,
+      { projectId: target.projectId, runId: target.runId },
+      terminalOptions(flags, ctx.paths.cwd, controller.signal, localAuth),
+    ),
   );
   return 0;
 };
@@ -54,7 +81,7 @@ export class ClientCommand {
       const client = remote ?? (await localClient(ctx, parsed));
       if (parsed.command === 'tui') {
         void remote?.closed.then(() => controller.abort());
-        return await terminal(ctx, client, parsed, controller.signal);
+        return await terminal(ctx, client, parsed, controller);
       }
       const payload = await clientRequest(client, parsed);
       ctx.presenter.data(payload);

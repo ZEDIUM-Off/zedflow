@@ -6,15 +6,16 @@ description: Read when you operate an agent from a terminal or add an applicatio
 
 Run `zf tui` in a project to start the built-in agent.
 Use `zf tui counter` for another [machine](../product/terms/machine/TERM.md).
-Use `zf tui --attach <runId>` to observe an existing [run](../product/terms/run/TERM.md).
+Use `zf tui --attach <runId>` to observe a [run](../product/terms/run/TERM.md).
 Add `--connect <socket>` to attach through [ZCP](terms/zcp/TERM.md).
 
-Read `/help` for the connected interface.
+Read `/help` for interface commands.
 Shift+Enter or Ctrl+J inserts a newline.
-Up and Down browse local input history.
-Scroll with the mouse wheel or trackpad; Page Up, Page Down, Ctrl+Home and Ctrl+End provide keyboard fallback.
-Detach with `/quit` or Ctrl+D in an empty editor.
-Detaching releases the terminal without cancelling the run.
+Up and Down browse input history.
+Scroll with wheel, trackpad, Page Up/Down or Ctrl+Home/End.
+Drag to select; press Ctrl+X to copy.
+Use terminal-specific selection override (Shift+drag in many terminals) for native copy.
+Detach with `/quit` or empty-editor Ctrl+D without cancelling the run.
 
 ## Interact with an agent
 

@@ -198,6 +198,19 @@ test('supports /login openai direct start and browser-callback race aborting onl
   expect(app.events()).toEqual([]);
 });
 
+const selectText = (app: ReturnType<typeof open>, token: string): void => {
+  const rows = app.screen().split('\n');
+  const row = rows.findIndex((line) => line.includes(token));
+  const col = rows[row]?.indexOf(token) ?? -1;
+  expect(row).toBeGreaterThanOrEqual(0);
+  expect(col).toBeGreaterThanOrEqual(0);
+  app.press(
+    `\u001b[<0;${col + 1};${row + 1}M`,
+    `\u001b[<32;${col + token.length};${row + 1}M`,
+    `\u001b[<0;${col + token.length};${row + 1}m`,
+  );
+};
+
 test('copies the sign-in URL via Ctrl+X in a small SSH terminal with manual prompt active', async () => {
   const osc52 = stubHeadlessOsc52();
   const longUrl =
@@ -220,6 +233,9 @@ test('copies the sign-in URL via Ctrl+X in a small SSH terminal with manual prom
   const app = open({ auth, columns: 80, rows: 24 });
   await flush();
 
+  selectText(app, 'Zedflow');
+  await flush();
+
   app.press('/login openai', '\r');
   await flush();
   expect(app.screen()).toContain('ctrl+x to copy');
@@ -228,6 +244,7 @@ test('copies the sign-in URL via Ctrl+X in a small SSH terminal with manual prom
   app.press('secret-callback-draft', '\u0018');
   await flush();
   expect(osc52).toEqual([`\u001b]52;c;${Buffer.from(longUrl).toString('base64')}\u0007`]);
+  expect(app.rawOutput()).not.toContain('\u001b]52;');
   expect(app.screen()).toContain('Copied URL to clipboard');
   expect(app.rawOutput()).not.toContain('secret-callback-draft');
 
@@ -235,9 +252,12 @@ test('copies the sign-in URL via Ctrl+X in a small SSH terminal with manual prom
   await flush();
   expect(app.screen()).toContain('Login cancelled');
 
+  app.press('\u001b[<0;1;1M', '\u001b[<0;1;1m');
+  await flush();
   app.press('\u0018');
   await flush();
   expect(osc52).toHaveLength(1);
+  expect(app.rawOutput()).not.toContain('\u001b]52;');
 });
 
 const deviceProvider: TuiAuthProvider = {

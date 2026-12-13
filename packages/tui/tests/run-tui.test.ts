@@ -332,6 +332,54 @@ describe('runTui public terminal application', () => {
     expect(teardown).toContain('\u001b[?1006l');
     expect(teardown).toContain('\u001b[?1000l');
   });
+
+  it('copies dragged transcript selection via OSC 52 only on explicit Ctrl+X and not on drag release or without selection', async () => {
+    const app = launch();
+    await flush();
+    const token = 'COPY_TARGET_TOKEN';
+    app.emit({ type: 'emitted', event: { type: 'tool.output', text: `before ${token} after` } });
+    await flush();
+
+    // No active selection: Ctrl+X emits no OSC 52.
+    app.input('\u0018');
+    await flush();
+    expect(app.terminal.output.join('')).not.toContain('\u001b]52;');
+
+    const rows = app.terminal.screen.text().split('\n');
+    const rowIndex = rows.findIndex((line) => line.includes(token));
+    const colIndex = rows[rowIndex]?.indexOf(token) ?? -1;
+    expect(rowIndex).toBeGreaterThanOrEqual(0);
+    expect(colIndex).toBeGreaterThanOrEqual(0);
+    const startCol = colIndex + 1;
+    const endCol = colIndex + token.length;
+    const row = rowIndex + 1;
+
+    // Mouse drag selects text without automatic copy (copyOnSelect: false).
+    app.input(`\u001b[<0;${startCol};${row}M`);
+    app.input(`\u001b[<32;${endCol};${row}M`);
+    app.input(`\u001b[<0;${endCol};${row}m`);
+    await flush();
+    expect(app.terminal.output.join('')).not.toContain('\u001b]52;');
+
+    // Explicit Ctrl+X copies exact selected text via OSC 52.
+    const expectedOsc52 = `\u001b]52;c;${Buffer.from(token).toString('base64')}\u0007`;
+    const beforeCopy = app.terminal.output.length;
+    app.input('\u0018');
+    await flush();
+    expect(app.terminal.output.slice(beforeCopy).join('')).toContain(expectedOsc52);
+    expect(app.terminal.screen.text()).toContain('Copied!');
+
+    // Kitty CSI-u Ctrl+X also copies active selection; key release does not duplicate.
+    const beforeKitty = app.terminal.output.length;
+    app.input('\u001b[120;5u');
+    app.input('\u001b[120;5:3u');
+    await flush();
+    const kittyOutput = app.terminal.output.slice(beforeKitty).join('');
+    expect(kittyOutput.split(expectedOsc52).length - 1).toBe(1);
+
+    app.abort.abort();
+    await app.done;
+  });
 });
 
 describe('runTui attachment boundaries', () => {
