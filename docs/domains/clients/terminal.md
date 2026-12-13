@@ -12,7 +12,7 @@ Add `--connect <socket>` to attach through [ZCP](terms/zcp/TERM.md).
 Read `/help` for the connected interface.
 Shift+Enter or Ctrl+J inserts a newline.
 Up and Down browse local input history.
-Page Up and Page Down scroll.
+Scroll with the mouse wheel or trackpad; Page Up, Page Down, Ctrl+Home and Ctrl+End provide keyboard fallback.
 Detach with `/quit` or Ctrl+D in an empty editor.
 Detaching releases the terminal without cancelling the run.
 

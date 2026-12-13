@@ -284,6 +284,54 @@ describe('runTui public terminal application', () => {
     expect(app.state.sent[0]?.event['text']).not.toContain('\u001b');
     expect(app.state.sent).toHaveLength(1);
   });
+
+  it('enables SGR mouse tracking, scrolls both ways by wheel while preserving reading position and draft, and disables tracking on exit', async () => {
+    const app = launch();
+    await flush();
+    const startup = app.terminal.output.join('');
+    expect(startup).toContain('\u001b[?1000h');
+    expect(startup).toContain('\u001b[?1006h');
+    expect(startup).not.toContain('\u001b[?1006l');
+    for (let index = 0; index < 60; index += 1) {
+      app.emit({ type: 'emitted', event: { type: 'tool.output', text: `line-${index}` } });
+    }
+    app.input('unsent draft');
+    await flush();
+    expect(app.terminal.screen.text()).toContain('line-59');
+    expect(app.terminal.screen.text()).not.toContain('Jump to latest message');
+    for (let step = 0; step < 6; step += 1) {
+      app.input('\u001b[<64;10;5M');
+      await vi.advanceTimersByTimeAsync(20);
+    }
+    await flush();
+    const scrolledUp = app.terminal.screen.text();
+    expect(scrolledUp).not.toContain('line-59');
+    expect(scrolledUp).toContain('↓ Jump to latest message');
+    expect(scrolledUp).toContain('unsent draft');
+    app.emit({ type: 'emitted', event: { type: 'model.delta', text: 'stream-tail' } });
+    await flush();
+    expect(app.terminal.screen.text()).not.toContain('stream-tail');
+    expect(app.terminal.screen.text()).toContain('↓ Jump to latest message');
+    app.input('\u001b[<0;5;3M');
+    app.input('\u001b[<32;15;3M');
+    app.input('\u001b[<0;15;3m');
+    await flush();
+    expect(app.terminal.output.join('')).not.toContain('\u001b]52;');
+    for (let step = 0; step < 12; step += 1) {
+      app.input('\u001b[<65;10;5M');
+      await vi.advanceTimersByTimeAsync(20);
+    }
+    await flush();
+    expect(app.terminal.screen.text()).toContain('stream-tail');
+    expect(app.terminal.screen.text()).not.toContain('Jump to latest message');
+    expect(app.terminal.screen.text()).toContain('unsent draft');
+    const beforeExit = app.terminal.output.length;
+    app.abort.abort();
+    await app.done;
+    const teardown = app.terminal.output.slice(beforeExit).join('');
+    expect(teardown).toContain('\u001b[?1006l');
+    expect(teardown).toContain('\u001b[?1000l');
+  });
 });
 
 describe('runTui attachment boundaries', () => {

@@ -54,7 +54,11 @@ export class Screen {
 
   public constructor(terminal: Terminal, options: TuiOptions = {}) {
     this.#options = options;
-    this.tui = new TuiAltScreen(terminal, false, undefined, { mouse: false, copyOnSelect: false });
+    this.tui = new TuiAltScreen(terminal, false, undefined, {
+      copyOnSelect: false,
+      wheelScrollLines: 'auto',
+      scrollToEndIndicator: () => '\u001b[7m ↓ Jump to latest message \u001b[27m',
+    });
     this.activity = new Activity(this.tui);
     this.editor = genericEditor(this.tui);
     this.transcript = new Transcript(this.tui);
