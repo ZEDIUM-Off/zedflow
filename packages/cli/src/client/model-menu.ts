@@ -1,4 +1,4 @@
-import { isModelEnabled, modelReferenceKey, type ModelCatalog } from '@zf/ai';
+import { isModelEnabled, modelReferenceKey, type ModelCatalog, type ModelRegistry } from '@zf/ai';
 import type { ClientDefinition, Page, RunQuery } from '@zf/client';
 import { modelCatalogSchema } from '@zf/config';
 import type { AgentMachine } from '@zf/machines/agent';
@@ -7,6 +7,14 @@ import { pageItems } from '../host/validation.ts';
 import type { DiscoveredMachine } from '../discovery/catalog.ts';
 import { isAgentMachine } from '../commands/machine-model-catalog.ts';
 import type { AnyActorLogic } from 'xstate';
+import { createHostModelChoices, type HostModelChoices } from './host-model-choices.ts';
+
+export type { HostModelChoices };
+
+export interface RuntimeClientBinding {
+  readonly client: ClientDefinition;
+  readonly modelChoices?: HostModelChoices;
+}
 
 const selection = z.object({
   context: z.object({
@@ -15,7 +23,8 @@ const selection = z.object({
     model: z.union([z.string(), z.object({ provider: z.string(), id: z.string() })]),
   }),
 });
-const menu = (
+
+const catalogMenu = (
   catalog: ModelCatalog,
   logic: AgentMachine,
   snapshot: unknown,
@@ -39,9 +48,8 @@ const menu = (
 };
 
 const bindMenu = (
-  logic: AgentMachine,
   definition: ClientDefinition,
-  catalog: ModelCatalog,
+  modelsQuery: (snapshot: unknown, query: RunQuery) => Page<unknown>,
 ): ClientDefinition => {
   const queries = [...new Set([...definition.contract.queries, 'models'])];
   return {
@@ -49,7 +57,7 @@ const bindMenu = (
     contract: { ...definition.contract, queries },
     query: (snapshot, query) => {
       if (query.name === 'models') {
-        return menu(catalog, logic, snapshot, query);
+        return modelsQuery(snapshot, query);
       }
       if (!definition.query) {
         throw new Error('Unknown agent query');
@@ -76,15 +84,40 @@ const attached = (logic: AnyActorLogic): ClientDefinition | undefined => {
   return client as ClientDefinition;
 };
 
+const bindHostMenu = (
+  definition: ClientDefinition,
+  logic: AgentMachine,
+  hostRegistry: ModelRegistry,
+): RuntimeClientBinding => ({
+  client: bindMenu(definition, () => {
+    throw new Error('Host model choices require a project host');
+  }),
+  modelChoices: createHostModelChoices(hostRegistry, logic),
+});
+
+const isAgentContract = (
+  definition: ClientDefinition,
+  logic: AnyActorLogic,
+): logic is AgentMachine =>
+  definition.contract.id === 'agent' && definition.contract.version === 1 && isAgentMachine(logic);
+
 export const runtimeClient = (
   entry: DiscoveredMachine,
   logic: AnyActorLogic,
-): ClientDefinition | undefined => {
+  hostRegistry?: ModelRegistry,
+): RuntimeClientBinding | undefined => {
   const definition = entry.machinePackage?.client ?? attached(logic);
-  if (!definition || definition.contract.id !== 'agent' || definition.contract.version !== 1) {
-    return definition;
+  if (!definition) {
+    return undefined;
   }
-  return isAgentMachine(logic) && logic.modelCatalog
-    ? bindMenu(logic, definition, logic.modelCatalog)
-    : definition;
+  if (!isAgentContract(definition, logic)) {
+    return { client: definition };
+  }
+  if (hostRegistry !== undefined) {
+    return bindHostMenu(definition, logic, hostRegistry);
+  }
+  const explicit = logic.modelCatalog;
+  return explicit
+    ? { client: bindMenu(definition, (s, q) => catalogMenu(explicit, logic, s, q)) }
+    : { client: definition };
 };

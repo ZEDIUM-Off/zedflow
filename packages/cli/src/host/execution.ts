@@ -1,5 +1,7 @@
 import type { DurableRunner } from '@zf/durable';
 import type {
+  ClientDefinition,
+  PublicEvent,
   RunInfo,
   RunView,
   RunTarget,
@@ -21,6 +23,34 @@ import {
 import type { RunViews } from './views.ts';
 import { StartAdmissions } from './start-admissions.ts';
 import { launchExecution, type Execution, type LaunchOptions } from './launch.ts';
+
+const parsePublicEvent = (
+  definition: ClientDefinition | undefined,
+  raw: PublicEvent,
+): { readonly definition: ClientDefinition; readonly event: PublicEvent } => {
+  if (definition === undefined) {
+    throw new Error('This machine has no public event capability');
+  }
+  return {
+    definition,
+    event: requirePublicEvent(definition.contract.events, definition.parseEvent(raw)),
+  };
+};
+
+const acceptsChoice = (
+  machine: HostMachine,
+  definition: ClientDefinition,
+  snapshot: unknown,
+  event: PublicEvent,
+): Promise<boolean> => {
+  const choices = definition === machine.env.client ? machine.env.modelChoices : undefined;
+  return choices ? choices.accepts(snapshot, event) : Promise.resolve(true);
+};
+
+const publicSendResult = (result: SendResult): SendResult => ({
+  ...result,
+  ...(result.checkResult === undefined ? {} : { checkResult: publicCheck(result.checkResult) }),
+});
 
 export class HostExecution {
   readonly #catalog: HostCatalog;
@@ -67,14 +97,10 @@ export class HostExecution {
 
   public async send(request: SendRequest): Promise<SendResult> {
     requireRequestId(request.requestId);
-    const { machine, view, runner } = await this.#control(request);
-    const definition = this.#options.definitions?.[view.machineId];
-    if (definition === undefined) {
-      throw new Error('This machine has no public event capability');
-    }
-    const event = requirePublicEvent(
-      definition.contract.events,
-      definition.parseEvent(request.event),
+    const { machine, view, runner, stored } = await this.#control(request);
+    const { definition, event } = parsePublicEvent(
+      this.#options.definitions?.[view.machineId],
+      request.event,
     );
     if (await runner.backend.loadRequest?.(`send:${request.runId}:${request.requestId}`)) {
       return { status: 'duplicate', persisted: false };
@@ -82,11 +108,18 @@ export class HostExecution {
     if (view.status !== 'running' && view.status !== 'waiting') {
       return { status: 'ended', persisted: false };
     }
-    const result = await this.#deliver(machine, runner, { ...request, event });
-    return {
-      ...result,
-      ...(result.checkResult === undefined ? {} : { checkResult: publicCheck(result.checkResult) }),
-    };
+    const snapshot = this.#views.snapshot(request.runId) ?? stored.checkpoint.snapshot;
+    if (!(await acceptsChoice(machine, definition, snapshot, event))) {
+      return {
+        status: 'rejected',
+        persisted: false,
+        checkResult: {
+          status: 'rejected',
+          rejections: [{ source: 'machine', reasons: [{ type: 'rejected' }] }],
+        },
+      };
+    }
+    return publicSendResult(await this.#deliver(machine, runner, { ...request, event }));
   }
 
   async #deliver(
@@ -122,6 +155,7 @@ export class HostExecution {
     readonly machine: HostMachine;
     readonly view: RunView;
     readonly runner: DurableRunner;
+    readonly stored: Awaited<ReturnType<HostCatalog['locate']>>['stored'];
   }> {
     const view = await this.#reader.read(target);
     if (view.parentRunId !== undefined) {
@@ -133,7 +167,7 @@ export class HostExecution {
     if (stored.machineId !== view.machineId) {
       throw new Error('Run identity changed');
     }
-    return { machine, view, runner };
+    return { machine, view, runner, stored };
   }
 
   async #ensure(machine: HostMachine, runner: DurableRunner, runId: string): Promise<Execution> {

@@ -4,6 +4,9 @@ import { safeText, errorText } from './safe-text.ts';
 import { inline } from './presentation.ts';
 import { ModelPicker } from './picker.ts';
 import { captureConnection, sendEvent } from './send.ts';
+import { nextModelChoice } from './model-cycle.ts';
+
+export { nextModelChoice };
 
 export const modelItem = (value: unknown): SelectItem[] => {
   if (
@@ -119,7 +122,7 @@ const populate = async (
     }
     count += items.length;
     if (!count && !loading) {
-      throw new Error('No enabled models');
+      throw new Error('No available models');
     }
     picker.append(items, loading);
     context.screen.tui.requestRender();
@@ -138,10 +141,10 @@ export const cycleModel = async (context: TuiContext, direction: number): Promis
   if (!current() || context.view().data['model'] !== model) {
     return;
   }
-  const next = items[(items.indexOf(model) + direction + items.length) % items.length];
-  if (next && next !== model) {
+  const next = nextModelChoice(items, model, direction);
+  if (next !== undefined && next !== model) {
     await sendEvent(context, { type: 'SET_MODEL', model: next });
-  } else {
-    context.screen.message('No other enabled models');
+    return;
   }
+  context.screen.message(items.length === 0 ? 'No available models' : 'No other available models');
 };

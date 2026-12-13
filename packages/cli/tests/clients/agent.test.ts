@@ -65,7 +65,13 @@ const verifyUpdates = (updates: RunUpdate[]) => {
 
 test('agent streams across CodeCall, two clients, an in-flight model change and a reconnect', async () => {
   const { fake, release } = scripted();
-  const options = { ...(await project(source)), structure: true, kitActors: fake.actors };
+  const base = await project(source);
+  const options = {
+    ...base,
+    env: { ANTHROPIC_API_KEY: 'test-anthropic-key' },
+    structure: true,
+    kitActors: fake.actors,
+  };
   const host = await openProject(options);
   const client = await peer(exposedHost(host, { allowControl: true, allowStart: true }));
   const target = await start(client);
@@ -109,8 +115,10 @@ test('agent streams across CodeCall, two clients, an in-flight model change and 
 }, 15000);
 
 test('the real agent menu obeys fixed selection and never includes credentials or disabled entries', async () => {
+  const apiKey = 'sk-ant-fixed-secret';
   const host = await openProject({
     ...(await project(`export default {modelSelection:'fixed'};`)),
+    env: { ANTHROPIC_API_KEY: apiKey },
     kitActors: createFakeKitActors().actors,
   });
   const remote = await peer(host);
@@ -119,6 +127,7 @@ test('the real agent menu obeys fixed selection and never includes credentials o
   expect(result?.items).toEqual([
     { provider: 'anthropic', id: 'claude-sonnet-4-6', name: expect.any(String) as unknown },
   ]);
+  expect(JSON.stringify(result)).not.toContain(apiKey);
   const event = { type: 'SET_MODEL', model: 'anthropic/claude-haiku-4-5' };
   expect(await remote.send?.({ ...target, requestId: 'restricted', event })).toMatchObject({
     checkResult: { status: 'rejected' },

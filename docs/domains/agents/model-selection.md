@@ -51,9 +51,16 @@ An in-flight [model request](../product/terms/model-request/TERM.md) keeps its o
 Set `modelSelection: 'fixed'` to keep the initial choice throughout the run.
 A lower layer cannot relax a fixed selection.
 
+The project host limits `models` queries and `SET_MODEL` to chat models from authenticated providers.
+Keyless custom providers with `authHeader: false` also appear.
+The host intersects authenticated models with any `modelCatalog` policy and reads updated `auth.json` entries live.
+An explicit machine `ModelCatalog` keeps its own entries and omits host authentication filtering.
+Endpoints, headers and credentials stay private on the host.
+
 ## Handle rejection
 
-An unknown or disabled choice in a bound catalog produces `agent.modelRejected` and preserves the current selection.
+An unknown, disabled or unauthenticated choice rejects `SET_MODEL` and preserves the current selection.
+The host returns a public rejection without disclosing credential state or paths.
 An unbound agent cannot check whether a provider registers a model.
 A checkpoint preserves the selected identity and run restrictions, not a live catalog.
 If the host removes the selected model, choose an allowed replacement before retrying a selectable agent.
@@ -64,5 +71,6 @@ The host checks model, classification and image calls against the applicable cat
 ## Gotchas
 
 A removed provider entry once prevented a new agent from reaching its idle state.
-Check the selected identity with `zf models list` after updating the registry.
+Use `zf models list` to inspect all registered models, including unauthenticated providers.
+Use `zf auth status` to verify which providers are authenticated on the host.
 The host does not silently replace a saved selection.

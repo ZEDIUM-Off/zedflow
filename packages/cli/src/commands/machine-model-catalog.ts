@@ -1,4 +1,5 @@
 import type { ModelCatalog } from '@zf/ai';
+import type { ModelCatalogConfig } from '@zf/config';
 import type { AgentMachine } from '@zf/machines/agent';
 import { StateMachine, type AnyActorLogic, type AnyStateMachine } from 'xstate';
 import { isRecord } from '../loader/ts-loader.ts';
@@ -17,12 +18,24 @@ const bindCatalogChildren = (
   return Object.keys(actors).length ? logic.provide({ actors }) : logic;
 };
 
+const bindAgentCatalog = (
+  current: AgentMachine,
+  catalog: ModelCatalog | undefined,
+  policy: ModelCatalogConfig | undefined,
+): AgentMachine => {
+  if (current.modelCatalog === undefined) {
+    return catalog ? current.configure({ catalog }) : current;
+  }
+  return policy ? current.configure({ modelCatalog: policy }) : current;
+};
+
 /** Bind only the agent's runtime host catalog; never serialize it as configuration. */
 export const bindMachineCatalog = (
   logic: AnyActorLogic,
   catalog: ModelCatalog | undefined,
+  policy?: ModelCatalogConfig,
 ): AnyActorLogic => {
-  if (!catalog) {
+  if (!catalog && !policy) {
     return logic;
   }
   const visited = new Map<AnyActorLogic, AnyActorLogic>();
@@ -33,7 +46,7 @@ export const bindMachineCatalog = (
     }
     visited.set(current, current);
     const bound = isAgentMachine(current)
-      ? current.configure({ catalog })
+      ? bindAgentCatalog(current, catalog, policy)
       : current instanceof StateMachine
         ? bindCatalogChildren(current, bind)
         : current;

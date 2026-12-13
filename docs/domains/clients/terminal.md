@@ -36,10 +36,10 @@ Press Ctrl+C twice quickly to detach.
 Use `/reset confirm` to clear the agent history.
 
 Open [model selection](../agents/model-selection.md) with Ctrl+L or `/model`.
-Search by provider, model identifier or display name.
-Use Ctrl+P to cycle models.
-Use `/thinking` for a searchable level selector or Shift+Tab to cycle levels.
-Selections affect this run, not the project defaults.
+The picker lists available host models; search by provider, identifier or name.
+Cycle available models with Ctrl+P or Shift+Ctrl+P, starting at the first or last when absent.
+Use `/thinking` or Shift+Tab for thinking levels.
+Selections affect this run, not project defaults.
 
 Press Ctrl+O to expand startup help and CodeCall details.
 Use `/workspace` for the revision and recent activity in this terminal.

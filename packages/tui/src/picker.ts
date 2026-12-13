@@ -116,7 +116,7 @@ export class ModelPicker implements Component {
     const dim = getSelectListTheme().description;
     const label = this.#loading
       ? 'Loading models…'
-      : `${this.#items.length} models in this run’s catalog`;
+      : `${this.#items.length} available ${this.#items.length === 1 ? 'model' : 'models'}`;
 
     const keys = new Text(dim('  Enter to select · Escape to cancel'), 0, 0);
     return [

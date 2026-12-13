@@ -79,7 +79,10 @@ test('run --zcp exposes only its root to peers and never grants another launch',
 test('a Unix CLI client never touches the decoy project even for start, send and query', async () => {
   const app = await project();
   const decoy = await project(`throw Error('Do not load me');`);
-  const listener = await listenUnix(app.socket, await openProject(app));
+  const listener = await listenUnix(
+    app.socket,
+    await openProject({ ...app, env: { ANTHROPIC_API_KEY: 'test-host-key' } }),
+  );
   onTestFinished(listener.close);
   const request = (...args: string[]) => run(decoy, '--connect', app.socket, ...args);
   const started = await request('run', 'agent');
@@ -94,7 +97,7 @@ test('a Unix CLI client never touches the decoy project even for start, send and
   });
   expect(await request('runs', 'query', runId, 'models', '--limit', '1')).toMatchObject({
     status: 0,
-    payload: { items: [{ id: expect.any(String) as unknown }] },
+    payload: { items: [{ provider: 'anthropic', id: expect.any(String) as unknown }] },
   });
   expect(await request('auth', 'status')).toMatchObject({
     status: 1,

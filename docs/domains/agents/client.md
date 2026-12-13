@@ -23,7 +23,7 @@ The available event names describe the public surface, not acceptance in the cur
 | Request a thinking level | `SET_THINKING` with `thinking`. |
 
 Check the event schemas before constructing controls.
-Use the `models` query when advertised to page through permitted chat choices.
+Use the `models` query when advertised to page through permitted authenticated chat choices.
 Follow [model selection](model-selection.md) for restrictions and changes during a call.
 Tool configuration stays with the host.
 

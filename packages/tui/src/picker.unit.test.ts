@@ -50,3 +50,20 @@ test('does not select a hidden item on empty search results', () => {
   expect(confirm).not.toHaveBeenCalled();
   expect(cancel).toHaveBeenCalledOnce();
 });
+
+test('renders singular and plural available model counts', () => {
+  const single = new ModelPicker({
+    selected: 'a/one',
+    initial: '',
+    height: () => 24,
+    confirm: vi.fn(),
+    cancel: vi.fn(),
+  });
+  single.append([item('a/one')], false);
+  expect(single.render(70).join(' ')).toContain('1 available model');
+  expect(single.render(70).join(' ')).not.toContain('1 available models');
+
+  const { picker } = menu();
+  picker.append([item('b/current')], false);
+  expect(picker.render(70).join(' ')).toContain('3 available models');
+});

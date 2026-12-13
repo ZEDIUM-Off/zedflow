@@ -97,3 +97,21 @@ test('catalog binding reuses narrowed shared children and recognizes explicit de
   expect(readMachineConfigContract(entry(agent))?.modelExplicit).toBe(true);
   expect(readMachineConfigContract(entry(agentMachine))?.modelExplicit).toBe(false);
 });
+
+test('catalog binding preserves explicit agent catalogs and still applies optional config policy', () => {
+  const explicit = new RegistryModelCatalog(
+    new ModelRegistry({
+      includeBuiltins: false,
+      globalConfig: { providers: { local: { models: [{ id: 'a' }, { id: 'b' }] } } },
+    }),
+  );
+  const host = new RegistryModelCatalog(new ModelRegistry({ includeBuiltins: false }));
+  const agent = agentMachine.configure({ model: 'local/a', catalog: explicit });
+
+  expect(bindMachineCatalog(agent, host)).toBe(agent);
+
+  const narrowed = bindMachineCatalog(agent, host, { disabled: ['local/b'] });
+  expect(narrowed).not.toBe(agent);
+  expect((narrowed as typeof agent).modelCatalog).toBe(explicit);
+  expect((narrowed as typeof agent).agentConfig.modelCatalog).toEqual({ disabled: ['local/b'] });
+});

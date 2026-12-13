@@ -100,4 +100,4 @@ export const instantiateMachine = (
   return logic;
 };
 
-export { bindMachineCatalog } from './machine-model-catalog.ts';
+export { bindMachineCatalog, isAgentMachine } from './machine-model-catalog.ts';
