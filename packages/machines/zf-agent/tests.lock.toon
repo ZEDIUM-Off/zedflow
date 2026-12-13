@@ -1,7 +1,7 @@
 schema: 1
 scope: "@zf/zf-agent"
 runtime: v24.16.0/linux/arm64
-inputsSha256: 07fa7eeefb8255dbe5eb206030baac935b41f2162adfd67d63393f2bf4e12c58
+inputsSha256: b66d8d5622ae59b0201cb7e2b5c4a0e77f7269c9ab4cd60375a06edde1874080
 files[15]{path,sha256,result,passed}:
   "packages/machines/zf-agent/src/budgets.unit.test.ts",854f4e8b105a46acf6aff0db02c7dbff424a661556f78e2cb64a3cbad5911da1,passed,2
   "packages/machines/zf-agent/src/client.unit.test.ts",ffa84f031e4306c2bed56a2f26e4ff0b1f0429108986f91f053d5f82a8d5754f,passed,7

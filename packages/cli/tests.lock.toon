@@ -1,22 +1,25 @@
 schema: 1
 scope: "@zf/cli"
 runtime: v24.16.0/linux/arm64
-inputsSha256: 79c38116dd2952b415def8873afb488567dd2dd6c30b205274d6fdb1e7433181
-files[50]{path,sha256,result,passed}:
+inputsSha256: 88127f474140ea57984bec4259148b41de30a16a78b8ce853ed85105535197d4
+files[54]{path,sha256,result,passed}:
   "packages/cli/src/args/parser.unit.test.ts",aa1c054b72b012615edc2ef3965410597882a688d7d490b33fa6d8e9b4e1bbfe,passed,6
+  "packages/cli/src/client/local-auth.unit.test.ts",f43e8d51bf3758b24eda0ea8f826f778bd9f79266830364825190370f57f441f,passed,3
   "packages/cli/src/client/model-menu.unit.test.ts",f6bfff3cf7f46dff6fa6d1a5c772d223a848c268de0a8be8f6731d295d20a9a6,passed,4
   "packages/cli/src/client/projects.unit.test.ts",e1fa47a6d003edbc7b2b7de1cb010237d0e1bff47dda04759ee0dd621a8a3282,passed,2
   "packages/cli/src/client/request.unit.test.ts",1e3fa49376cfa0ad4673ce4503e41ef06d29390c83fd69c862e2416616cffe51,passed,3
   "packages/cli/src/client/structure.unit.test.ts",412f342a057a2518c2d66c518e5acdad2a34304aa7ff102fcbdfcbf716248966,passed,2
+  "packages/cli/src/client/terminal-options.unit.test.ts",dc4ab02e3d3cd2938d1ef82a040f8e4319d810bf68a7b25b8ec26b00f4907126,passed,2
   "packages/cli/src/command.unit.test.ts",10a11745a4db76521a9e6be285291d08ead86ac0b5328b9eb2ee52d71c0c7b6b,passed,3
-  "packages/cli/src/commands/auth-interaction.unit.test.ts",93e3d2a667abd5a5e0be5e0bf37d8270085510c7f1f97c5f2892f5076a51f659,passed,7
+  "packages/cli/src/commands/auth-interaction.unit.test.ts",6b1b909f76b4924823eb92128d07b2c408e33c3b7fd3b3d79a6e5ffa368a01bb,passed,8
   "packages/cli/src/commands/auth-status.unit.test.ts",001e2ba20cc46ea8b5df5bdb12644147f9cb5a134a6cdf3388d14d34d0f89766,passed,3
   "packages/cli/src/commands/auth.unit.test.ts",65485a2e3e6bfc8ad88aac39165353049aa11bf3e8397fad70e4e5fbe71899fd,passed,6
   "packages/cli/src/commands/config-store.unit.test.ts",26bf6f9baacb1f99e90bf571e19c8224dd164a00abe3b1287a169bf0844c3c14,passed,4
   "packages/cli/src/commands/config.unit.test.ts",2dec702e6b31d28f503ab2c5e24c6a2c87b2bdba076b4249aa3e667970d76dfd,passed,2
   "packages/cli/src/commands/context.unit.test.ts",843d25486bffde047654dad25add8d368501fdc7b4da8edee19d4629a5ad9567,passed,1
   "packages/cli/src/commands/docs.unit.test.ts",1dc0f36c950b3be00116618b5cea556aba888e34797c4d2173421a66cb32be9e,passed,1
-  "packages/cli/src/commands/live-actors.unit.test.ts",0bfc9b27ccf9dd081d44a42168389f98221b895a31561ac420a345bfe21c241a,passed,1
+  "packages/cli/src/commands/live-actors.unit.test.ts",bab58317b80435f3bf69ba6932d96f2c9e884a21e008c828ff991ddd068a9474,passed,8
+  "packages/cli/src/commands/live-chat-credentials.unit.test.ts",bd2ec946272631420d8ff4b20895b25bfe2f121cc2587ab7cded5f819419f26e,passed,7
   "packages/cli/src/commands/machine-config.unit.test.ts",c535a14be3de46e3615b4e11c88bc41f0f9f2a5d1d15e068bf72e9fecd5794cb,passed,6
   "packages/cli/src/commands/machine-tools.unit.test.ts",e88412d899040262675328be45b37e4c8f382d3c9585ea7ae14eaaa999b3b366,passed,2
   "packages/cli/src/commands/machines.unit.test.ts",314fbaba6b954816b96a785808eb8c99de5b3fa550e906be58b31e08b40b57d6,passed,2
@@ -45,6 +48,7 @@ files[50]{path,sha256,result,passed}:
   "packages/cli/tests/clients/agent.test.ts",68d3f4075c51df5edf9c0555ed31946a6dac0b39aeea7c86f6b348dca54a3dae,passed,3
   "packages/cli/tests/clients/auth-models.test.ts",db91e7e7a0d58d33a832f2a86a8ebf51acc86f9564c71afca9ac49bacb842a74,passed,10
   "packages/cli/tests/clients/cli.test.ts",c7e49dc5f94b6fda0c1564386c610137248d55d9987eae5b0877c03d0b186dc7,passed,5
+  "packages/cli/tests/clients/oauth-chatgpt-models.test.ts",53a86719e0087f06a5e825702bf976b3b2ad2177695258d8f04e76633caf82a2,passed,1
   "packages/cli/tests/clients/structure.test.ts",f431f720af2151df40c47abf3071c601d21c4679d39ada80cbdcd52cd24a98d1,passed,2
   "packages/cli/tests/commands/cli-workflows.test.ts",d71a63911e49741a4c3e6c03609929d40ba0d7776902b9a524b8a477e1283d73,passed,9
   "packages/cli/tests/host/active-delivery.test.ts",338263a0ac3b98408aa6d1f1267b09a7f101a54511a736ac312864e0af3ef97b,passed,3
