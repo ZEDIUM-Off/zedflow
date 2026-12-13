@@ -1,6 +1,6 @@
 import type { CheckResult, Page, PublicEvent, RunQuery, SendRequest } from '@zf/client';
 import type { HostCatalog } from './catalog.ts';
-import type { HostClientDefinition, HostRuntimeOptions } from './options.ts';
+import { eventGuardFor, type HostClientDefinition, type HostRuntimeOptions } from './options.ts';
 import type { HostReader } from './reader.ts';
 import { validateLimit, publicCheck, requireIdentity, requirePublicEvent } from './validation.ts';
 import type { RunViews } from './views.ts';
@@ -71,9 +71,10 @@ export class HostControls {
     event: PublicEvent,
   ): Promise<CheckResult> {
     const live = this.#views.snapshot(runId);
-    if (definition.allowEvent) {
+    const guard = eventGuardFor(definition, event.type);
+    if (guard) {
       const snapshot = live ?? (await this.#catalog.locate(runId)).stored.checkpoint.snapshot;
-      if (!(await definition.allowEvent(snapshot, event))) {
+      if (!(await guard(snapshot, event))) {
         return publicCheck({ status: 'rejected' });
       }
     }

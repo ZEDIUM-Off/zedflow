@@ -1,11 +1,22 @@
 import type { ClientDefinition, Page, PublicEvent, RunQuery } from '@zf/client';
 import type { CliFlags } from '../args/parser.ts';
 
-/** Internal CLI host definition allowing async queries and an optional async event guard. */
+export type HostEventGuard = (snapshot: unknown, event: PublicEvent) => boolean | Promise<boolean>;
+
+/** Internal CLI host definition allowing async queries and optional per-event guards. */
 export interface HostClientDefinition extends Omit<ClientDefinition, 'query'> {
   readonly query?: (snapshot: unknown, query: RunQuery) => Page<unknown> | Promise<Page<unknown>>;
-  readonly allowEvent?: (snapshot: unknown, event: PublicEvent) => boolean | Promise<boolean>;
+  readonly eventGuards?: Readonly<Record<string, HostEventGuard>>;
 }
+
+export const eventGuardFor = (
+  definition: HostClientDefinition,
+  eventType: string,
+): HostEventGuard | undefined => {
+  const guards = definition.eventGuards;
+  const guard = guards && Object.hasOwn(guards, eventType) ? guards[eventType] : undefined;
+  return typeof guard === 'function' ? guard : undefined;
+};
 
 export interface ProjectHostOptions {
   readonly projectId: string;

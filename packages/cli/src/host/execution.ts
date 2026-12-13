@@ -10,7 +10,7 @@ import type {
 } from '@zf/client';
 import type { HostCatalog, HostMachine } from './catalog.ts';
 import { deferred } from './deferred.ts';
-import type { HostClientDefinition, HostRuntimeOptions } from './options.ts';
+import { eventGuardFor, type HostClientDefinition, type HostRuntimeOptions } from './options.ts';
 import type { HostReader } from './reader.ts';
 import {
   emptyInput,
@@ -45,10 +45,10 @@ const allowsEvent = (
   definition: HostClientDefinition,
   snapshot: unknown,
   event: PublicEvent,
-): Promise<boolean> =>
-  definition.allowEvent
-    ? Promise.resolve(definition.allowEvent(snapshot, event))
-    : Promise.resolve(true);
+): Promise<boolean> => {
+  const guard = eventGuardFor(definition, event.type);
+  return guard ? Promise.resolve(guard(snapshot, event)) : Promise.resolve(true);
+};
 
 export class HostExecution {
   readonly #catalog: HostCatalog;

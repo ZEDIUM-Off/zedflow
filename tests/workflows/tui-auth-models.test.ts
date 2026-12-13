@@ -1,9 +1,9 @@
+import { openProject } from '@zf/cli';
 import { createFakeKitActors } from '@zf/kit';
 import { runTui } from '@zf/tui';
 import { expect, onTestFinished, test } from 'vite-plus/test';
-import { openProject } from '../../src/index.ts';
-import { createTerminal } from '../../../tui/tests/support/fake-terminal.ts';
-import { peer, project } from './fixtures.ts';
+import { peer, project } from '../../packages/cli/tests/clients/fixtures.ts';
+import { createTerminal } from '../../packages/tui/tests/support/fake-terminal.ts';
 
 const startTui = async (
   env: Record<string, string>,
@@ -64,7 +64,7 @@ test('TUI over ZCP opens authenticated-only picker, cycles from unauthenticated 
   press('\u0010');
   await expect.poll(async () => (await client.read(target)).data['model']).toBe('openai/gpt-4o');
 
-  press('/model anthropic/claude-haiku-4-5', '\r');
+  press('/model anthropic/claude-sonnet-4-6', '\r');
   await expect.poll(screen).toContain('rejected');
   expect((await client.read(target)).data['model']).toBe('openai/gpt-4o');
 

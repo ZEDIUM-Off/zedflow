@@ -65,9 +65,10 @@ class AgentModelMenu {
     );
   }
 
-  public async allowEvent(snapshot: unknown, event: PublicEvent): Promise<boolean> {
-    if (event.type !== 'SET_MODEL') {
-      return true;
+  public async allowSetModel(snapshot: unknown, event: PublicEvent): Promise<boolean> {
+    const availability = this.#availability;
+    if (!availability) {
+      return false;
     }
     const key = parseSetModelKey(event);
     if (key === undefined) {
@@ -77,7 +78,7 @@ class AgentModelMenu {
     if (entry === undefined) {
       return false;
     }
-    return this.#availability ? this.#availability.isAvailable(entry) : true;
+    return availability.isAvailable(entry);
   }
 
   #allowed(snapshot: unknown): readonly CatalogModel[] {
@@ -103,7 +104,7 @@ class AgentModelMenu {
   async #intersectAvailability(allowed: readonly CatalogModel[]): Promise<readonly CatalogModel[]> {
     const availability = this.#availability;
     if (!availability || allowed.length === 0) {
-      return allowed;
+      return [];
     }
     const providers = [...new Set(allowed.map((model) => model.provider))];
     const groups = await Promise.all(
@@ -128,7 +129,9 @@ const bindMenu = (definition: ClientDefinition, menu: AgentModelMenu): HostClien
       }
       return definition.query(snapshot, query);
     },
-    allowEvent: (snapshot, event) => menu.allowEvent(snapshot, event),
+    eventGuards: {
+      SET_MODEL: (snapshot, event) => menu.allowSetModel(snapshot, event),
+    },
   };
 };
 
