@@ -69,13 +69,26 @@ export const createTargetedCredentialStore = (
   storage: AuthFileStorage,
   targetKey: string,
 ): CredentialStore => ({
-  read: async () => storage.get(targetKey),
-  list: async () => {
+  read: async (_providerId, options) => {
+    options?.signal?.throwIfAborted();
+    return storage.get(targetKey);
+  },
+  list: async (options) => {
+    options?.signal?.throwIfAborted();
     const entry = await storage.get(targetKey);
     return entry !== undefined ? [{ providerId: targetKey, type: entry.type }] : [];
   },
-  modify: async (_providerId, fn) => storage.modify(targetKey, fn),
-  delete: async () => {
+  modify: async (_providerId, fn, options) => {
+    options?.signal?.throwIfAborted();
+    return storage.modify(targetKey, async (current) => {
+      options?.signal?.throwIfAborted();
+      const next = await fn(current);
+      options?.signal?.throwIfAborted();
+      return next;
+    });
+  },
+  delete: async (_providerId, options) => {
+    options?.signal?.throwIfAborted();
     await storage.remove(targetKey);
   },
 });

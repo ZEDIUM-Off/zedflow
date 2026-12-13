@@ -56,6 +56,7 @@ Keyless custom providers with `authHeader: false` also appear.
 The host intersects authenticated models with the composed `ModelCatalog`, run policies and fixed restrictions.
 An explicit machine `ModelCatalog` intersects with the host catalog and still requires host authentication.
 The host reads updated `auth.json` entries live and keeps endpoints, headers and credentials private.
+In a local `zf tui` session, run `/login` or `/login openai` to authenticate an OAuth provider in place.
 
 ## Handle rejection
 

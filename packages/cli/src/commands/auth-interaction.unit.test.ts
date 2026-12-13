@@ -182,4 +182,36 @@ describe('createTargetedCredentialStore', () => {
     await targeted.delete('anthropic');
     expect(await storage.get('anthropic@work')).toBeUndefined();
   });
+
+  test('blocks reads and late writes when AbortSignal is already aborted or aborts during modify', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'zf-auth-abort-'));
+    dirs.push(root);
+    const storage = new AuthFileStorage(join(root, 'auth.zf.json'));
+    const targeted = createTargetedCredentialStore(storage, 'openai');
+
+    const preAborted = new AbortController();
+    preAborted.abort(new Error('cancelled before lock'));
+    await expect(targeted.read('openai', { signal: preAborted.signal })).rejects.toThrow();
+    await expect(
+      targeted.modify(
+        'openai',
+        async () => ({ type: 'oauth', access: 'late', refresh: 'late', expires: 1 }),
+        { signal: preAborted.signal },
+      ),
+    ).rejects.toThrow();
+    expect(await storage.get('openai')).toBeUndefined();
+
+    const midAbort = new AbortController();
+    await expect(
+      targeted.modify(
+        'openai',
+        async () => {
+          midAbort.abort(new Error('cancelled during exchange'));
+          return { type: 'oauth', access: 'late-2', refresh: 'late-2', expires: 2 };
+        },
+        { signal: midAbort.signal },
+      ),
+    ).rejects.toThrow();
+    expect(await storage.get('openai')).toBeUndefined();
+  });
 });

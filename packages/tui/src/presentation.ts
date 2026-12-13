@@ -38,6 +38,7 @@ const captions = [
   ['alt+up', 'edit queued follow-ups'],
   ['shift+enter', 'new line'],
   ['pgup/pgdn', 'scroll'],
+  ['/login', 'sign in with OAuth'],
   ['/inspect', 'inspect the run'],
 ] as const;
 
@@ -47,5 +48,5 @@ export const startup = (expanded: boolean): string => {
   const { selectedText, description } = getSelectListTheme();
   const title = getMarkdownTheme().bold(selectedText('Zedflow'));
   const hint = expanded ? '' : `\n${description('Press ctrl+o to show full startup help.')}`;
-  return `${title} ${description('agent')}\n${keys}${hint}\n\n${description('Use /model to select a model or /help to explore Zedflow commands.')}`;
+  return `${title} ${description('agent')}\n${keys}${hint}\n\n${description('Use /login to sign in, /model to select a model, or /help to explore Zedflow commands.')}`;
 };

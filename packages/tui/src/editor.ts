@@ -20,12 +20,14 @@ export const bindings = new KeybindingsManager({
   'app.model.cycleForward': { defaultKeys: 'ctrl+p' },
   'app.model.cycleBackward': { defaultKeys: 'shift+ctrl+p' },
   'app.tools.expand': { defaultKeys: 'ctrl+o' },
+  'app.message.copy': { defaultKeys: 'ctrl+x' },
   'app.message.followUp': { defaultKeys: 'alt+enter' },
   'app.message.dequeue': { defaultKeys: 'alt+up' },
 });
 
 export const commands = {
   model: '<provider/model> — Select model',
+  login: '[provider] — Sign in with an OAuth provider',
   thinking: '<level> — Set thinking level',
   panel: '<id> — Open a local extension panel',
   inspect: 'Show or hide machine activity',

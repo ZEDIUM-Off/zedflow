@@ -1,4 +1,5 @@
 import { terminalOptions } from '../client/terminal-options.ts';
+import { createLocalTuiAuth } from '../client/local-auth.ts';
 import { resolve } from 'node:path';
 import type { RunTarget, ZedflowClient } from '@zf/client';
 import { connectUnix } from '@zf/server';
@@ -9,10 +10,10 @@ import { clientRequest, launch } from '../client/request.ts';
 import type { CliContext } from './context.ts';
 
 const terminal = async (
+  ctx: CliContext,
   client: ZedflowClient,
   parsed: ParsedCliArgs,
   signal: AbortSignal,
-  cwd: string,
 ): Promise<number> => {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     throw new Error('zf tui requires an interactive terminal');
@@ -21,11 +22,15 @@ const terminal = async (
   const target: RunTarget = flags.attach
     ? { projectId: flags.project ?? 'project', runId: flags.attach }
     : await launch(client, parsed, 'agent');
+  const localAuth =
+    flags.connect === undefined && flags.project === undefined
+      ? createLocalTuiAuth(ctx)
+      : undefined;
   const { runTui } = await import('@zf/tui');
   await runTui(
     client,
     { projectId: target.projectId, runId: target.runId },
-    terminalOptions(flags, cwd, signal),
+    terminalOptions(flags, ctx.paths.cwd, signal, localAuth),
   );
   return 0;
 };
@@ -49,7 +54,7 @@ export class ClientCommand {
       const client = remote ?? (await localClient(ctx, parsed));
       if (parsed.command === 'tui') {
         void remote?.closed.then(() => controller.abort());
-        return await terminal(client, parsed, controller.signal, ctx.paths.cwd);
+        return await terminal(ctx, client, parsed, controller.signal);
       }
       const payload = await clientRequest(client, parsed);
       ctx.presenter.data(payload);

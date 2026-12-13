@@ -10,41 +10,44 @@ Use `zf tui --attach <runId>` to observe an existing [run](../product/terms/run/
 Add `--connect <socket>` to attach through [ZCP](terms/zcp/TERM.md).
 
 Read `/help` for the connected interface.
-Use Shift+Enter or Ctrl+J for a new line.
-Use Up and Down for local input history.
-Scroll with Page Up and Page Down.
+Shift+Enter or Ctrl+J inserts a newline.
+Up and Down browse local input history.
+Page Up and Page Down scroll.
 Detach with `/quit` or Ctrl+D in an empty editor.
-Detaching releases the terminal and its subscription without sending a cancellation.
+Detaching releases the terminal without cancelling the run.
 
 ## Interact with an agent
 
-The agent extension matches the `agent` [client contract](terms/client-contract/TERM.md) at version `1`.
-The terminal uses Pi Coding Agent presentation components with the [Zedflow agent](../agents/client.md).
+The agent extension matches the `agent` [client contract](terms/client-contract/TERM.md) v1.
+The terminal renders the [Zedflow agent](../agents/client.md) with Pi presentation components.
 Other machines keep the inspector and JSON editor.
 
 Type `/` to complete a command.
 Enter submits a prompt while idle and steers during a turn.
-Use Alt+Enter during a turn to queue a local follow-up for the next completed turn.
-Use Alt+Up to edit queued follow-ups.
+Alt+Enter queues a local follow-up during a turn.
+Alt+Up edits queued follow-ups.
 A connection gap, failed turn or reset pauses pending follow-ups.
 Detaching discards unsent local input.
 
 Press Escape to dismiss a menu or interrupt active work.
-When you interrupt with Escape, the editor restores unsent follow-ups before your draft.
-Ctrl+C clears the editor.
-Press Ctrl+C twice quickly to detach.
-Use `/reset confirm` to clear the agent history.
+Interrupting restores unsent follow-ups before your draft.
+Ctrl+C clears the editor; press twice to detach.
+`/reset confirm` clears agent history.
+
+Run `/login` or `/login openai` locally to sign in; press Ctrl+X to copy the URL.
+The dialog masks callbacks and stores global credentials without changing the active model.
+`--connect` and `--project` sessions refuse `/login`; run `zf auth login <provider> --oauth` on the host.
 
 Open [model selection](../agents/model-selection.md) with Ctrl+L or `/model`.
-The picker lists available host models; search by provider, identifier or name.
+Search available host models by provider, identifier or name.
 Cycle available models with Ctrl+P or Shift+Ctrl+P, starting at the first or last when absent.
 Use `/thinking` or Shift+Tab for thinking levels.
 Selections affect this run, not project defaults.
 
-Press Ctrl+O to expand startup help and CodeCall details.
-Use `/workspace` for the revision and recent activity in this terminal.
-Use `/inspect` to toggle machine activity and delivery receipts.
-Use `/state` or `/usage` for a single reading.
+Ctrl+O expands startup help and CodeCall details.
+`/workspace` shows the revision and recent terminal activity.
+`/inspect` toggles machine activity and delivery receipts.
+`/state` and `/usage` print a single reading.
 
 The terminal reconciles streamed text with the latest public reply.
 After a gap, it requests a fresh view and marks the interruption.
