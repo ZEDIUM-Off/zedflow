@@ -252,4 +252,27 @@ describe('PiModelCaller per-call credential resolution', () => {
       caller.call({ modelRef: 'scripted/chat', request: buildRequest('hi') }),
     ).rejects.toThrow('failed with [REDACTED]');
   });
+
+  test('dispatches through snapshot streamTarget instead of registry.piModels when provided', async () => {
+    const faux = fauxProvider({ provider: 'scripted', models: [{ id: 'chat' }] });
+    const registry = new ModelRegistry({ includeBuiltins: false, providers: [faux.provider] });
+    const registrySpy = vi.spyOn(registry.piModels, 'streamSimple');
+    const snapshotStream = createAssistantMessageEventStream();
+    snapshotStream.end(fauxAssistantMessage('from-snapshot secret-tok-1'));
+    const targetSpy = vi.fn(() => snapshotStream);
+
+    const caller = new PiModelCaller({
+      registry,
+      resolveCredentials: async () => {
+        const barrier = new CredentialBarrier();
+        barrier.seal('scripted', { access: 'secret-tok-1' });
+        return { credentials: barrier, streamTarget: { streamSimple: targetSpy } };
+      },
+    });
+
+    const result = await caller.call({ modelRef: 'scripted/chat', request: buildRequest('hi') });
+    expect(registrySpy).not.toHaveBeenCalled();
+    expect(targetSpy).toHaveBeenCalledTimes(1);
+    expect(result.text).toBe('from-snapshot [REDACTED]');
+  });
 });

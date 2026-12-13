@@ -1,5 +1,7 @@
-import type { Api, CredentialBarrier, Model, ModelsSimpleStreamOptions } from '@zf/ai';
+import type { Api, CredentialBarrier, Model, Models, ModelsSimpleStreamOptions } from '@zf/ai';
 import type { ModelCallResult, ModelUsage } from './types.ts';
+
+export type ModelCallStreamTarget = Pick<Models, 'streamSimple'>;
 
 export interface ModelCallAuthOverrides {
   readonly apiKey?: string;
@@ -15,6 +17,7 @@ export interface ModelCallCredentialSnapshot {
   readonly credentials?: CredentialBarrier;
   readonly authOverrides?: ModelCallAuthOverrides;
   readonly authError?: ModelCallAuthError;
+  readonly streamTarget?: ModelCallStreamTarget;
 }
 
 export interface ModelCallCredentialRequest {
@@ -49,16 +52,34 @@ export const sanitizeModelText = (
   return sanitized;
 };
 
+const sanitizeErrorValue = (
+  error: unknown,
+  credentials: CredentialBarrier,
+  seen: WeakSet<object>,
+): unknown => {
+  if (typeof error === 'string') {
+    return sanitizeModelText(error, credentials);
+  }
+  if (!(error instanceof Error) || seen.has(error)) {
+    return error;
+  }
+  seen.add(error);
+  const sanitized = sanitizeModelText(error.message, credentials);
+  const cause =
+    error.cause !== undefined ? sanitizeErrorValue(error.cause, credentials, seen) : undefined;
+  if (sanitized === error.message && cause === error.cause) {
+    return error;
+  }
+  const copy = cause !== undefined ? new Error(sanitized, { cause }) : new Error(sanitized);
+  copy.name = error.name;
+  return copy;
+};
+
 export const sanitizeModelError = (
   error: unknown,
   credentials: CredentialBarrier | undefined,
-): unknown => {
-  if (credentials === undefined || !(error instanceof Error)) {
-    return error;
-  }
-  const sanitized = sanitizeModelText(error.message, credentials);
-  return sanitized === error.message ? error : new Error(sanitized);
-};
+): unknown =>
+  credentials === undefined ? error : sanitizeErrorValue(error, credentials, new WeakSet());
 
 export const resolveStaticCredentials = (
   credentials: CredentialBarrier | undefined,

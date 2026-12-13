@@ -80,6 +80,24 @@ describe('CredentialBarrier', () => {
     barrier.clear();
     expect(barrier.has('anthropic')).toBe(false);
   });
+
+  test('clone copies sealed secrets and isolates subsequent mutations in both directions', () => {
+    const shared = new CredentialBarrier();
+    shared.seal('anthropic', { apiKey: 'sk-ant-1', headers: { authorization: 'Bearer hdr-1' } });
+    shared.seal('openai:after', { access: 'acc-1', refresh: 'ref-1' });
+
+    const snapshot = shared.clone();
+    shared.seal('openai:after', { access: 'acc-2', refresh: 'ref-2' });
+    shared.clear('anthropic');
+    snapshot.seal('openai:apiKey', { apiKey: 'acc-snap' });
+
+    expect(snapshot.sanitizeForTrace('sk-ant-1 Bearer hdr-1 acc-1 ref-1 acc-snap acc-2')).toBe(
+      '[REDACTED] [REDACTED] [REDACTED] [REDACTED] [REDACTED] acc-2',
+    );
+    expect(shared.sanitizeForTrace('sk-ant-1 acc-1 acc-2 ref-2 acc-snap')).toBe(
+      'sk-ant-1 acc-1 [REDACTED] [REDACTED] acc-snap',
+    );
+  });
 });
 
 describe('CredentialBarrier streaming redaction', () => {

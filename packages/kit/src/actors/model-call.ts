@@ -159,7 +159,8 @@ export class PiModelCaller implements ModelCaller {
     options: ModelCallOptions | undefined,
     snapshot: ModelCallCredentialSnapshot | undefined,
   ): Promise<ModelCallResult> {
-    const stream = this.#registry.piModels.streamSimple(
+    const target = snapshot?.streamTarget ?? this.#registry.piModels;
+    const stream = target.streamSimple(
       model,
       toPiContext(input.request),
       buildStreamOptions(input, options, snapshot?.authOverrides),

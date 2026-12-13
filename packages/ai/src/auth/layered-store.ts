@@ -133,21 +133,11 @@ export class LayeredCredentialStore implements CredentialStore {
   ): Promise<
     { readonly scope: DiskScope; readonly key: string; readonly credential: Credential } | undefined
   > {
-    assertNotAborted(options?.signal);
-    const parsed = parseAuthKey(providerId);
-    if (isCompositeKey(parsed)) {
-      const found = await this.#diskLayers.locateKey(parsed);
-      return found !== undefined ? { ...found, key: parsed.rawKey } : undefined;
-    }
-    const scoped = await this.#locateContextCandidate(parsed.providerId);
-    if (scoped !== undefined) {
-      return scoped;
-    }
-    if (resolveEnvCredential(parsed.providerId, this.#env, this.#envVarMap) !== undefined) {
+    const resolved = await this.resolveWithProvenance(providerId, options);
+    if (resolved === undefined || resolved.scope === 'env' || resolved.key === undefined) {
       return undefined;
     }
-    const base = await this.#diskLayers.locateKey(parsed);
-    return base !== undefined ? { ...base, key: parsed.rawKey } : undefined;
+    return { scope: resolved.scope, key: resolved.key, credential: resolved.credential };
   }
 
   public async modify(
@@ -185,20 +175,6 @@ export class LayeredCredentialStore implements CredentialStore {
       const matched = await this.#diskLayers.resolveKey(candidate, signal);
       if (matched !== undefined) {
         return matched;
-      }
-    }
-    return undefined;
-  }
-
-  async #locateContextCandidate(
-    providerId: string,
-  ): Promise<
-    { readonly scope: DiskScope; readonly key: string; readonly credential: Credential } | undefined
-  > {
-    for (const candidate of contextCandidateKeys(providerId, this.#context)) {
-      const matched = await this.#diskLayers.locateKey(candidate);
-      if (matched !== undefined) {
-        return { ...matched, key: candidate.rawKey };
       }
     }
     return undefined;

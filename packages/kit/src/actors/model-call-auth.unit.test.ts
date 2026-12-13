@@ -55,4 +55,25 @@ describe('model-call-auth', () => {
       errorMessage: 'OAuth refresh failed: [REDACTED]',
     });
   });
+
+  test('preserves error name and sanitizes nested error cause and thrown strings', () => {
+    const barrier = new CredentialBarrier();
+    barrier.seal('openai', { access: 'tok-secret-1', refresh: 'ref-secret-2' });
+
+    const abortErr = Object.assign(new Error('aborted with tok-secret-1'), { name: 'AbortError' });
+    const scrubbedAbort = sanitizeModelError(abortErr, barrier) as Error;
+    expect(scrubbedAbort).toBeInstanceOf(Error);
+    expect(scrubbedAbort.name).toBe('AbortError');
+    expect(scrubbedAbort.message).toBe('aborted with [REDACTED]');
+
+    const inner = Object.assign(new Error('cause ref-secret-2'), { name: 'ProviderError' });
+    const outer = Object.assign(new Error('outer safe', { cause: inner }), { name: 'ModelsError' });
+    const scrubbedOuter = sanitizeModelError(outer, barrier) as Error;
+    expect(scrubbedOuter.name).toBe('ModelsError');
+    expect(scrubbedOuter.message).toBe('outer safe');
+    expect((scrubbedOuter.cause as Error).name).toBe('ProviderError');
+    expect((scrubbedOuter.cause as Error).message).toBe('cause [REDACTED]');
+
+    expect(sanitizeModelError('raw tok-secret-1', barrier)).toBe('raw [REDACTED]');
+  });
 });

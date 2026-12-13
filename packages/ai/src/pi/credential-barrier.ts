@@ -148,6 +148,15 @@ export class CredentialBarrier {
     this.#secrets.delete(provider);
   }
 
+  /** Returns an independent copy of currently sealed entries for per-call isolation. */
+  public clone(): CredentialBarrier {
+    const copy = new CredentialBarrier();
+    for (const [provider, secret] of this.#secrets.entries()) {
+      copy.#secrets.set(provider, this.#normalize(secret));
+    }
+    return copy;
+  }
+
   public assertNoSecrets(payload: unknown): void {
     const leak = findLeak(payload, this.#registeredValues(), '', new WeakSet<object>());
     if (leak !== undefined) {

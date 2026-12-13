@@ -98,7 +98,7 @@ export class LiveActorFactory {
     const { registry, catalog, availability } = await loadModelRegistry(ctx, store, config);
     this.#catalog = catalog;
     this.#availability = availability;
-    const chatCredentials = new LiveChatCredentials(registry, store);
+    const chatCredentials = new LiveChatCredentials(registry, store, barrier);
     const archive = new CodeArchive(this.#runsDir ? join(this.#runsDir, '.code') : undefined);
     return createKitActors({
       code: { validateModel: (ref) => void catalog?.resolve(ref), archive },

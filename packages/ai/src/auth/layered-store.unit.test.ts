@@ -301,4 +301,54 @@ describe('LayeredCredentialStore', () => {
       refresh: 'ant-global-refresh',
     });
   });
+
+  test('peekStored and modify fall back to base OAuth when active profile api_key is unset $VAR', async () => {
+    const paths = await makePaths();
+    const globalStorage = new AuthFileStorage(paths.authFile('global'));
+    const projectStorage = new AuthFileStorage(paths.authFile('project'));
+    await globalStorage.set('openai@work', { type: 'api_key', key: '$UNSET_WORK_OPENAI' });
+    await projectStorage.set('openai', { type: 'api_key', key: '$UNSET_PROJECT_OPENAI' });
+    await globalStorage.set('openai', {
+      type: 'oauth',
+      access: 'base-stale',
+      refresh: 'base-old-refresh',
+      expires: 1,
+    });
+
+    const store = new LayeredCredentialStore({
+      paths,
+      env: {},
+      defaultProfile: 'work',
+      defaultWriteScope: 'project',
+    });
+
+    await expect(store.peekStored('openai')).resolves.toMatchObject({
+      scope: 'global',
+      key: 'openai',
+      credential: { type: 'oauth', access: 'base-stale', refresh: 'base-old-refresh' },
+    });
+
+    await store.modify('openai', async (current) => {
+      expect(current).toMatchObject({ type: 'oauth', access: 'base-stale' });
+      return {
+        type: 'oauth',
+        access: 'base-fresh',
+        refresh: 'base-new-refresh',
+        expires: 3_000_000_000_000,
+      };
+    });
+
+    await expect(globalStorage.get('openai')).resolves.toMatchObject({
+      access: 'base-fresh',
+      refresh: 'base-new-refresh',
+    });
+    await expect(globalStorage.get('openai@work')).resolves.toEqual({
+      type: 'api_key',
+      key: '$UNSET_WORK_OPENAI',
+    });
+    await expect(projectStorage.get('openai')).resolves.toEqual({
+      type: 'api_key',
+      key: '$UNSET_PROJECT_OPENAI',
+    });
+  });
 });

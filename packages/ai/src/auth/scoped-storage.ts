@@ -97,17 +97,6 @@ export class ScopedAuthStorage {
     return [...merged.values()];
   }
 
-  public async locateKey(
-    parsed: ParsedAuthKey,
-  ): Promise<{ readonly scope: DiskScope; readonly credential: Credential } | undefined> {
-    const project = await this.#projectStorage?.get(parsed.rawKey);
-    if (project !== undefined) {
-      return { scope: 'project', credential: project };
-    }
-    const global = await this.#globalStorage?.get(parsed.rawKey);
-    return global !== undefined ? { scope: 'global', credential: global } : undefined;
-  }
-
   public async modify(
     key: string,
     fn: (current: Credential | undefined) => Promise<Credential | undefined>,
