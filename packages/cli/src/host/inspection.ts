@@ -1,6 +1,6 @@
 import { structuralActivity } from '../client/structure.ts';
-import type { ClientDefinition } from '@zf/client';
 import type { InspectionEvent, Subscription } from 'xstate';
+import type { HostClientDefinition } from './options.ts';
 import type { RunViews } from './views.ts';
 
 /** Inspection is a transient, explicit projection; it never exposes trace payloads. */
@@ -8,13 +8,13 @@ export class RunInspection {
   readonly #structure: boolean;
   readonly #views: RunViews;
   readonly #runId: string;
-  readonly #definition: ClientDefinition | undefined;
+  readonly #definition: HostClientDefinition | undefined;
   readonly #subscriptions: Subscription[] = [];
 
   public constructor(
     views: RunViews,
     runId: string,
-    definition: ClientDefinition | undefined,
+    definition: HostClientDefinition | undefined,
     structure = false,
   ) {
     this.#structure = structure;

@@ -2,7 +2,7 @@ import { pendingAttachment } from './attachment.ts';
 import type { Page, RunFilter, RunInfo, RunTarget, RunView, Unsubscribe } from '@zf/client';
 import type { RunIndexEntry } from '@zf/durable';
 import type { HostCatalog } from './catalog.ts';
-import type { ProjectHostOptions } from './options.ts';
+import type { HostRuntimeOptions } from './options.ts';
 import { pageItems } from './validation.ts';
 import type { RunViews } from './views.ts';
 import { RunPolling } from './polling.ts';
@@ -10,11 +10,11 @@ import { RunPolling } from './polling.ts';
 export class HostReader {
   readonly #catalog: HostCatalog;
   readonly #views: RunViews;
-  readonly #options: ProjectHostOptions;
+  readonly #options: HostRuntimeOptions;
   public readonly active = new Set<string>();
   readonly #polling = new RunPolling(this.active, (target) => this.read(target));
 
-  public constructor(catalog: HostCatalog, views: RunViews, options: ProjectHostOptions) {
+  public constructor(catalog: HostCatalog, views: RunViews, options: HostRuntimeOptions) {
     this.#catalog = catalog;
     this.#views = views;
     this.#options = options;

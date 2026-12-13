@@ -1,13 +1,6 @@
-import type {
-  CheckResult,
-  ClientDefinition,
-  Page,
-  PublicEvent,
-  RunQuery,
-  SendRequest,
-} from '@zf/client';
-import type { HostCatalog, HostMachine } from './catalog.ts';
-import type { ProjectHostOptions } from './options.ts';
+import type { CheckResult, Page, PublicEvent, RunQuery, SendRequest } from '@zf/client';
+import type { HostCatalog } from './catalog.ts';
+import type { HostClientDefinition, HostRuntimeOptions } from './options.ts';
 import type { HostReader } from './reader.ts';
 import { validateLimit, publicCheck, requireIdentity, requirePublicEvent } from './validation.ts';
 import type { RunViews } from './views.ts';
@@ -16,13 +9,13 @@ export class HostControls {
   readonly #catalog: HostCatalog;
   readonly #reader: HostReader;
   readonly #views: RunViews;
-  readonly #options: ProjectHostOptions;
+  readonly #options: HostRuntimeOptions;
 
   public constructor(
     catalog: HostCatalog,
     reader: HostReader,
     views: RunViews,
-    options: ProjectHostOptions,
+    options: HostRuntimeOptions,
   ) {
     this.#catalog = catalog;
     this.#reader = reader;
@@ -35,7 +28,7 @@ export class HostControls {
     if (view.parentRunId !== undefined) {
       throw new Error('A durable child is controlled by its parent');
     }
-    const { machine, definition } = this.#resolve(view.machineId);
+    const definition = this.#definition(view.machineId);
     if (definition === undefined) {
       throw new Error('This machine has no public event capability');
     }
@@ -43,68 +36,48 @@ export class HostControls {
       definition.contract.events,
       definition.parseEvent(request.event),
     );
-    return this.#evaluate(machine, definition, request.runId, event);
+    return this.#evaluate(definition, request.runId, event);
   }
 
   public async query(query: RunQuery): Promise<Page<unknown>> {
     validateLimit(query.limit);
     const view = await this.#reader.read(query);
-    const { machine, definition } = this.#resolve(view.machineId);
+    const definition = this.#definition(view.machineId);
     if (definition?.query === undefined || !definition.contract.queries.includes(query.name)) {
       throw new Error('Query is not declared in the client contract');
     }
-    const snapshot =
-      this.#views.snapshot(query.runId) ??
-      (await this.#catalog.locate(query.runId)).stored.checkpoint.snapshot;
-    const page = await this.#runQuery(machine, definition, snapshot, query);
+    const snapshot = await this.#snapshot(query.runId);
+    const page = await definition.query(snapshot, query);
     if (page.items.length > query.limit) {
       throw new Error('Query exceeds its requested bound');
     }
     return structuredClone(page);
   }
 
-  #resolve(machineId: string): {
-    readonly machine: HostMachine;
-    readonly definition: ClientDefinition | undefined;
-  } {
-    const machine = this.#catalog.machine(machineId);
-    requireIdentity(machine.env.logic, machineId);
-    return { machine, definition: this.#options.definitions?.[machineId] };
+  #definition(machineId: string): HostClientDefinition | undefined {
+    requireIdentity(this.#catalog.machine(machineId).env.logic, machineId);
+    return this.#options.definitions?.[machineId];
+  }
+
+  async #snapshot(runId: string): Promise<unknown> {
+    return (
+      this.#views.snapshot(runId) ?? (await this.#catalog.locate(runId)).stored.checkpoint.snapshot
+    );
   }
 
   async #evaluate(
-    machine: HostMachine,
-    definition: ClientDefinition,
+    definition: HostClientDefinition,
     runId: string,
     event: PublicEvent,
   ): Promise<CheckResult> {
     const live = this.#views.snapshot(runId);
-    const choices = definition === machine.env.client ? machine.env.modelChoices : undefined;
-    if (choices && event.type === 'SET_MODEL') {
+    if (definition.allowEvent) {
       const snapshot = live ?? (await this.#catalog.locate(runId)).stored.checkpoint.snapshot;
-      if (!(await choices.accepts(snapshot, event))) {
-        return {
-          status: 'rejected',
-          rejections: [{ source: 'machine', reasons: [{ type: 'rejected' }] }],
-        };
+      if (!(await definition.allowEvent(snapshot, event))) {
+        return publicCheck({ status: 'rejected' });
       }
     }
     return hasCheck(live) ? publicCheck(live.check(event)) : { status: 'unknown' };
-  }
-
-  async #runQuery(
-    machine: HostMachine,
-    definition: ClientDefinition,
-    snapshot: unknown,
-    query: RunQuery,
-  ): Promise<Page<unknown>> {
-    if (query.name === 'models' && definition === machine.env.client && machine.env.modelChoices) {
-      return machine.env.modelChoices.query(snapshot, query);
-    }
-    if (!definition.query) {
-      throw new Error('Query is not declared in the client contract');
-    }
-    return definition.query(snapshot, query);
   }
 }
 

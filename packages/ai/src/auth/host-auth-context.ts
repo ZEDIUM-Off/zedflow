@@ -1,6 +1,6 @@
 import { access } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import type { AuthContext } from '@zf/ai';
+import type { AuthContext } from '@earendil-works/pi-ai';
 
 const isTildePath = (path: string): boolean =>
   path === '~' || path.startsWith('~/') || path.startsWith('~\\');

@@ -1,10 +1,10 @@
 import { describeGraph } from '../client/structure.ts';
-import type { ClientDefinition, ZedflowClient } from '@zf/client';
+import type { ZedflowClient } from '@zf/client';
 import type { CliContext } from '../commands/context.ts';
 import { HostCatalog } from './catalog.ts';
 import { HostControls } from './controls.ts';
 import { HostExecution } from './execution.ts';
-import type { ProjectHostOptions } from './options.ts';
+import type { HostClientDefinition, HostRuntimeOptions, ProjectHostOptions } from './options.ts';
 import { HostReader } from './reader.ts';
 import { scopeRun } from './scope.ts';
 import { RunViews } from './views.ts';
@@ -22,7 +22,7 @@ export const createProjectHost = async (
   if (options.machineId !== undefined) {
     catalog.machine(options.machineId);
   }
-  const definitions = Object.create(null) as Record<string, ClientDefinition>;
+  const definitions = Object.create(null) as Record<string, HostClientDefinition>;
   for (const [id, { env }] of catalog.machines) {
     if (env.client) {
       definitions[id] = env.client;
@@ -33,7 +33,7 @@ export const createProjectHost = async (
     definitions: Object.assign(definitions, options.definitions),
   });
 };
-const withClients = (catalog: HostCatalog, options: ProjectHostOptions): ZedflowClient => {
+const withClients = (catalog: HostCatalog, options: HostRuntimeOptions): ZedflowClient => {
   const views = new RunViews(catalog, options);
   const reader = new HostReader(catalog, views, options);
   const execution = new HostExecution(catalog, reader, views, options);
@@ -51,7 +51,7 @@ interface HostServices {
   readonly controls: HostControls;
 }
 
-const bindHost = (services: HostServices, options: ProjectHostOptions): ZedflowClient => ({
+const bindHost = (services: HostServices, options: HostRuntimeOptions): ZedflowClient => ({
   projects: async () => [{ id: options.projectId }],
   machines: async (target) => {
     services.catalog.assertProject(target.projectId);

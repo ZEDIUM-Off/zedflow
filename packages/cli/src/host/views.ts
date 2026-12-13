@@ -1,10 +1,10 @@
 import { describeStructure } from '../client/structure.ts';
-import type { ClientDefinition, RunInfo, RunUpdate, RunView, Unsubscribe } from '@zf/client';
+import type { RunInfo, RunUpdate, RunView, Unsubscribe } from '@zf/client';
 import type { LiveRunSnapshot } from '@zf/durable';
 import type { AnyActorLogic } from 'xstate';
 import { isRecord } from '../loader/ts-loader.ts';
 import type { HostCatalog } from './catalog.ts';
-import type { ProjectHostOptions } from './options.ts';
+import type { HostClientDefinition, HostRuntimeOptions } from './options.ts';
 
 interface ViewRecord {
   readonly view: RunView;
@@ -13,13 +13,13 @@ interface ViewRecord {
 }
 
 export class RunViews {
-  readonly #options: ProjectHostOptions;
+  readonly #options: HostRuntimeOptions;
   readonly #records = new Map<string, ViewRecord>();
   #version = 0;
   readonly #listeners = new Map<string, Set<(update: RunUpdate) => void>>();
   readonly #catalog: HostCatalog;
 
-  public constructor(catalog: HostCatalog, options: ProjectHostOptions) {
+  public constructor(catalog: HostCatalog, options: HostRuntimeOptions) {
     this.#catalog = catalog;
     this.#options = options;
   }
@@ -119,7 +119,7 @@ export class RunViews {
     };
   }
 
-  #definition(machineId: string): ClientDefinition | undefined {
+  #definition(machineId: string): HostClientDefinition | undefined {
     const logic = this.#catalog.machines.get(machineId)?.env.logic;
     return logic !== undefined && 'id' in logic && logic.id === machineId
       ? this.#options.definitions?.[machineId]
@@ -129,7 +129,7 @@ export class RunViews {
 
 const projectData = (
   interactive: boolean,
-  definition: ClientDefinition | undefined,
+  definition: HostClientDefinition | undefined,
   snapshot: unknown,
 ): Pick<RunView, 'data' | 'contract' | 'events'> =>
   definition
@@ -142,7 +142,7 @@ const projectData = (
 
 const structureFor = (
   catalog: HostCatalog,
-  options: ProjectHostOptions,
+  options: HostRuntimeOptions,
   machineId: string,
   native: Record<string, unknown>,
 ): Pick<RunView, 'structure'> =>

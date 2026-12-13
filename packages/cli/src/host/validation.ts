@@ -62,7 +62,7 @@ export const validateLimit = (limit: number): void => {
 };
 
 /** Native rejection payloads are not implicitly part of the public projection. */
-export const publicCheck = (result: CheckResult): CheckResult => {
+export const publicCheck = (result: CheckResult | { readonly status: 'rejected' }): CheckResult => {
   if (result.status === 'rejected' || result.status === 'partial') {
     return {
       status: result.status,

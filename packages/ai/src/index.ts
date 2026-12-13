@@ -2,6 +2,7 @@ export * from '@earendil-works/pi-ai';
 export { getModelType, isModelType } from '@earendil-works/pi-ai';
 export { AuthFileStorage } from './auth/auth-storage.ts';
 export type { AuthFileStorageOptions } from './auth/auth-storage.ts';
+export { createHostAuthContext } from './auth/host-auth-context.ts';
 export { formatAuthKey, parseAuthKey } from './auth/credential-key.ts';
 export type { AuthKeyTarget, ParsedAuthKey } from './auth/credential-key.ts';
 export { LayeredCredentialStore } from './auth/layered-store.ts';
@@ -17,6 +18,12 @@ export type {
   AuthValueResolverOptions,
   CommandRunner,
 } from './auth/value-resolver.ts';
+export { RegistryModelAvailability } from './models/availability.ts';
+export type {
+  AvailableModel,
+  ModelAvailability,
+  ModelAvailabilityOptions,
+} from './models/availability.ts';
 export {
   inferModelCapabilities,
   supportsCapability,

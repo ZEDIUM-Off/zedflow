@@ -96,6 +96,19 @@ test('limits models query and SET_MODEL to authenticated providers with strictly
   expect((await remote.read(target)).data['model']).toBe('openai/gpt-4o');
 });
 
+const checkModel = (
+  client: ZedflowClient,
+  target: { readonly projectId: string; readonly runId: string },
+  model: string,
+) => client.check?.({ ...target, event: { type: 'SET_MODEL', model } });
+
+const sendModel = (
+  client: ZedflowClient,
+  target: { readonly projectId: string; readonly runId: string },
+  requestId: string,
+  model: string,
+) => client.send?.({ ...target, requestId, event: { type: 'SET_MODEL', model } });
+
 test('checks authenticated and unauthenticated SET_MODEL during a live turn', async () => {
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
@@ -118,21 +131,25 @@ test('checks authenticated and unauthenticated SET_MODEL during a live turn', as
   await host.send?.({ ...target, requestId: 'prompt', event: { type: 'PROMPT', text: 'hi' } });
   await expect.poll(() => fake.modelCaller.calls.length).toBe(1);
 
-  expect(
-    await host.check?.({ ...target, event: { type: 'SET_MODEL', model: 'openai/gpt-4o' } }),
-  ).toEqual({ status: 'accepted' });
-  expect(
-    await host.check?.({
-      ...target,
-      event: { type: 'SET_MODEL', model: 'anthropic/claude-haiku-4-5' },
-    }),
-  ).toEqual({
+  const rejected = {
     status: 'rejected',
     rejections: [{ source: 'machine', reasons: [{ type: 'rejected' }] }],
+  };
+  expect(await checkModel(host, target, 'openai/gpt-4o')).toEqual({ status: 'accepted' });
+  expect(await checkModel(host, target, 'anthropic/claude-haiku-4-5')).toEqual(rejected);
+  expect(await sendModel(host, target, 'live-deny', 'anthropic/claude-haiku-4-5')).toEqual({
+    status: 'rejected',
+    persisted: false,
+    checkResult: rejected,
+  });
+  expect(await sendModel(host, target, 'live-allow', 'openai/gpt-4o')).toMatchObject({
+    status: 'applied',
+    persisted: true,
   });
 
   release();
   await expect.poll(async () => (await host.read(target)).status).toBe('waiting');
+  expect((await host.read(target)).data['model']).toBe('openai/gpt-4o');
 });
 
 test('reflects live auth.json login and logout updates without restarting the host', async () => {
@@ -163,6 +180,7 @@ test('reflects live auth.json login and logout updates without restarting the ho
     status: 'rejected',
     persisted: false,
   });
+  expect((await host.read(target)).data['model']).toBe('openai/gpt-4o');
 });
 
 test('supports OAuth filterModels without network refresh and honors profile/machine auth bindings', async () => {
@@ -283,8 +301,32 @@ test('intersects config modelCatalog with authenticated providers and honors fix
   ).toMatchObject({ status: 'rejected', persisted: false });
 });
 
-test('preserves explicit machine ModelCatalog and custom client definitions overrides', async () => {
-  const configSource = `
+test('allows only the fixed model when authenticated in fixed mode', async () => {
+  const base = await project(
+    `export default { model: 'openai/gpt-4.1', modelSelection: 'fixed' };`,
+  );
+  const host = await openProject({
+    ...base,
+    env: { OPENAI_API_KEY: 'sk-open', ANTHROPIC_API_KEY: 'sk-ant' },
+    kitActors: createFakeKitActors().actors,
+  });
+  const target = await startAgent(host);
+
+  expect((await listModels(host, target)).map((m) => `${m.provider}/${m.id}`)).toEqual([
+    'openai/gpt-4.1',
+  ]);
+  expect(await sendModel(host, target, 'fixed-same', 'openai/gpt-4.1')).toMatchObject({
+    status: 'applied',
+    persisted: true,
+  });
+  expect(await sendModel(host, target, 'fixed-other', 'openai/gpt-4o')).toMatchObject({
+    status: 'rejected',
+    persisted: false,
+  });
+});
+
+const explicitLocalProject = async () => {
+  const base = await project(`
 import { ModelRegistry, RegistryModelCatalog } from '@zf/ai';
 import { agentMachine } from '@zf/machines';
 const catalog = new RegistryModelCatalog(new ModelRegistry({
@@ -293,27 +335,57 @@ const catalog = new RegistryModelCatalog(new ModelRegistry({
 }));
 const agent = agentMachine.configure({ model: 'local/a', catalog });
 export default { machines: { agent }, modelCatalog: { disabled: ['local/b'] } };
-`;
-  const base = await project(configSource);
+`);
+  await writeFile(
+    join(base.cwd, '.zedflow', 'models.json'),
+    JSON.stringify({
+      providers: {
+        local: {
+          baseUrl: 'http://127.0.0.1:9001/v1',
+          models: [
+            { id: 'a', name: 'A' },
+            { id: 'b', name: 'B' },
+            { id: 'c', name: 'C' },
+          ],
+        },
+      },
+    }),
+  );
+  return base;
+};
+
+test('rejects unauthenticated explicit machine ModelCatalog entries even when registered on host, and intersects once authenticated', async () => {
+  const base = await explicitLocalProject();
   const host = await openProject({ ...base, kitActors: createFakeKitActors().actors });
   const target = await startAgent(host);
 
-  expect(await listModels(host, target)).toEqual([{ provider: 'local', id: 'a', name: 'A' }]);
-  expect(
-    await host.send?.({
-      ...target,
-      requestId: 'explicit-ok',
-      event: { type: 'SET_MODEL', model: 'local/a' },
-    }),
-  ).toMatchObject({ status: 'applied', persisted: true });
-  expect(
-    await host.send?.({
-      ...target,
-      requestId: 'explicit-disabled',
-      event: { type: 'SET_MODEL', model: 'local/b' },
-    }),
-  ).toMatchObject({ status: 'rejected', persisted: false });
+  expect((await host.read(target)).data['model']).toBe('local/a');
+  expect(await listModels(host, target)).toEqual([]);
+  expect(await checkModel(host, target, 'local/a')).toMatchObject({ status: 'rejected' });
+  expect(await sendModel(host, target, 'explicit-unauth', 'local/a')).toMatchObject({
+    status: 'rejected',
+    persisted: false,
+  });
 
+  const auth = new AuthFileStorage(join(base.cwd, '.zedflow', 'auth.json'));
+  await auth.set('local', { type: 'api_key', key: 'sk-local-explicit' });
+
+  expect(await listModels(host, target)).toEqual([{ provider: 'local', id: 'a', name: 'A' }]);
+  expect(await sendModel(host, target, 'explicit-auth-ok', 'local/a')).toMatchObject({
+    status: 'applied',
+    persisted: true,
+  });
+  expect(await sendModel(host, target, 'explicit-host-disabled', 'local/b')).toMatchObject({
+    status: 'rejected',
+    persisted: false,
+  });
+  expect(await sendModel(host, target, 'explicit-outside-catalog', 'local/c')).toMatchObject({
+    status: 'rejected',
+    persisted: false,
+  });
+});
+
+test('preserves custom client definitions overrides without host model guard interference', async () => {
   const customDef = {
     ...agentClientDefinition,
     contract: { ...agentClientDefinition.contract, queries: ['models'] },
@@ -328,4 +400,11 @@ export default { machines: { agent }, modelCatalog: { disabled: ['local/b'] } };
   expect(await listModels(customHost, customTarget)).toEqual([
     { provider: 'custom', id: 'override', name: 'Override' },
   ]);
+  expect(
+    await customHost.send?.({
+      ...customTarget,
+      requestId: 'custom-override-set',
+      event: { type: 'SET_MODEL', model: 'openai/gpt-4o' },
+    }),
+  ).toMatchObject({ status: 'applied', persisted: true });
 });

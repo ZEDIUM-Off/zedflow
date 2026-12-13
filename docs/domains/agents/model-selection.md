@@ -53,9 +53,9 @@ A lower layer cannot relax a fixed selection.
 
 The project host limits `models` queries and `SET_MODEL` to chat models from authenticated providers.
 Keyless custom providers with `authHeader: false` also appear.
-The host intersects authenticated models with any `modelCatalog` policy and reads updated `auth.json` entries live.
-An explicit machine `ModelCatalog` keeps its own entries and omits host authentication filtering.
-Endpoints, headers and credentials stay private on the host.
+The host intersects authenticated models with the composed `ModelCatalog`, run policies and fixed restrictions.
+An explicit machine `ModelCatalog` intersects with the host catalog and still requires host authentication.
+The host reads updated `auth.json` entries live and keeps endpoints, headers and credentials private.
 
 ## Handle rejection
 

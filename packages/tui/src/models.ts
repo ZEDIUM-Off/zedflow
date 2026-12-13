@@ -6,8 +6,6 @@ import { ModelPicker } from './picker.ts';
 import { captureConnection, sendEvent } from './send.ts';
 import { nextModelChoice } from './model-cycle.ts';
 
-export { nextModelChoice };
-
 export const modelItem = (value: unknown): SelectItem[] => {
   if (
     typeof value !== 'object' ||

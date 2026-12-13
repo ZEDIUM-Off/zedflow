@@ -1,16 +1,12 @@
 import { resolve } from 'node:path';
-import {
-  runtimeClient,
-  type HostModelChoices,
-  type RuntimeClientBinding,
-} from '../client/model-menu.ts';
+import { runtimeClient } from '../client/model-menu.ts';
 import { parseCliArgs, type CliFlags } from '../args/parser.ts';
 import type { DiscoveredMachine } from '../discovery/catalog.ts';
 import { isRecord } from '../loader/ts-loader.ts';
 import { ConfigDocumentStore } from './config-store.ts';
 import type { CliContext } from './context.ts';
 import { LiveActorFactory } from './live-actors.ts';
-import { bindMachineCatalog, isAgentMachine } from './machine-config.ts';
+import { bindMachineCatalog } from './machine-config.ts';
 import {
   bindRuntimeActors,
   prepareRuntimeMachine,
@@ -18,8 +14,7 @@ import {
 } from './runtime-machine.ts';
 
 export interface ResolvedRunEnvironment extends RuntimeMachine {
-  readonly client?: RuntimeClientBinding['client'];
-  readonly modelChoices?: HostModelChoices;
+  readonly client?: NonNullable<ReturnType<typeof runtimeClient>>;
   readonly config: Readonly<Record<string, unknown>>;
   readonly ephemeral: boolean;
   readonly runsDir: string;
@@ -39,28 +34,6 @@ const resolveDurable = (
     ephemeral: flags.ephemeral || section['mode'] === 'ephemeral',
     runsDir: resolve(ctx.paths.cwd, flags.dir ?? dir),
     ...(restartLimit !== undefined ? { restartLimit } : {}),
-  };
-};
-
-const bindClient = (
-  ctx: CliContext,
-  entry: DiscoveredMachine,
-  rawLogic: RuntimeMachine['logic'],
-  factory: LiveActorFactory,
-): {
-  readonly logic: RuntimeMachine['logic'];
-  readonly client?: RuntimeClientBinding['client'];
-  readonly modelChoices?: HostModelChoices;
-} => {
-  const explicitCatalog = isAgentMachine(rawLogic) && rawLogic.modelCatalog !== undefined;
-  const logic = bindMachineCatalog(rawLogic, factory.catalog, factory.modelCatalog);
-  const runtime = ctx.clientCatalog
-    ? runtimeClient(entry, logic, explicitCatalog ? undefined : factory.registry)
-    : undefined;
-  return {
-    logic,
-    ...(runtime?.client ? { client: runtime.client } : {}),
-    ...(runtime?.modelChoices ? { modelChoices: runtime.modelChoices } : {}),
   };
 };
 
@@ -84,11 +57,14 @@ export class RunRuntimeBuilder {
       ...(await factory.build(ctx, entry.id, config, machine.tools)),
       ...ctx.kitActors,
     };
-    const { logic, ...clientBinding } = bindClient(ctx, entry, rawLogic, factory);
+    const configured = bindMachineCatalog(rawLogic, factory.catalog);
+    const client = ctx.clientCatalog
+      ? runtimeClient(entry, configured, factory.availability)
+      : undefined;
     return {
       config,
-      logic: bindRuntimeActors(logic, actors),
-      ...clientBinding,
+      logic: bindRuntimeActors(configured, actors),
+      ...(client ? { client } : {}),
       ...machine,
       ...durable,
     };

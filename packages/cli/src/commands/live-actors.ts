@@ -1,9 +1,12 @@
 import { join } from 'node:path';
 import {
+  createHostAuthContext,
   CredentialBarrier,
   LayeredCredentialStore,
   ModelRegistry,
+  RegistryModelAvailability,
   RegistryModelCatalog,
+  type ModelAvailability,
   type ModelCatalog,
 } from '@zf/ai';
 import {
@@ -15,11 +18,10 @@ import {
   PiModelCaller,
   DirectToolExecutor,
 } from '@zf/kit';
-import { modelCatalogSchema, type ModelCatalogConfig } from '@zf/config';
+import { modelCatalogSchema } from '@zf/config';
 import type { ZedflowTool } from '@zf/tools';
 import { readAuthBindings } from './auth-status.ts';
 import type { CliContext } from './context.ts';
-import { createHostAuthContext } from './host-auth-context.ts';
 
 const sealCredentials = async (
   store: LayeredCredentialStore,
@@ -42,7 +44,7 @@ const loadModelRegistry = async (
 ): Promise<{
   registry: ModelRegistry;
   catalog: ModelCatalog | undefined;
-  modelCatalog: ModelCatalogConfig | undefined;
+  availability: ModelAvailability;
 }> => {
   const modelCatalog =
     config['modelCatalog'] === undefined
@@ -56,7 +58,7 @@ const loadModelRegistry = async (
   await registry.loadFromPaths(ctx.paths);
   return {
     registry,
-    modelCatalog,
+    availability: new RegistryModelAvailability(registry),
     catalog:
       modelCatalog || ctx.clientCatalog
         ? new RegistryModelCatalog(registry, modelCatalog)
@@ -67,17 +69,13 @@ const loadModelRegistry = async (
 export class LiveActorFactory {
   readonly #runsDir: string | undefined;
   #catalog: ModelCatalog | undefined;
-  #modelCatalog: ModelCatalogConfig | undefined;
-  #registry: ModelRegistry | undefined;
+  #availability: ModelAvailability | undefined;
 
   public get catalog(): ModelCatalog | undefined {
     return this.#catalog;
   }
-  public get modelCatalog(): ModelCatalogConfig | undefined {
-    return this.#modelCatalog;
-  }
-  public get registry(): ModelRegistry | undefined {
-    return this.#registry;
+  public get availability(): ModelAvailability | undefined {
+    return this.#availability;
   }
   public constructor(runsDir?: string) {
     this.#runsDir = runsDir;
@@ -96,10 +94,9 @@ export class LiveActorFactory {
     });
     const barrier = new CredentialBarrier();
     await sealCredentials(store, barrier);
-    const { registry, catalog, modelCatalog } = await loadModelRegistry(ctx, store, config);
+    const { registry, catalog, availability } = await loadModelRegistry(ctx, store, config);
     this.#catalog = catalog;
-    this.#modelCatalog = modelCatalog;
-    this.#registry = registry;
+    this.#availability = availability;
     const archive = new CodeArchive(this.#runsDir ? join(this.#runsDir, '.code') : undefined);
     return createKitActors({
       code: { validateModel: (ref) => void catalog?.resolve(ref), archive },

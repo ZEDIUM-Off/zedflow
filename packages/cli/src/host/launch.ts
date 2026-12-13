@@ -5,7 +5,7 @@ import type { AnyActorLogic } from 'xstate';
 import { buildMachineInput } from '../commands/run-options.ts';
 import type { HostMachine } from './catalog.ts';
 import { RunInspection } from './inspection.ts';
-import type { ProjectHostOptions } from './options.ts';
+import type { HostRuntimeOptions } from './options.ts';
 import { deferred, type Deferred } from './deferred.ts';
 import { toRunInfo, type RunViews } from './views.ts';
 
@@ -20,7 +20,7 @@ export interface LaunchOptions {
   readonly runner: DurableRunner;
   readonly runId: string;
   readonly start: { readonly input: Readonly<Record<string, unknown>> } | undefined;
-  readonly options: ProjectHostOptions;
+  readonly options: HostRuntimeOptions;
   readonly enqueue?: (connection: LiveRunConnection<AnyActorLogic>) => void;
 }
 

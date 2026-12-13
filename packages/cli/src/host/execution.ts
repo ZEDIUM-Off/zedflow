@@ -1,6 +1,5 @@
 import type { DurableRunner } from '@zf/durable';
 import type {
-  ClientDefinition,
   PublicEvent,
   RunInfo,
   RunView,
@@ -11,7 +10,7 @@ import type {
 } from '@zf/client';
 import type { HostCatalog, HostMachine } from './catalog.ts';
 import { deferred } from './deferred.ts';
-import type { ProjectHostOptions } from './options.ts';
+import type { HostClientDefinition, HostRuntimeOptions } from './options.ts';
 import type { HostReader } from './reader.ts';
 import {
   emptyInput,
@@ -25,9 +24,9 @@ import { StartAdmissions } from './start-admissions.ts';
 import { launchExecution, type Execution, type LaunchOptions } from './launch.ts';
 
 const parsePublicEvent = (
-  definition: ClientDefinition | undefined,
+  definition: HostClientDefinition | undefined,
   raw: PublicEvent,
-): { readonly definition: ClientDefinition; readonly event: PublicEvent } => {
+): { readonly definition: HostClientDefinition; readonly event: PublicEvent } => {
   if (definition === undefined) {
     throw new Error('This machine has no public event capability');
   }
@@ -37,26 +36,25 @@ const parsePublicEvent = (
   };
 };
 
-const acceptsChoice = (
-  machine: HostMachine,
-  definition: ClientDefinition,
-  snapshot: unknown,
-  event: PublicEvent,
-): Promise<boolean> => {
-  const choices = definition === machine.env.client ? machine.env.modelChoices : undefined;
-  return choices ? choices.accepts(snapshot, event) : Promise.resolve(true);
-};
-
 const publicSendResult = (result: SendResult): SendResult => ({
   ...result,
   ...(result.checkResult === undefined ? {} : { checkResult: publicCheck(result.checkResult) }),
 });
 
+const allowsEvent = (
+  definition: HostClientDefinition,
+  snapshot: unknown,
+  event: PublicEvent,
+): Promise<boolean> =>
+  definition.allowEvent
+    ? Promise.resolve(definition.allowEvent(snapshot, event))
+    : Promise.resolve(true);
+
 export class HostExecution {
   readonly #catalog: HostCatalog;
   readonly #reader: HostReader;
   readonly #views: RunViews;
-  readonly #options: ProjectHostOptions;
+  readonly #options: HostRuntimeOptions;
   readonly #executions = new Map<string, Execution>();
   readonly #starts: StartAdmissions;
 
@@ -64,7 +62,7 @@ export class HostExecution {
     catalog: HostCatalog,
     reader: HostReader,
     views: RunViews,
-    options: ProjectHostOptions,
+    options: HostRuntimeOptions,
   ) {
     this.#catalog = catalog;
     this.#reader = reader;
@@ -109,14 +107,11 @@ export class HostExecution {
       return { status: 'ended', persisted: false };
     }
     const snapshot = this.#views.snapshot(request.runId) ?? stored.checkpoint.snapshot;
-    if (!(await acceptsChoice(machine, definition, snapshot, event))) {
+    if (!(await allowsEvent(definition, snapshot, event))) {
       return {
         status: 'rejected',
         persisted: false,
-        checkResult: {
-          status: 'rejected',
-          rejections: [{ source: 'machine', reasons: [{ type: 'rejected' }] }],
-        },
+        checkResult: publicCheck({ status: 'rejected' }),
       };
     }
     return publicSendResult(await this.#deliver(machine, runner, { ...request, event }));

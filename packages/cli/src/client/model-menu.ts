@@ -1,19 +1,25 @@
-import { isModelEnabled, modelReferenceKey, type ModelCatalog, type ModelRegistry } from '@zf/ai';
-import type { ClientDefinition, Page, RunQuery } from '@zf/client';
+import {
+  isModelEnabled,
+  modelReferenceKey,
+  type CatalogModel,
+  type ModelAvailability,
+  type ModelCatalog,
+  type ModelReference,
+} from '@zf/ai';
+import type { ClientDefinition, Page, PublicEvent, RunQuery } from '@zf/client';
 import { modelCatalogSchema } from '@zf/config';
 import type { AgentMachine } from '@zf/machines/agent';
-import { z } from 'zod';
-import { pageItems } from '../host/validation.ts';
-import type { DiscoveredMachine } from '../discovery/catalog.ts';
-import { isAgentMachine } from '../commands/machine-model-catalog.ts';
 import type { AnyActorLogic } from 'xstate';
-import { createHostModelChoices, type HostModelChoices } from './host-model-choices.ts';
+import { z } from 'zod';
+import { isAgentMachine } from '../commands/machine-model-catalog.ts';
+import type { DiscoveredMachine } from '../discovery/catalog.ts';
+import type { HostClientDefinition } from '../host/options.ts';
+import { pageItems } from '../host/validation.ts';
 
-export type { HostModelChoices };
-
-export interface RuntimeClientBinding {
-  readonly client: ClientDefinition;
-  readonly modelChoices?: HostModelChoices;
+export interface PublicModelItem {
+  readonly provider: string;
+  readonly id: string;
+  readonly name: string;
 }
 
 const selection = z.object({
@@ -24,46 +30,105 @@ const selection = z.object({
   }),
 });
 
-const catalogMenu = (
-  catalog: ModelCatalog,
-  logic: AgentMachine,
-  snapshot: unknown,
-  query: RunQuery,
-): Page<unknown> => {
-  z.strictObject({}).optional().parse(query.args);
-  const { context } = selection.parse(snapshot);
-  const fixed = logic.agentConfig.modelSelection === 'fixed' || context.modelSelection === 'fixed';
-  const items = catalog
-    .list()
-    .filter((m) => m.type === 'chat')
-    .filter(
-      (m) =>
-        m.enabled &&
-        isModelEnabled(m, context.modelCatalog) &&
-        isModelEnabled(m, logic.agentConfig.modelCatalog),
-    )
-    .filter((m) => !fixed || modelReferenceKey(m) === modelReferenceKey(context.model))
-    .map(({ provider, id, name }) => ({ provider, id, name }));
-  return pageItems(items, query);
+const safeKey = (ref: ModelReference): string | undefined => {
+  try {
+    return modelReferenceKey(ref);
+  } catch {
+    return undefined;
+  }
 };
 
-const bindMenu = (
-  definition: ClientDefinition,
-  modelsQuery: (snapshot: unknown, query: RunQuery) => Page<unknown>,
-): ClientDefinition => {
+const parseSetModelKey = (event: PublicEvent): string | undefined =>
+  event.type === 'SET_MODEL' && typeof event['model'] === 'string'
+    ? safeKey(event['model'])
+    : undefined;
+
+/** Single source of truth for agent model queries and SET_MODEL admission on the host. */
+class AgentModelMenu {
+  readonly #catalog: ModelCatalog;
+  readonly #logic: AgentMachine;
+  readonly #availability: ModelAvailability | undefined;
+
+  public constructor(catalog: ModelCatalog, logic: AgentMachine, availability?: ModelAvailability) {
+    this.#catalog = catalog;
+    this.#logic = logic;
+    this.#availability = availability;
+  }
+
+  public async query(snapshot: unknown, query: RunQuery): Promise<Page<PublicModelItem>> {
+    z.strictObject({}).optional().parse(query.args);
+    const allowed = this.#allowed(snapshot);
+    const available = await this.#intersectAvailability(allowed);
+    return pageItems(
+      available.map(({ provider, id, name }) => ({ provider, id, name })),
+      query,
+    );
+  }
+
+  public async allowEvent(snapshot: unknown, event: PublicEvent): Promise<boolean> {
+    if (event.type !== 'SET_MODEL') {
+      return true;
+    }
+    const key = parseSetModelKey(event);
+    if (key === undefined) {
+      return false;
+    }
+    const entry = this.#allowed(snapshot).find((model) => modelReferenceKey(model) === key);
+    if (entry === undefined) {
+      return false;
+    }
+    return this.#availability ? this.#availability.isAvailable(entry) : true;
+  }
+
+  #allowed(snapshot: unknown): readonly CatalogModel[] {
+    const { context } = selection.parse(snapshot);
+    const fixed =
+      this.#logic.agentConfig.modelSelection === 'fixed' || context.modelSelection === 'fixed';
+    const fixedKey = fixed ? safeKey(context.model) : undefined;
+    if (fixed && fixedKey === undefined) {
+      return [];
+    }
+    return this.#catalog
+      .list()
+      .filter(
+        (model) =>
+          model.type === 'chat' &&
+          model.enabled &&
+          isModelEnabled(model, context.modelCatalog) &&
+          isModelEnabled(model, this.#logic.agentConfig.modelCatalog) &&
+          (fixedKey === undefined || modelReferenceKey(model) === fixedKey),
+      );
+  }
+
+  async #intersectAvailability(allowed: readonly CatalogModel[]): Promise<readonly CatalogModel[]> {
+    const availability = this.#availability;
+    if (!availability || allowed.length === 0) {
+      return allowed;
+    }
+    const providers = [...new Set(allowed.map((model) => model.provider))];
+    const groups = await Promise.all(
+      providers.map((provider) => availability.listAvailable({ provider })),
+    );
+    const keys = new Set(groups.flat().map(modelReferenceKey));
+    return allowed.filter((model) => keys.has(modelReferenceKey(model)));
+  }
+}
+
+const bindMenu = (definition: ClientDefinition, menu: AgentModelMenu): HostClientDefinition => {
   const queries = [...new Set([...definition.contract.queries, 'models'])];
   return {
     ...definition,
     contract: { ...definition.contract, queries },
     query: (snapshot, query) => {
       if (query.name === 'models') {
-        return modelsQuery(snapshot, query);
+        return menu.query(snapshot, query);
       }
       if (!definition.query) {
         throw new Error('Unknown agent query');
       }
       return definition.query(snapshot, query);
     },
+    allowEvent: (snapshot, event) => menu.allowEvent(snapshot, event),
   };
 };
 
@@ -84,40 +149,16 @@ const attached = (logic: AnyActorLogic): ClientDefinition | undefined => {
   return client as ClientDefinition;
 };
 
-const bindHostMenu = (
-  definition: ClientDefinition,
-  logic: AgentMachine,
-  hostRegistry: ModelRegistry,
-): RuntimeClientBinding => ({
-  client: bindMenu(definition, () => {
-    throw new Error('Host model choices require a project host');
-  }),
-  modelChoices: createHostModelChoices(hostRegistry, logic),
-});
-
-const isAgentContract = (
-  definition: ClientDefinition,
-  logic: AnyActorLogic,
-): logic is AgentMachine =>
-  definition.contract.id === 'agent' && definition.contract.version === 1 && isAgentMachine(logic);
-
 export const runtimeClient = (
   entry: DiscoveredMachine,
   logic: AnyActorLogic,
-  hostRegistry?: ModelRegistry,
-): RuntimeClientBinding | undefined => {
+  availability?: ModelAvailability,
+): HostClientDefinition | undefined => {
   const definition = entry.machinePackage?.client ?? attached(logic);
-  if (!definition) {
-    return undefined;
+  if (!definition || definition.contract.id !== 'agent' || definition.contract.version !== 1) {
+    return definition;
   }
-  if (!isAgentContract(definition, logic)) {
-    return { client: definition };
-  }
-  if (hostRegistry !== undefined) {
-    return bindHostMenu(definition, logic, hostRegistry);
-  }
-  const explicit = logic.modelCatalog;
-  return explicit
-    ? { client: bindMenu(definition, (s, q) => catalogMenu(explicit, logic, s, q)) }
-    : { client: definition };
+  return isAgentMachine(logic) && logic.modelCatalog
+    ? bindMenu(definition, new AgentModelMenu(logic.modelCatalog, logic, availability))
+    : definition;
 };
