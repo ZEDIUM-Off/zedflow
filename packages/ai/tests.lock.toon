@@ -1,14 +1,16 @@
 schema: 1
 scope: "@zf/ai"
 runtime: v24.16.0/linux/arm64
-inputsSha256: 0efe6cf2fe86e67fe39b7c8fbe598cbb5d1584a2e11861a6ec9f93de6a1e6c42
-files[15]{path,sha256,result,passed}:
+inputsSha256: 0846a5232bce0d4cc9edac9e688bdef8e6a4ba37c512d28732ac4c8333457c9b
+files[17]{path,sha256,result,passed}:
   "packages/ai/src/auth/auth-storage.unit.test.ts",612d1fcbc86cd445ee6434c5f871485967b4d37a3eaac17580bfb50920bf50c3,passed,5
   "packages/ai/src/auth/credential-key.unit.test.ts",9d2c9ba6fba4e7c83a323d9489e4d7e8ecc7effcae5ca161eaa3b83a72f1c4a9,passed,4
   "packages/ai/src/auth/credential-resolution.unit.test.ts",1428b0a95e33aeb34aaf0f6d29f2e29ce9dc87729be7a5eb5be436eeb3e69583,passed,4
+  "packages/ai/src/auth/host-auth-context.unit.test.ts",c94ef97102b8455d71535c5b76917c9b617956dd50d2f2e8597a195cee14a2fe,passed,1
   "packages/ai/src/auth/layered-store.unit.test.ts",cc3292ab9eb13e0ddc4e7bb58ce10e9c166a1de432f7191c5d49795c3d685266,passed,6
   "packages/ai/src/auth/scoped-storage.unit.test.ts",85d1576c947711a848386c74989fe39dfd2a75e6a83b7d95e0df116ebefc1c0f,passed,2
   "packages/ai/src/auth/value-resolver.unit.test.ts",58fb0cca6519ba0a6dc65ca987d0a33a75fa8034d9b518f84c8d016aac3bed52,passed,6
+  "packages/ai/src/models/availability.unit.test.ts",fddc5389d2d705a13a6c45044dcad171da32193a581a5fa065ff3d6f7946b7ce,passed,4
   "packages/ai/src/models/capabilities.unit.test.ts",62705a1aa021ca3d45636bba4d78ae131f04d29d1d5d269659db3fb17da6f2db,passed,2
   "packages/ai/src/models/catalog.unit.test.ts",75cbe1f03eb8e81fa8ea1491e2e36b0796f34d3c13ccf91a171943392ec94776,passed,7
   "packages/ai/src/models/custom-provider.unit.test.ts",a8c95cbfa35cda0acdf3b3549c93fd9a10983cdd88ddfe9d8280f70ed23a554c,passed,2
