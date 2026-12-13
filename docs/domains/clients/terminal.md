@@ -35,6 +35,11 @@ Ctrl+C clears the editor.
 Press Ctrl+C twice quickly to detach.
 Use `/reset confirm` to clear the agent history.
 
+Sign in to an OAuth provider with `/login` or `/login openai` in a local `zf tui` session.
+The login dialog masks callback input and stores global Zedflow credentials without changing the active model.
+After login, newly authenticated models appear immediately in Ctrl+L and `/model`.
+Remote `--connect` and `--project` sessions refuse `/login` locally; run `zf auth login <provider> --oauth` on the host.
+
 Open [model selection](../agents/model-selection.md) with Ctrl+L or `/model`.
 The picker lists available host models; search by provider, identifier or name.
 Cycle available models with Ctrl+P or Shift+Ctrl+P, starting at the first or last when absent.

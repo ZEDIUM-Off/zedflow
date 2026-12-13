@@ -6,6 +6,8 @@ export {
   getMarkdownTheme,
   getSelectListTheme,
   initTheme,
+  LoginDialogComponent,
+  OAuthSelectorComponent,
   rawKeyHint,
   ThinkingSelectorComponent,
   ToolExecutionComponent,

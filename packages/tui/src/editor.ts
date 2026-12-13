@@ -26,6 +26,7 @@ export const bindings = new KeybindingsManager({
 
 export const commands = {
   model: '<provider/model> — Select model',
+  login: '[provider] — Sign in with an OAuth provider',
   thinking: '<level> — Set thinking level',
   panel: '<id> — Open a local extension panel',
   inspect: 'Show or hide machine activity',

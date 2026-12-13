@@ -302,6 +302,8 @@ test('the terminal adapter only re-exports public Pi presentation symbols', asyn
     'AssistantMessageComponent',
     'CustomEditor',
     'DynamicBorder',
+    'LoginDialogComponent',
+    'OAuthSelectorComponent',
     'ThinkingSelectorComponent',
     'ToolExecutionComponent',
     'UserMessageComponent',

@@ -108,6 +108,9 @@ export const selectModel = async (context: TuiContext, initial = ''): Promise<vo
   }
 };
 
+const NO_MODELS_LOCAL = 'No available models. Run /login to authenticate a provider.';
+const NO_MODELS_REMOTE = 'No available models. Run zf auth login <provider> --oauth on the host.';
+
 const populate = async (
   context: TuiContext,
   picker: ModelPicker,
@@ -120,7 +123,7 @@ const populate = async (
     }
     count += items.length;
     if (!count && !loading) {
-      throw new Error('No available models');
+      throw new Error(context.auth ? NO_MODELS_LOCAL : NO_MODELS_REMOTE);
     }
     picker.append(items, loading);
     context.screen.tui.requestRender();
@@ -144,5 +147,11 @@ export const cycleModel = async (context: TuiContext, direction: number): Promis
     await sendEvent(context, { type: 'SET_MODEL', model: next });
     return;
   }
-  context.screen.message(items.length === 0 ? 'No available models' : 'No other available models');
+  context.screen.message(
+    items.length === 0
+      ? context.auth
+        ? NO_MODELS_LOCAL
+        : NO_MODELS_REMOTE
+      : 'No other available models',
+  );
 };

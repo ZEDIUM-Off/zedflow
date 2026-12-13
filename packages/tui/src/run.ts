@@ -39,6 +39,7 @@ class Session {
       target,
       screen: new Screen(options.terminal ?? new ProcessTerminal(), options),
       extensions: new Extensions(options.extensions ?? []),
+      ...(options.auth ? { auth: options.auth } : {}),
       view: () => this.#attachment.view(),
       exit: this.#exit,
       closed: () => this.#closed,

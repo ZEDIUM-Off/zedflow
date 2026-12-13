@@ -3,6 +3,7 @@ import type { TuiContext } from './context.ts';
 import { Panel } from './panel.ts';
 import { captureConnection, parseEvent, sendEvent } from './send.ts';
 import { selectModel } from './models.ts';
+import { loginOAuth } from './auth.ts';
 import { selectThinking } from './thinking.ts';
 import { commands } from './editor.ts';
 import { isAgent } from './presentation.ts';
@@ -80,6 +81,20 @@ const local = (context: TuiContext, command: string, value: string): boolean => 
   return true;
 };
 
+const interactive = (
+  context: TuiContext,
+  command: string,
+  value: string,
+): Promise<void> | undefined => {
+  if (command === '/login' && isAgent(context.view())) {
+    return loginOAuth(context, value);
+  }
+  if (command === '/model' && !value.includes('/') && isAgent(context.view())) {
+    return selectModel(context, value);
+  }
+  return command === '/query' ? query(context, value) : undefined;
+};
+
 export const execute = async (context: TuiContext, input: string): Promise<void> => {
   const trimmed = input.trim();
   const boundary = trimmed.search(/\s/u);
@@ -88,13 +103,8 @@ export const execute = async (context: TuiContext, input: string): Promise<void>
   if (local(context, command, value)) {
     return;
   }
-  if (command === '/model' && !value.includes('/') && isAgent(context.view())) {
-    return selectModel(context, value);
-  }
-  if (command === '/query') {
-    return query(context, value);
-  }
-  await submit(context, input, command, value);
+  const handled = interactive(context, command, value);
+  await (handled ?? submit(context, input, command, value));
 };
 
 const submit = async (

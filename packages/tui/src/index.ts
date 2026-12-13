@@ -8,4 +8,12 @@ export type {
   TuiBlock,
   TuiPanel,
   PanelControls,
+  TuiAuthCapability,
+  TuiAuthEvent,
+  TuiAuthInfoLink,
+  TuiAuthInteraction,
+  TuiAuthPrompt,
+  TuiAuthProvider,
+  TuiAuthProviderStatus,
+  TuiAuthSelectOption,
 } from './types.ts';

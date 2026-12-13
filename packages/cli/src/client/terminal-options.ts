@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { sep } from 'node:path';
-import type { TuiOptions } from '@zf/tui';
+import type { TuiAuthCapability, TuiOptions } from '@zf/tui';
 import type { CliFlags } from '../args/parser.ts';
 import { inputFor } from './request-data.ts';
 
@@ -21,12 +21,27 @@ const localLabel = (cwd: string): string => {
   }
 };
 
-export const terminalOptions = (flags: CliFlags, cwd: string, signal: AbortSignal): TuiOptions => {
-  const location =
-    flags.connect === undefined && flags.project === undefined
-      ? localLabel(cwd)
-      : (flags.project ?? 'project');
-  const prompt =
-    flags.attach || flags.resume ? undefined : (flags.prompt ?? inputFor(flags.input)['prompt']);
-  return { signal, location, ...(typeof prompt === 'string' ? { initialPrompt: prompt } : {}) };
+const initialPrompt = (flags: CliFlags): string | undefined => {
+  if (flags.attach || flags.resume) {
+    return undefined;
+  }
+  const prompt = flags.prompt ?? inputFor(flags.input)['prompt'];
+  return typeof prompt === 'string' ? prompt : undefined;
+};
+
+export const terminalOptions = (
+  flags: CliFlags,
+  cwd: string,
+  signal: AbortSignal,
+  localAuth?: TuiAuthCapability,
+): TuiOptions => {
+  const isLocal = flags.connect === undefined && flags.project === undefined;
+  const location = isLocal ? localLabel(cwd) : (flags.project ?? 'project');
+  const prompt = initialPrompt(flags);
+  return {
+    signal,
+    location,
+    ...(prompt !== undefined ? { initialPrompt: prompt } : {}),
+    ...(isLocal && localAuth !== undefined ? { auth: localAuth } : {}),
+  };
 };

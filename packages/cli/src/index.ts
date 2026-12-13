@@ -56,4 +56,5 @@ export { exposedHost, type HostGrants } from './client/grants.ts';
 export { globalHost, registeredProjects, requireProject } from './client/projects.ts';
 export { clientRequest } from './client/request.ts';
 export { openProject, type OpenProjectOptions } from './client/open.ts';
+export { createLocalTuiAuth, LocalTuiAuth, type LocalTuiAuthOptions } from './client/local-auth.ts';
 export { createProjectHost, scopeRun, type ProjectHostOptions } from './host/index.ts';

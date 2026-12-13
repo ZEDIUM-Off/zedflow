@@ -47,6 +47,69 @@ export interface TuiExtension {
   readonly create: () => TuiRenderer;
 }
 
+export interface TuiAuthProviderStatus {
+  readonly kind: 'configured' | 'unresolved';
+  readonly type?: 'oauth' | 'api_key';
+  readonly source?: string;
+}
+
+export interface TuiAuthProvider {
+  readonly id: string;
+  readonly name: string;
+  readonly loginLabel?: string;
+  readonly signedInLabel?: string;
+  readonly isSubscription?: boolean;
+  readonly status?: TuiAuthProviderStatus;
+}
+
+export interface TuiAuthSelectOption {
+  readonly id: string;
+  readonly label: string;
+  readonly description?: string;
+}
+
+export type TuiAuthPrompt = { readonly signal?: AbortSignal } & (
+  | { readonly type: 'text'; readonly message: string; readonly placeholder?: string }
+  | { readonly type: 'secret'; readonly message: string; readonly placeholder?: string }
+  | { readonly type: 'manual_code'; readonly message: string; readonly placeholder?: string }
+  | {
+      readonly type: 'select';
+      readonly message: string;
+      readonly options: readonly TuiAuthSelectOption[];
+    }
+);
+
+export interface TuiAuthInfoLink {
+  readonly url: string;
+  readonly label?: string;
+}
+
+export type TuiAuthEvent =
+  | { readonly type: 'info'; readonly message: string; readonly links?: readonly TuiAuthInfoLink[] }
+  | { readonly type: 'auth_url'; readonly url: string; readonly instructions?: string }
+  | {
+      readonly type: 'device_code';
+      readonly userCode: string;
+      readonly verificationUri: string;
+      readonly openBrowserOnConfirm?: boolean;
+      readonly copyCodeOnConfirm?: boolean;
+      readonly intervalSeconds?: number;
+      readonly expiresInSeconds?: number;
+    }
+  | { readonly type: 'progress'; readonly message: string };
+
+export interface TuiAuthInteraction {
+  readonly signal: AbortSignal;
+  readonly notify: (event: TuiAuthEvent) => void;
+  readonly prompt: (prompt: TuiAuthPrompt) => Promise<string>;
+}
+
+/** Trusted local OAuth login capability injected by the CLI for local agent sessions only. */
+export interface TuiAuthCapability {
+  readonly listProviders: (signal?: AbortSignal) => Promise<readonly TuiAuthProvider[]>;
+  readonly login: (providerId: string, interaction: TuiAuthInteraction) => Promise<void>;
+}
+
 export interface TuiOptions {
   readonly terminal?: Terminal;
   /** Local display label only; no filesystem access follows from a host projection. */
@@ -56,4 +119,6 @@ export interface TuiOptions {
   readonly signal?: AbortSignal;
   /** Local extensions precede the built-in agent extension. An empty array keeps the agent. */
   readonly extensions?: readonly TuiExtension[];
+  /** Trusted local OAuth login capability for local agent sessions only. Never exposed over ZCP. */
+  readonly auth?: TuiAuthCapability;
 }
