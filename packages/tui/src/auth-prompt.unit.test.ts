@@ -95,4 +95,34 @@ describe('AuthPromptWidget', () => {
     expect(cleaned).not.toContain('\u009b');
     expect(cleaned).toContain('Line 1\nLine 2');
   });
+
+  test('accepts Kitty CSI-u and modifyOtherKeys printable characters while ignoring non-printable escapes', () => {
+    const submitted: string[] = [];
+    const widget = new AuthPromptWidget(
+      { type: 'manual_code', message: 'Paste callback URL' },
+      (value) => submitted.push(value),
+      vi.fn(),
+    );
+
+    const sequence = [
+      '\u001b[27;2;69~', // modifyOtherKeys Shift+E -> 'E'
+      '\u001b[59:58;2u', // Kitty CSI-u shifted ':'
+      '\u001b[47:63;2u', // Kitty CSI-u shifted '?'
+      '\u001b[27;2;61~', // modifyOtherKeys '='
+      '\u001b[27;2;38~', // modifyOtherKeys '&'
+      '\u001b[97u', // Kitty CSI-u 'a'
+      '\u001b[120;5u', // Kitty CSI-u Ctrl+X (ignored)
+      '\u001b[A', // Up arrow (ignored)
+      '\u001b]52;c;ZXZpbA==\u0007', // OSC 52 (ignored)
+    ];
+    for (const key of sequence) {
+      widget.handleInput(key);
+    }
+    const rendered = plain(widget.render(80));
+    expect(rendered).toContain('••••••');
+    expect(rendered).not.toContain('E:?=&a');
+
+    widget.handleInput('\r');
+    expect(submitted).toEqual(['E:?=&a']);
+  });
 });

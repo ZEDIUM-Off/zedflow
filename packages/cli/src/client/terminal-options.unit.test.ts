@@ -24,7 +24,7 @@ describe('terminalOptions', () => {
     expect(localAttach.auth).toBe(fakeAuth);
   });
 
-  test('omits local auth capability whenever --connect or --project targets a remote host', () => {
+  test('omits local auth capability for --connect and --project sessions', () => {
     const signal = new AbortController().signal;
 
     const withConnect = terminalOptions(
@@ -36,7 +36,7 @@ describe('terminalOptions', () => {
     expect(withConnect.auth).toBeUndefined();
 
     const withProject = terminalOptions(
-      parseCliArgs(['tui', '--project', 'remote-proj']).flags,
+      parseCliArgs(['tui', '--project', 'named-proj']).flags,
       '/tmp/demo',
       signal,
       fakeAuth,

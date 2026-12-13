@@ -1,6 +1,13 @@
-import { getKeybindings, truncateToWidth, type Focusable, type TUI } from '@earendil-works/pi-tui';
+import {
+  getKeybindings,
+  setKeybindings,
+  truncateToWidth,
+  type Focusable,
+  type TUI,
+} from '@earendil-works/pi-tui';
 import { LoginDialogComponent } from './pi-components.ts';
 import { AuthPromptWidget, cleanAuthLine, cleanAuthText } from './auth-prompt.ts';
+import { bindings } from './editor.ts';
 import { styledLine } from './rich-text.ts';
 import type {
   TuiAuthEvent,
@@ -36,6 +43,35 @@ const mergeLines = (
   return [...dialogLines.slice(0, -1), '', ...promptLines, ...dialogLines.slice(-1)];
 };
 
+const withDialogBindings = <T>(run: () => T): T => {
+  const previous = getKeybindings();
+  setKeybindings(bindings);
+  try {
+    return run();
+  } finally {
+    setKeybindings(previous);
+  }
+};
+
+const applyAuthEvent = (dialog: LoginDialogComponent, event: TuiAuthEvent): void => {
+  if (event.type === 'auth_url') {
+    const instructions =
+      event.instructions !== undefined ? cleanAuthText(event.instructions) : undefined;
+    dialog.showAuth(cleanUrl(event.url), instructions);
+  } else if (event.type === 'device_code') {
+    dialog.showDeviceCode({
+      ...event,
+      userCode: cleanAuthLine(event.userCode),
+      verificationUri: cleanUrl(event.verificationUri),
+    });
+    dialog.showWaiting('Waiting for authentication...');
+  } else if (event.type === 'info') {
+    dialog.showInfo(cleanAuthText(event.message), cleanLinks(event.links));
+  } else {
+    dialog.showProgress(cleanAuthLine(event.message));
+  }
+};
+
 /** Wraps Pi's LoginDialogComponent with sanitized notifications, masked prompts, and strict cancellation. */
 export class AuthLoginDialog implements TuiPanel, Focusable {
   public readonly capturesViewportInput = true;
@@ -54,12 +90,15 @@ export class AuthLoginDialog implements TuiPanel, Focusable {
     this.signal = this.#abort.signal;
     const providerName = cleanAuthLine(provider.name);
     const title = provider.loginLabel ? cleanAuthLine(provider.loginLabel) : undefined;
-    this.#dialog = new LoginDialogComponent(
-      tui,
-      cleanAuthLine(provider.id),
-      () => this.#cancel(),
-      providerName,
-      title,
+    this.#dialog = withDialogBindings(
+      () =>
+        new LoginDialogComponent(
+          tui,
+          cleanAuthLine(provider.id),
+          () => this.#cancel(),
+          providerName,
+          title,
+        ),
     );
   }
 
@@ -76,22 +115,7 @@ export class AuthLoginDialog implements TuiPanel, Focusable {
     if (this.#closed || this.signal.aborted) {
       return;
     }
-    if (event.type === 'auth_url') {
-      const instructions =
-        event.instructions !== undefined ? cleanAuthText(event.instructions) : undefined;
-      this.#dialog.showAuth(cleanUrl(event.url), instructions);
-    } else if (event.type === 'device_code') {
-      this.#dialog.showDeviceCode({
-        ...event,
-        userCode: cleanAuthLine(event.userCode),
-        verificationUri: cleanUrl(event.verificationUri),
-      });
-      this.#dialog.showWaiting('Waiting for authentication...');
-    } else if (event.type === 'info') {
-      this.#dialog.showInfo(cleanAuthText(event.message), cleanLinks(event.links));
-    } else {
-      this.#dialog.showProgress(cleanAuthLine(event.message));
-    }
+    withDialogBindings(() => applyAuthEvent(this.#dialog, event));
   }
 
   public prompt(prompt: TuiAuthPrompt): Promise<string> {
@@ -129,15 +153,15 @@ export class AuthLoginDialog implements TuiPanel, Focusable {
     if (this.#closed || this.signal.aborted) {
       return;
     }
-    if (getKeybindings().matches(data, 'tui.select.cancel')) {
-      this.#cancel();
-      return;
-    }
-    if (this.#prompt) {
-      this.#prompt.widget.handleInput(data);
-    } else {
-      this.#dialog.handleInput(data);
-    }
+    withDialogBindings(() => {
+      if (getKeybindings().matches(data, 'tui.select.cancel')) {
+        this.#cancel();
+      } else if (this.#prompt && !getKeybindings().matches(data, 'app.message.copy')) {
+        this.#prompt.widget.handleInput(data);
+      } else {
+        this.#dialog.handleInput(data);
+      }
+    });
     this.#tui.requestRender();
   }
 

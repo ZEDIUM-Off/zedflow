@@ -1,6 +1,12 @@
 import { join } from 'node:path';
-import { AuthFileStorage } from '@zf/ai';
+import {
+  AuthFileStorage,
+  createHostAuthContext,
+  LayeredCredentialStore,
+  ModelRegistry,
+} from '@zf/ai';
 import type { ZedflowClient } from '@zf/client';
+import { ScopePaths } from '@zf/config';
 import { createFakeKitActors } from '@zf/kit';
 import { expect, test } from 'vite-plus/test';
 import { openProject } from '../../src/index.ts';
@@ -59,8 +65,20 @@ test('exposes built-in openai/gpt-6.3-astra immediately after global openai OAut
     name: 'GPT-6.3 Astra',
   });
   expect(models.every((item) => item.provider === 'openai')).toBe(true);
-  expect(models.some((item) => item.id.includes('moderation'))).toBe(false);
   expect(JSON.stringify(models)).not.toContain('chatgpt-fake-access-token');
+
+  const paths = new ScopePaths({ cwd: base.cwd, globalDir: base.globalDir });
+  const store = new LayeredCredentialStore({ paths, env: {} });
+  const registry = new ModelRegistry({
+    credentials: store.toPiCredentialStore(),
+    authContext: createHostAuthContext({}),
+  });
+  const registeredClassifiers = registry.piModels
+    .getAllModels('openai')
+    .filter((model) => model.type === 'classifier');
+  expect(registeredClassifiers.map((model) => model.id)).toContain('gpt-6-luna');
+  const availableWithOAuth = await registry.piModels.getAllAvailable('openai');
+  expect(availableWithOAuth.filter((model) => model.type === 'classifier')).toEqual([]);
 
   expect(
     await host.send?.({

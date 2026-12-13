@@ -1,4 +1,5 @@
 import {
+  decodePrintableKey,
   getKeybindings,
   SelectList,
   stripTerminalSequences,
@@ -51,6 +52,10 @@ const isBackspaceKey = (data: string): boolean =>
   data === '\b';
 
 const printableText = (data: string): string => {
+  const decoded = decodePrintableKey(data);
+  if (decoded !== undefined) {
+    return safeText(decoded).replaceAll('\n', '');
+  }
   if (data.length === 0 || data.includes('\u001b')) {
     return '';
   }

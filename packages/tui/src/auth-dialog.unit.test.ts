@@ -1,10 +1,15 @@
-import { stripTerminalSequences, type TUI } from '@earendil-works/pi-tui';
-import { beforeAll, describe, expect, test, vi } from 'vite-plus/test';
+import { getKeybindings, stripTerminalSequences, type TUI } from '@earendil-works/pi-tui';
+import { afterEach, beforeAll, describe, expect, test, vi } from 'vite-plus/test';
 import { AuthLoginDialog } from './auth-dialog.ts';
 import { initTheme } from './pi-components.ts';
 import type { TuiAuthProvider } from './types.ts';
 
 beforeAll(() => initTheme('dark'));
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
 
 const fakeTui = (): { readonly tui: TUI; readonly requestRender: ReturnType<typeof vi.fn> } => {
   const requestRender = vi.fn();
@@ -13,6 +18,28 @@ const fakeTui = (): { readonly tui: TUI; readonly requestRender: ReturnType<type
 
 const plain = (lines: readonly string[]): string =>
   lines.map((line) => stripTerminalSequences(line)).join('\n');
+
+const stubHeadlessOsc52 = (): readonly string[] => {
+  vi.stubEnv('DISPLAY', '');
+  vi.stubEnv('WAYLAND_DISPLAY', '');
+  vi.stubEnv('TERMUX_VERSION', '');
+  vi.stubEnv('WT_SESSION', '');
+  vi.stubEnv('SSH_CONNECTION', 'fixture');
+  const osc52: string[] = [];
+  const originalWrite = process.stdout.write.bind(process.stdout);
+  vi.spyOn(process.stdout, 'write').mockImplementation((chunk, encoding, callback) => {
+    const text = typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8');
+    if (text.includes('\u001b]52;')) {
+      osc52.push(text);
+      return true;
+    }
+    if (typeof encoding === 'function') {
+      return originalWrite(chunk, encoding);
+    }
+    return originalWrite(chunk, encoding, callback);
+  });
+  return osc52;
+};
 
 const openaiProvider: TuiAuthProvider = {
   id: 'openai',
@@ -29,7 +56,7 @@ describe('AuthLoginDialog', () => {
 
     dialog.notify({
       type: 'auth_url',
-      url: 'https://auth.example.test/authorize?client=chatgpt',
+      url: 'oauth-fixture://auth.example.test/authorize?client=chatgpt',
       instructions: 'A browser window should open.',
     });
 
@@ -43,7 +70,8 @@ describe('AuthLoginDialog', () => {
 
     const withPrompt = plain(dialog.render(100));
     expect(withPrompt).toContain('Sign in with ChatGPT');
-    expect(withPrompt).toContain('https://auth.example.test/authorize?client=chatgpt');
+    expect(withPrompt).toContain('oauth-fixture://auth.example.test/authorize?client=chatgpt');
+    expect(withPrompt).toContain('ctrl+x to copy');
     expect(withPrompt).toContain('Paste the authorization code');
 
     promptAbort.abort();
@@ -52,8 +80,49 @@ describe('AuthLoginDialog', () => {
     expect(onCancel).not.toHaveBeenCalled();
 
     const afterPromptAbort = plain(dialog.render(100));
-    expect(afterPromptAbort).toContain('https://auth.example.test/authorize?client=chatgpt');
+    expect(afterPromptAbort).toContain(
+      'oauth-fixture://auth.example.test/authorize?client=chatgpt',
+    );
     expect(afterPromptAbort).not.toContain('Paste the authorization code');
+    dialog.dispose();
+  });
+
+  test('delegates Ctrl+X to copy only the sign-in URL with manual prompt active and restores global keybindings', async () => {
+    const osc52 = stubHeadlessOsc52();
+    const beforeBindings = getKeybindings();
+    const { tui } = fakeTui();
+    const dialog = new AuthLoginDialog(tui, openaiProvider, vi.fn());
+    expect(getKeybindings()).toBe(beforeBindings);
+
+    const longUrl =
+      'oauth-fixture://auth.example.test/api/accounts/authorize?client_id=dynamic&scope=chatgpt.tokens.use.direct&state=fixture-state-1234567890&code_challenge=challenge-abcdef0123456789';
+    dialog.notify({
+      type: 'auth_url',
+      url: longUrl,
+      instructions: 'Complete sign-in in your browser.\u001b]52;c;ZXZpbA==\u0007',
+    });
+    expect(getKeybindings()).toBe(beforeBindings);
+
+    const pending = dialog.prompt({
+      type: 'manual_code',
+      message: 'Paste the final redirect URL:',
+    });
+    dialog.handleInput('callback-secret-token');
+    dialog.handleInput('\u0018');
+    expect(getKeybindings()).toBe(beforeBindings);
+
+    await vi.waitFor(() => expect(osc52).toHaveLength(1));
+    const expectedOsc52 = `\u001b]52;c;${Buffer.from(longUrl).toString('base64')}\u0007`;
+    expect(osc52[0]).toBe(expectedOsc52);
+
+    const narrowRaw = dialog.render(60).join('\n');
+    expect(narrowRaw).not.toContain('\u001b]52;');
+    const narrowText = plain(dialog.render(60));
+    expect(narrowText).toContain('Copied URL to clipboard');
+    expect(narrowText).not.toContain('callback-secret-token');
+
+    dialog.handleInput('\r');
+    await expect(pending).resolves.toBe('callback-secret-token');
     dialog.dispose();
   });
 
@@ -64,12 +133,12 @@ describe('AuthLoginDialog', () => {
     dialog.notify({
       type: 'device_code',
       userCode: 'ABCD-1234\u001b]52;c;ZXZpbA==\u0007',
-      verificationUri: 'https://auth.example.test/device',
+      verificationUri: 'oauth-fixture://auth.example.test/device',
     });
     dialog.notify({
       type: 'info',
       message: 'Approve on your device\u202e',
-      links: [{ label: 'Docs\u001b[31m', url: 'https://auth.example.test/docs' }],
+      links: [{ label: 'Docs\u001b[31m', url: 'oauth-fixture://auth.example.test/docs' }],
     });
     dialog.notify({ type: 'progress', message: 'Polling token endpoint...\u001b[2J' });
 
@@ -80,7 +149,7 @@ describe('AuthLoginDialog', () => {
 
     const text = plain(dialog.render(100));
     expect(text).toContain('ABCD-1234');
-    expect(text).toContain('https://auth.example.test/device');
+    expect(text).toContain('oauth-fixture://auth.example.test/device');
     expect(text).toContain('Approve on your device');
     expect(text).toContain('Polling token endpoint...');
     dialog.dispose();

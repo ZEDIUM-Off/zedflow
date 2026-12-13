@@ -62,7 +62,7 @@ const fakeChatGptOAuthProvider = (): Provider => ({
         options?.getDeviceId?.();
         interaction.notify({
           type: 'auth_url',
-          url: 'https://auth.example.test/chatgpt/start',
+          url: 'oauth-fixture://auth.example.test/chatgpt/start',
           instructions: 'Sign in with ChatGPT in your browser.',
         });
         const code = await interaction.prompt({

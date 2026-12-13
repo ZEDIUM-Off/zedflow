@@ -116,7 +116,7 @@ export class LocalTuiAuth implements TuiAuthCapability {
     );
     await registry.loadFromPaths(this.#paths);
     interaction.signal.throwIfAborted();
-    const plain = toPlainAuthInteraction(interaction as AuthInteraction);
+    const plain = toPlainAuthInteraction(interaction satisfies AuthInteraction);
     try {
       await registry.piModels.login(providerId, 'oauth', plain, {
         getDeviceId: () => getOrCreateDeviceId(this.#paths.globalDir),

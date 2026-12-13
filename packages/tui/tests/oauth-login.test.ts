@@ -26,14 +26,16 @@ const providers: readonly TuiAuthProvider[] = [
 const open = (options: {
   readonly auth?: TuiAuthCapability;
   readonly models?: readonly { provider: string; id: string; name?: string }[];
+  readonly columns?: number;
+  readonly rows?: number;
 }) => {
   const fake = fakeClient(agentView());
   vi.spyOn(fake.client, 'query').mockImplementation(() =>
     Promise.resolve({ items: [...(options.models ?? [])] }),
   );
   const terminal = createTerminal();
-  terminal.screen.columns = 100;
-  terminal.screen.rows = 38;
+  terminal.screen.columns = options.columns ?? 100;
+  terminal.screen.rows = options.rows ?? 38;
   const abort = new AbortController();
   const done = runTui(fake.client, target, {
     terminal,
@@ -57,12 +59,36 @@ const open = (options: {
   };
 };
 
+const stubHeadlessOsc52 = (): readonly string[] => {
+  vi.stubEnv('DISPLAY', '');
+  vi.stubEnv('WAYLAND_DISPLAY', '');
+  vi.stubEnv('TERMUX_VERSION', '');
+  vi.stubEnv('WT_SESSION', '');
+  vi.stubEnv('SSH_CONNECTION', 'fixture');
+  const osc52: string[] = [];
+  const originalWrite = process.stdout.write.bind(process.stdout);
+  vi.spyOn(process.stdout, 'write').mockImplementation((chunk, encoding, callback) => {
+    const text = typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8');
+    if (text.includes('\u001b]52;')) {
+      osc52.push(text);
+      return true;
+    }
+    if (typeof encoding === 'function') {
+      return originalWrite(chunk, encoding);
+    }
+    return originalWrite(chunk, encoding, callback);
+  });
+  return osc52;
+};
+
 beforeEach(() => vi.useFakeTimers());
 afterEach(async () => {
   for (const { abort } of sessions) {
     abort.abort();
   }
   await Promise.all(sessions.splice(0).map(({ done }) => done));
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -91,7 +117,7 @@ test('guides local users to /login when catalog is empty and supports selector +
     login: async (_id, interaction) => {
       interaction.notify({
         type: 'auth_url',
-        url: 'https://auth.example.test/chatgpt/authorize?state=transient-1',
+        url: 'oauth-fixture://auth.example.test/chatgpt/authorize?state=transient-1',
         instructions: 'Complete sign-in in your browser.',
       });
       receivedCallback = await interaction.prompt({
@@ -114,7 +140,9 @@ test('guides local users to /login when catalog is empty and supports selector +
   app.press('chatgpt', '\r');
   await flush();
   expect(app.screen()).toContain('Sign in with ChatGPT');
-  expect(app.screen()).toContain('https://auth.example.test/chatgpt/authorize?state=transient-1');
+  expect(app.screen()).toContain(
+    'oauth-fixture://auth.example.test/chatgpt/authorize?state=transient-1',
+  );
 
   const secretCallback = 'http://localhost:1455/auth/callback?code=secret-oauth-code-999';
   app.press(`\u001b[200~${secretCallback}\u001b[201~`, '\r');
@@ -141,7 +169,7 @@ test('supports /login openai direct start and browser-callback race aborting onl
     login: async (_id, interaction) => {
       interaction.notify({
         type: 'auth_url',
-        url: 'https://auth.example.test/callback-race',
+        url: 'oauth-fixture://auth.example.test/callback-race',
       });
       const promptAbort = new AbortController();
       const manual = interaction.prompt({
@@ -170,6 +198,48 @@ test('supports /login openai direct start and browser-callback race aborting onl
   expect(app.events()).toEqual([]);
 });
 
+test('copies the sign-in URL via Ctrl+X in a small SSH terminal with manual prompt active', async () => {
+  const osc52 = stubHeadlessOsc52();
+  const longUrl =
+    'oauth-fixture://auth.example.test/api/accounts/authorize?client_id=dynamic_agent_client&scope=openid+profile+email+offline_access+resource.invoke+chatgpt.tokens.use.direct&state=ssh-state-1234567890&code_challenge=challenge-abcdef0123456789';
+  const auth: TuiAuthCapability = {
+    listProviders: async () => providers,
+    login: async (_id, interaction) => {
+      interaction.notify({
+        type: 'auth_url',
+        url: longUrl,
+        instructions: 'Complete sign-in in your browser.',
+      });
+      await interaction.prompt({
+        type: 'manual_code',
+        message: 'Paste the final redirect URL:',
+        placeholder: 'http://127.0.0.1:1455/auth/callback',
+      });
+    },
+  };
+  const app = open({ auth, columns: 80, rows: 24 });
+  await flush();
+
+  app.press('/login openai', '\r');
+  await flush();
+  expect(app.screen()).toContain('ctrl+x to copy');
+  expect(app.screen()).toContain('Paste the final redirect URL:');
+
+  app.press('secret-callback-draft', '\u0018');
+  await flush();
+  expect(osc52).toEqual([`\u001b]52;c;${Buffer.from(longUrl).toString('base64')}\u0007`]);
+  expect(app.screen()).toContain('Copied URL to clipboard');
+  expect(app.rawOutput()).not.toContain('secret-callback-draft');
+
+  app.press('\u001b');
+  await flush();
+  expect(app.screen()).toContain('Login cancelled');
+
+  app.press('\u0018');
+  await flush();
+  expect(osc52).toHaveLength(1);
+});
+
 const deviceProvider: TuiAuthProvider = {
   id: 'device',
   name: 'Device\u001b]52;c;ZXZpbA==\u0007 Provider\u202e',
@@ -184,12 +254,12 @@ test('handles select, text, device_code, info, progress, and scrubs terminal inj
       interaction.notify({
         type: 'device_code',
         userCode: 'WXYZ-9876',
-        verificationUri: 'https://auth.example.test/device',
+        verificationUri: 'oauth-fixture://auth.example.test/device',
       });
       interaction.notify({
         type: 'info',
         message: 'Approve device\u001b]52;c;YmFk\u0007',
-        links: [{ label: 'Docs', url: 'https://auth.example.test/docs' }],
+        links: [{ label: 'Docs', url: 'oauth-fixture://auth.example.test/docs' }],
       });
       interaction.notify({ type: 'progress', message: 'Waiting...' });
       answers.push(
