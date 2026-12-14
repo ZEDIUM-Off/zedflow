@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import {
   copyFileSync,
-  existsSync,
   globSync,
   lstatSync,
   mkdirSync,
@@ -99,13 +98,28 @@ const copySiteTree = (sourceDir: string, targetDir: string): void => {
   }
 };
 
+const MISSING_SITE =
+  'Missing built documentation site at .artifacts/docs/site; run pnpm docs:build';
+
+const assertRegularSiteRoot = (): string => {
+  for (const part of ['.artifacts', '.artifacts/docs', '.artifacts/docs/site']) {
+    const target = resolve(part);
+    const stat = lstatSync(target, { throwIfNoEntry: false });
+    if (stat === undefined) {
+      throw new Error(MISSING_SITE);
+    }
+    if (stat.isSymbolicLink() || !stat.isDirectory()) {
+      throw new Error(`Unexpected symlink in built documentation site: ${target}`);
+    }
+  }
+  return resolve('.artifacts/docs/site');
+};
+
 const installDocsSite = (stage: string): void => {
-  const sourceRoot = resolve('.artifacts/docs/site');
-  const indexFile = join(sourceRoot, 'index.html');
-  if (!existsSync(indexFile) || !lstatSync(indexFile).isFile()) {
-    throw new Error(
-      'Missing built documentation site at .artifacts/docs/site; run pnpm docs:build',
-    );
+  const sourceRoot = assertRegularSiteRoot();
+  const indexStat = lstatSync(join(sourceRoot, 'index.html'), { throwIfNoEntry: false });
+  if (!indexStat?.isFile()) {
+    throw new Error(MISSING_SITE);
   }
   const targetRoot = join(stage, 'docs-site');
   mkdirSync(targetRoot, { recursive: true });

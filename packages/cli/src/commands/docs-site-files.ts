@@ -68,22 +68,6 @@ const classifyStat = (stat: Stats, isLast: boolean): 'continue' | 'missing' | 'f
   return matchesKind ? 'continue' : 'missing';
 };
 
-export const hasConfinedRegularFileSync = (siteRoot: string, relativePath: string): boolean => {
-  try {
-    let current = siteRoot;
-    const segments = relativePath.split('/');
-    for (let index = 0; index < segments.length; index += 1) {
-      current = join(current, segments[index] ?? '');
-      if (classifyStat(lstatSync(current), index === segments.length - 1) !== 'continue') {
-        return false;
-      }
-    }
-    return realpathSync(current).startsWith(`${siteRoot}${sep}`);
-  } catch {
-    return false;
-  }
-};
-
 const buildCandidates = (
   segments: readonly string[],
   trailingSlash: boolean,
@@ -134,11 +118,19 @@ export class ConfinedSiteStore {
   readonly #siteRoot: string;
 
   public constructor(siteRoot: string) {
+    const stat = lstatSync(siteRoot);
+    if (stat.isSymbolicLink() || !stat.isDirectory()) {
+      throw new Error('Documentation site root must be a regular directory');
+    }
     this.#siteRoot = realpathSync(siteRoot);
   }
 
   public get siteRoot(): string {
     return this.#siteRoot;
+  }
+
+  public async hasFile(segments: readonly string[]): Promise<boolean> {
+    return (await this.readSegments(segments, false)).kind === 'ok';
   }
 
   public async readFirst(

@@ -23,8 +23,20 @@ const checkPage = (page: string): string => {
   return page;
 };
 
+export interface DocLink {
+  readonly page: string;
+  readonly fragment: string;
+}
+
 const pageName = (link: string): string =>
   link.split('#', 1)[0]?.replace(/^(?:\.\.\/\.\.\/)?docs\//, '') ?? '';
+
+/** Split and validate a handbook link into its canonical Markdown page and optional fragment. */
+export const parseDocLink = (link: string): DocLink => {
+  const hashIndex = link.indexOf('#');
+  const fragment = hashIndex === -1 ? '' : link.slice(hashIndex + 1);
+  return { page: checkPage(pageName(link)), fragment };
+};
 
 /** Resolve a link within the installed handbook. No project directory participates. */
 export const readDoc = (page = 'index.md', from?: string): string => {

@@ -5,6 +5,7 @@ import {
   getDocsPath,
   getSkillsPath,
   loadZedflowSkills,
+  parseDocLink,
   readDoc,
   usesHandbook,
 } from './handbook.ts';
@@ -15,6 +16,10 @@ test('resolves installed skills and their document links from the package, not t
   expect(usesHandbook([])).toBe(false);
   expect(getSkillsPath()).toEqual(resolve('skills'));
   expect(getDocsPath()).toEqual(resolve('docs'));
+  expect(parseDocLink('../../docs/domains/development/handbook.md#use')).toEqual({
+    page: 'domains/development/handbook.md',
+    fragment: 'use',
+  });
   expect(readDoc()).toEqual(readFileSync(join(getDocsPath(), 'index.md'), 'utf8'));
   for (const skill of skills) {
     const body = readFileSync(skill.filePath, 'utf8');

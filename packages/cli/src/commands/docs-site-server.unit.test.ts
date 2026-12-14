@@ -136,8 +136,20 @@ describe('DocsSiteServer', () => {
     expect((await rawHttp(server.port, 'GET', '/escape.html')).status).toBe(403);
     expect((await rawHttp(server.port, 'GET', '/%E0%A4%A')).status).toBe(400);
 
+    const headForbidden = await rawHttp(server.port, 'HEAD', '/', { Host: 'evil.example' });
+    expect(headForbidden.status).toBe(403);
+    expect(headForbidden.headers['content-length']).toBe(String(Buffer.byteLength('Forbidden')));
+    expect(headForbidden.body).toBe('');
+
     const missing = await rawHttp(server.port, 'GET', '/domains');
     expect(missing.status).toBe(404);
     expect(missing.body).toBe('<h1>Custom 404</h1>');
+
+    const headMissing = await rawHttp(server.port, 'HEAD', '/domains');
+    expect(headMissing.status).toBe(404);
+    expect(headMissing.headers['content-length']).toBe(
+      String(Buffer.byteLength('<h1>Custom 404</h1>')),
+    );
+    expect(headMissing.body).toBe('');
   });
 });

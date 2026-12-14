@@ -24,15 +24,6 @@ const writePlain = (
   res.end(body);
 };
 
-const writeEmpty = (
-  res: ServerResponse,
-  status: number,
-  extraHeaders: Readonly<Record<string, string>> = {},
-): void => {
-  res.writeHead(status, { ...SECURITY_HEADERS, ...extraHeaders });
-  res.end();
-};
-
 export class DocsSiteServer {
   readonly #store: ConfinedSiteStore;
   readonly #server: Server;
@@ -105,7 +96,7 @@ export class DocsSiteServer {
   async #handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const method = req.method ?? '';
     if (req.headers.host !== `127.0.0.1:${String(this.port)}`) {
-      this.#writeErrorStatus(res, 403, method !== 'HEAD');
+      writePlain(res, 403, 'Forbidden');
       return;
     }
     if (method !== 'GET' && method !== 'HEAD') {
@@ -122,29 +113,17 @@ export class DocsSiteServer {
   ): Promise<void> {
     const parsed = parseRequestPath(rawUrl);
     if (!parsed.ok) {
-      this.#writeErrorStatus(res, parsed.status, includeBody);
+      writePlain(res, parsed.status, parsed.status === 400 ? 'Bad Request' : 'Forbidden');
       return;
     }
     const file = await this.#store.readFirst(parsed.candidates, includeBody);
     if (file.kind === 'ok') {
       this.#writeFile(res, 200, file);
     } else if (file.kind === 'forbidden') {
-      this.#writeErrorStatus(res, 403, includeBody);
+      writePlain(res, 403, 'Forbidden');
     } else {
       await this.#writeNotFound(res, includeBody);
     }
-  }
-
-  #writeErrorStatus(res: ServerResponse, status: 400 | 403, includeBody: boolean): void {
-    const message = status === 400 ? 'Bad Request' : 'Forbidden';
-    if (includeBody) {
-      writePlain(res, status, message);
-      return;
-    }
-    writeEmpty(res, status, {
-      'Content-Type': 'text/plain; charset=utf-8',
-      'Content-Length': String(Buffer.byteLength(message)),
-    });
   }
 
   #writeFile(res: ServerResponse, status: number, file: ConfinedFileOk): void {
@@ -162,13 +141,6 @@ export class DocsSiteServer {
       this.#writeFile(res, 404, page);
       return;
     }
-    if (includeBody) {
-      writePlain(res, 404, 'Not Found');
-      return;
-    }
-    writeEmpty(res, 404, {
-      'Content-Type': 'text/plain; charset=utf-8',
-      'Content-Length': String(Buffer.byteLength('Not Found')),
-    });
+    writePlain(res, 404, 'Not Found');
   }
 }

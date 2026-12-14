@@ -175,10 +175,16 @@ describe('DocsCommand', () => {
     }
   });
 
-  test('reports actionable pnpm docs:build instruction when source site build is missing', async () => {
+  test('validates deep links before locating a missing source build', async () => {
     const { root, docsDir } = await createTempInstall(false);
     const { ctx } = createContext(root);
     const cmd = new DocsCommand({ docsPath: () => docsDir });
+    await expect(
+      cmd.execute(ctx, parseCliArgs(['docs', '../package.json', '--open'])),
+    ).rejects.toThrow('Expected index.md');
+    await expect(
+      cmd.execute(ctx, parseCliArgs(['docs', 'index.md#\nboom', '--open'])),
+    ).rejects.toThrow('Expected index.md');
     await expect(cmd.execute(ctx, parseCliArgs(['docs', '--open']))).rejects.toThrow(
       'pnpm docs:build',
     );

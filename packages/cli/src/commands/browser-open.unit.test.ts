@@ -55,7 +55,12 @@ describe('openBrowser', () => {
       expect(fake.calls[0]).toEqual({
         command: expectedCommand,
         args: [...expectedArgs],
-        options: { stdio: 'ignore', shell: false, windowsHide: true },
+        options: {
+          detached: platform !== 'win32',
+          stdio: 'ignore',
+          shell: false,
+          windowsHide: true,
+        },
       });
       expect(fake.getUnrefCount()).toBe(1);
     },

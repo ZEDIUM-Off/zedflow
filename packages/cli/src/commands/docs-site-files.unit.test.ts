@@ -70,9 +70,15 @@ describe('docs-site-files', () => {
     expect(parseRequestPath('/.env')).toEqual({ ok: false, status: 403 });
   });
 
-  test('reads regular site files and forbids symlink escapes and directory listings', async () => {
-    const { site } = await createFixture();
+  test('reads regular site files and forbids symlink roots, symlink escapes, and directory listings', async () => {
+    const { root, site } = await createFixture();
+    const linkedSite = join(root, 'linked-site');
+    await symlink(site, linkedSite);
+    expect(() => new ConfinedSiteStore(linkedSite)).toThrow('regular directory');
+
     const store = new ConfinedSiteStore(site);
+    expect(await store.hasFile(['index.html'])).toBe(true);
+    expect(await store.hasFile(['escape.html'])).toBe(false);
 
     const html = await store.readSegments(['index.html'], true);
     expect(html).toMatchObject({ kind: 'ok', contentType: 'text/html; charset=utf-8' });

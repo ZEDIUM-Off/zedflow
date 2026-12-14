@@ -2,7 +2,12 @@ import { getDocsPath, getSkillsPath, readDoc } from '@zf/kit';
 import type { ParsedCliArgs } from '../args/parser.ts';
 import { openBrowser, type BrowserOpener } from './browser-open.ts';
 import type { CliContext } from './context.ts';
-import { resolveDocsRoute, resolveDocsSiteDir, type DocsRoute } from './docs-site-locator.ts';
+import {
+  parseDocsRoute,
+  resolveDocsSiteDir,
+  verifyBuiltDocsRoute,
+  type DocsRoute,
+} from './docs-site-locator.ts';
 import { DocsSiteServer } from './docs-site-server.ts';
 
 const DOCS_SIGNALS = ['SIGINT', 'SIGTERM'] as const;
@@ -16,8 +21,6 @@ export interface DocsCommandOptions {
   readonly openBrowser?: BrowserOpener;
   readonly signalTarget?: DocsSignalTarget;
   readonly docsPath?: () => string;
-  readonly readDoc?: (page?: string) => string;
-  readonly platform?: NodeJS.Platform;
 }
 
 const buildTargetUrl = (baseUrl: string, route: DocsRoute): string => {
@@ -60,9 +63,6 @@ const assertOpenFlags = (page: string, json: boolean): void => {
 
 const validateDocsArgs = (parsed: ParsedCliArgs): string => {
   const { flags, subargs } = parsed;
-  if (flags.connect !== undefined || flags.root !== undefined) {
-    throw new Error('zf docs cannot be used with --connect or --root');
-  }
   if (subargs.length > 1) {
     throw new Error('Usage: zf docs [path|<page.md>] [--open] [--json]');
   }
@@ -77,15 +77,11 @@ export class DocsCommand {
   readonly #openBrowser: BrowserOpener;
   readonly #signalTarget: DocsSignalTarget;
   readonly #docsPath: () => string;
-  readonly #readDoc: (page?: string) => string;
-  readonly #platform: NodeJS.Platform | undefined;
 
   public constructor(options: DocsCommandOptions = {}) {
     this.#openBrowser = options.openBrowser ?? openBrowser;
     this.#signalTarget = options.signalTarget ?? process;
     this.#docsPath = options.docsPath ?? getDocsPath;
-    this.#readDoc = options.readDoc ?? readDoc;
-    this.#platform = options.platform;
   }
 
   public async execute(ctx: CliContext, parsed: ParsedCliArgs): Promise<number> {
@@ -98,7 +94,7 @@ export class DocsCommand {
       ctx.presenter.data({ docs, skills: getSkillsPath() }, docs);
       return 0;
     }
-    const markdown = this.#readDoc(page);
+    const markdown = readDoc(page);
     ctx.presenter.data({ page, markdown }, markdown);
     return 0;
   }
@@ -120,9 +116,10 @@ export class DocsCommand {
   async #startSite(
     page: string,
   ): Promise<{ readonly server: DocsSiteServer; readonly href: string }> {
+    const route = parseDocsRoute(page);
     const docsDir = this.#docsPath();
-    const siteRoot = resolveDocsSiteDir(docsDir);
-    const route = resolveDocsRoute(page, siteRoot, docsDir, this.#readDoc);
+    const siteRoot = await resolveDocsSiteDir(docsDir);
+    await verifyBuiltDocsRoute(route, siteRoot, docsDir);
     const server = new DocsSiteServer(siteRoot);
     const baseUrl = await server.start();
     return { server, href: buildTargetUrl(baseUrl, route) };
@@ -130,10 +127,7 @@ export class DocsCommand {
 
   async #launchBrowser(ctx: CliContext, href: string): Promise<void> {
     try {
-      const result = await this.#openBrowser(href, {
-        env: ctx.env,
-        ...(this.#platform !== undefined ? { platform: this.#platform } : {}),
-      });
+      const result = await this.#openBrowser(href, { env: ctx.env });
       if (result.status === 'skipped') {
         ctx.presenter.text(`Browser launch skipped (${result.reason}); open the URL above.`);
       } else if (result.status === 'failed') {

@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
-import { resolveDocsRoute, resolveDocsSiteDir } from './docs-site-locator.ts';
+import { parseDocsRoute, resolveDocsRoute, resolveDocsSiteDir } from './docs-site-locator.ts';
 
 const tempDirs: string[] = [];
 
@@ -27,29 +27,42 @@ describe('docs-site-locator', () => {
     const docsDir = join(root, 'docs');
     await mkdir(join(docsDir, '.vitepress'), { recursive: true });
 
-    expect(() => resolveDocsSiteDir(docsDir)).toThrow('pnpm docs:build');
+    await expect(resolveDocsSiteDir(docsDir)).rejects.toThrow('pnpm docs:build');
 
     const sourceSite = join(root, '.artifacts', 'docs', 'site');
     await mkdir(sourceSite, { recursive: true });
     await writeFile(join(sourceSite, 'index.html'), '<h1>Source</h1>');
-    expect(resolveDocsSiteDir(docsDir)).toBe(await realpath(sourceSite));
+    expect(await resolveDocsSiteDir(docsDir)).toBe(await realpath(sourceSite));
 
     const packagedSite = join(root, 'docs-site');
     await mkdir(packagedSite, { recursive: true });
     await writeFile(join(packagedSite, 'index.html'), '<h1>Packaged</h1>');
-    expect(resolveDocsSiteDir(docsDir)).toBe(await realpath(packagedSite));
+    expect(await resolveDocsSiteDir(docsDir)).toBe(await realpath(packagedSite));
   });
 
-  test('reports missing packaged site and rejects symlinked index.html', async () => {
+  test('rejects symlinked index.html and symlinked packaged or source site roots', async () => {
     const root = await createTempRoot();
     const docsDir = join(root, 'docs');
-    const packagedSite = join(root, 'docs-site');
+    const outsideSite = join(root, 'outside-site');
     await mkdir(docsDir, { recursive: true });
-    await mkdir(packagedSite, { recursive: true });
-    await writeFile(join(root, 'outside.html'), '<h1>Outside</h1>');
-    await symlink(join(root, 'outside.html'), join(packagedSite, 'index.html'));
+    await mkdir(outsideSite, { recursive: true });
+    await writeFile(join(outsideSite, 'index.html'), '<h1>Outside</h1>');
 
-    expect(() => resolveDocsSiteDir(docsDir)).toThrow('Installed documentation site is missing');
+    const packagedSite = join(root, 'docs-site');
+    await symlink(outsideSite, packagedSite);
+    await expect(resolveDocsSiteDir(docsDir)).rejects.toThrow(
+      'Installed documentation site is missing',
+    );
+
+    await rm(packagedSite);
+    await mkdir(join(docsDir, '.vitepress'), { recursive: true });
+    await mkdir(join(root, '.artifacts', 'docs'), { recursive: true });
+    await symlink(outsideSite, join(root, '.artifacts', 'docs', 'site'));
+    await expect(resolveDocsSiteDir(docsDir)).rejects.toThrow('pnpm docs:build');
+
+    await mkdir(packagedSite, { recursive: true });
+    await symlink(join(outsideSite, 'index.html'), join(packagedSite, 'index.html'));
+    await expect(resolveDocsSiteDir(docsDir)).rejects.toThrow('pnpm docs:build');
   });
 
   test('maps validated readDoc pages and fragments to built HTML routes', async () => {
@@ -62,27 +75,34 @@ describe('docs-site-locator', () => {
     await writeFile(join(siteDir, 'domains', 'clients', 'hosting.html'), '<h1>Hosting</h1>');
     const siteRoot = await realpath(siteDir);
 
-    expect(resolveDocsRoute('index.md', siteRoot, docsDir)).toEqual({
+    expect(parseDocsRoute('../../docs/domains/clients/hosting.md#options')).toEqual({
+      pathname: '/domains/clients/hosting.html',
+      fragment: 'options',
+    });
+    expect(() => parseDocsRoute('../package.json')).toThrow('Expected index.md');
+    expect(() => parseDocsRoute('index.md#\nboom')).toThrow('Expected index.md');
+
+    expect(await resolveDocsRoute('index.md', siteRoot, docsDir)).toEqual({
       pathname: '/',
       fragment: '',
     });
-    expect(resolveDocsRoute('domains/clients/hosting.md', siteRoot, docsDir)).toEqual({
+    expect(await resolveDocsRoute('domains/clients/hosting.md', siteRoot, docsDir)).toEqual({
       pathname: '/domains/clients/hosting.html',
       fragment: '',
     });
     expect(
-      resolveDocsRoute('../../docs/domains/clients/hosting.md#options', siteRoot, docsDir),
+      await resolveDocsRoute('../../docs/domains/clients/hosting.md#options', siteRoot, docsDir),
     ).toEqual({
       pathname: '/domains/clients/hosting.html',
       fragment: 'options',
     });
-    expect(() => resolveDocsRoute('../package.json', siteRoot, docsDir)).toThrow(
+    await expect(resolveDocsRoute('../package.json', siteRoot, docsDir)).rejects.toThrow(
       'Expected index.md',
     );
-    expect(() => resolveDocsRoute('index.md#\nboom', siteRoot, docsDir)).toThrow(
+    await expect(resolveDocsRoute('index.md#\nboom', siteRoot, docsDir)).rejects.toThrow(
       'Expected index.md',
     );
-    expect(() => resolveDocsRoute('domains/clients/zcp.md', siteRoot, docsDir)).toThrow(
+    await expect(resolveDocsRoute('domains/clients/zcp.md', siteRoot, docsDir)).rejects.toThrow(
       'pnpm docs:build',
     );
   });

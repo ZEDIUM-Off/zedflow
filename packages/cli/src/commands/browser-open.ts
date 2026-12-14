@@ -1,4 +1,5 @@
 import { spawn, type SpawnOptions } from 'node:child_process';
+import { hasControlChar } from './docs-site-files.ts';
 
 export type BrowserOpenResult =
   | { readonly status: 'opened' }
@@ -32,16 +33,6 @@ interface LauncherCommand {
   readonly command: string;
   readonly args: readonly string[];
 }
-
-const hasControlChar = (value: string): boolean => {
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index);
-    if (code < 0x20 || code === 0x7f) {
-      return true;
-    }
-  }
-  return false;
-};
 
 const isLoopbackHttpUrl = (rawUrl: string): boolean => {
   if (hasControlChar(rawUrl)) {
@@ -95,6 +86,7 @@ const waitForSpawn = (child: SpawnedProcess): Promise<BrowserOpenResult> =>
       finish({ status: 'failed', reason: error.message });
     });
     child.once('spawn', () => {
+      // 'opened' reports launcher startup rather than browser exit; the URL is already shown.
       child.unref();
       finish({ status: 'opened' });
     });
@@ -102,10 +94,12 @@ const waitForSpawn = (child: SpawnedProcess): Promise<BrowserOpenResult> =>
 
 const launchSpec = (
   spec: LauncherCommand,
+  platform: NodeJS.Platform,
   spawnProcess: SpawnProcess,
 ): Promise<BrowserOpenResult> => {
   try {
     const child = spawnProcess(spec.command, [...spec.args], {
+      detached: platform !== 'win32',
       stdio: 'ignore',
       shell: false,
       windowsHide: true,
@@ -131,5 +125,5 @@ export const openBrowser: BrowserOpener = async (url, options = {}) => {
   if (spec === undefined) {
     return { status: 'skipped', reason: `unsupported platform ${platform}` };
   }
-  return launchSpec(spec, options.spawnProcess ?? spawn);
+  return launchSpec(spec, platform, options.spawnProcess ?? spawn);
 };

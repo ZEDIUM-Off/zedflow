@@ -1,32 +1,36 @@
-import { existsSync, realpathSync, statSync } from 'node:fs';
+import { existsSync } from 'node:fs';
+import { lstat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { getDocsPath, readDoc } from '@zf/kit';
-import { hasConfinedRegularFileSync, hasControlChar } from './docs-site-files.ts';
+import { getDocsPath, parseDocLink, readDoc } from '@zf/kit';
+import { ConfinedSiteStore, hasControlChar } from './docs-site-files.ts';
 
 export interface DocsRoute {
   readonly pathname: string;
   readonly fragment: string;
 }
 
-const resolveSiteCandidate = (candidateDir: string): string | undefined => {
+const isRegularDir = async (dir: string): Promise<boolean> => {
+  const stat = await lstat(dir);
+  return !stat.isSymbolicLink() && stat.isDirectory();
+};
+
+const resolveSiteCandidate = async (
+  installRoot: string,
+  segments: readonly string[],
+): Promise<string | undefined> => {
   try {
-    if (!statSync(candidateDir).isDirectory()) {
-      return undefined;
+    let current = installRoot;
+    for (const segment of segments) {
+      current = join(current, segment);
+      if (!(await isRegularDir(current))) {
+        return undefined;
+      }
     }
-    const siteRoot = realpathSync(candidateDir);
-    return hasConfinedRegularFileSync(siteRoot, 'index.html') ? siteRoot : undefined;
+    const store = new ConfinedSiteStore(current);
+    return (await store.hasFile(['index.html'])) ? store.siteRoot : undefined;
   } catch {
     return undefined;
   }
-};
-
-const splitPageAndFragment = (
-  page: string,
-): { readonly canonical: string; readonly fragment: string } => {
-  const hashIndex = page.indexOf('#');
-  const rawPath = hashIndex === -1 ? page : page.slice(0, hashIndex);
-  const fragment = hashIndex === -1 ? '' : page.slice(hashIndex + 1);
-  return { canonical: rawPath.replace(/^(?:\.\.\/\.\.\/)?docs\//, ''), fragment };
 };
 
 const missingPageMessage = (htmlFile: string, docsDir: string): string => {
@@ -37,13 +41,13 @@ const missingPageMessage = (htmlFile: string, docsDir: string): string => {
 };
 
 /** Locate the immutable built VitePress site anchored from getDocsPath(), never cwd. */
-export const resolveDocsSiteDir = (docsDir: string = getDocsPath()): string => {
+export const resolveDocsSiteDir = async (docsDir: string = getDocsPath()): Promise<string> => {
   const installRoot = dirname(docsDir);
-  const packaged = resolveSiteCandidate(join(installRoot, 'docs-site'));
+  const packaged = await resolveSiteCandidate(installRoot, ['docs-site']);
   if (packaged !== undefined) {
     return packaged;
   }
-  const source = resolveSiteCandidate(join(installRoot, '.artifacts', 'docs', 'site'));
+  const source = await resolveSiteCandidate(installRoot, ['.artifacts', 'docs', 'site']);
   if (source !== undefined) {
     return source;
   }
@@ -53,22 +57,33 @@ export const resolveDocsSiteDir = (docsDir: string = getDocsPath()): string => {
   throw new Error('Installed documentation site is missing from this Zedflow package.');
 };
 
-/** Validate a docs deep link using readDoc semantics and verify the built HTML target exists. */
-export const resolveDocsRoute = (
-  page: string,
-  siteRoot: string,
-  docsDir: string = getDocsPath(),
-  validatePage: (target: string) => string = readDoc,
-): DocsRoute => {
+/** Validate a docs deep link using readDoc semantics without requiring a built site. */
+export const parseDocsRoute = (page: string): DocsRoute => {
   if (hasControlChar(page)) {
     throw new Error('Expected index.md or a Markdown page under domains/');
   }
-  validatePage(page);
-  const { canonical, fragment } = splitPageAndFragment(page);
+  const { page: canonical, fragment } = parseDocLink(page);
+  readDoc(page);
   const isIndex = canonical === 'index.md';
-  const htmlFile = isIndex ? 'index.html' : `${canonical.slice(0, -3)}.html`;
-  if (!hasConfinedRegularFileSync(siteRoot, htmlFile)) {
+  return { pathname: isIndex ? '/' : `/${canonical.slice(0, -3)}.html`, fragment };
+};
+
+/** Verify that a validated docs route has a confined regular HTML file in the built site. */
+export const verifyBuiltDocsRoute = async (
+  route: DocsRoute,
+  siteRoot: string,
+  docsDir: string = getDocsPath(),
+): Promise<DocsRoute> => {
+  const htmlFile = route.pathname === '/' ? 'index.html' : route.pathname.slice(1);
+  if (!(await new ConfinedSiteStore(siteRoot).hasFile(htmlFile.split('/')))) {
     throw new Error(missingPageMessage(htmlFile, docsDir));
   }
-  return { pathname: isIndex ? '/' : `/${htmlFile}`, fragment };
+  return route;
 };
+
+/** Validate a docs deep link using readDoc semantics and verify the built HTML target exists. */
+export const resolveDocsRoute = async (
+  page: string,
+  siteRoot: string,
+  docsDir: string = getDocsPath(),
+): Promise<DocsRoute> => verifyBuiltDocsRoute(parseDocsRoute(page), siteRoot, docsDir);
