@@ -85,6 +85,16 @@ try:
 except OSError:
     pass
 
+# The README changes only the proposed program, not the machine's acceptance rule.
+sort = Path('sort')
+(sort / '.zedflow').mkdir(parents=True)
+source = Path(package, 'examples/verify-sort.ts').read_text()
+for expected, program in [('verified', source), ('rejected', source.replace('.sort((a, b) => a - b)', '.sort()'))]:
+    (sort / 'verify-sort.ts').write_text(program)
+    result = json.loads(subprocess.check_output(
+        [zf, 'run', './verify-sort.ts', '--global-dir', 'home', '--json'], cwd=sort))
+    assert result['status'] == 'done' and result['state'] == expected and result['durable'], result
+
 Path('demo/.zedflow').mkdir(parents=True)
 Path('home').mkdir()
 Path('demo/zedflow.config.ts').write_text('''

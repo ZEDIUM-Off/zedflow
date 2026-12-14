@@ -13,11 +13,10 @@
 }
 .VPNavBarTitle .title::before {
   content: '';
-  width: 1.15rem;
-  height: 1.15rem;
+  width: 1.55rem;
+  height: 1.55rem;
   margin-right: 0.6rem;
-  background: var(--vp-c-brand-1);
-  clip-path: polygon(0 0, 100% 0, 100% 24%, 38% 76%, 100% 76%, 100% 100%, 0 100%, 0 76%, 62% 24%, 0 24%);
+  background: url('./zedflow.svg') center / contain no-repeat;
 }
 .vp-doc h1 + p {
   color: var(--vp-c-text-2);

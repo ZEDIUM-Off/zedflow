@@ -7,8 +7,9 @@ import tempfile
 
 with tempfile.TemporaryDirectory(dir='.artifacts') as directory:
     files = []
-    for page in sorted(Path('docs/domains').rglob('*.md')):
-        blocks = re.findall(r'^```ts \[host\]\n(.*?)^```', page.read_text(), re.M | re.S)
+    for page in [Path('README.md'), *sorted(Path('docs/domains').rglob('*.md'))]:
+        fence = 'ts' if page.name == 'README.md' else 'ts [host]'
+        blocks = re.findall(r'^```' + re.escape(fence) + r'\n(.*?)^```', page.read_text(), re.M | re.S)
         for number, block in enumerate(blocks):
             target = Path(directory, f'{page.parent.name}-{page.stem}-{number}.ts')
             target.write_text(block)

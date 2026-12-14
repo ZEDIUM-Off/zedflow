@@ -1,6 +1,8 @@
 # Zedflow
 
-Choose a domain by the task at hand.
+Build agent harnesses as TypeScript state machines. Decide which steps need a model and which need a rule.
+
+Start with [the product philosophy](domains/product/philosophy.md) or [connect two terminals](domains/clients/operations.md) without a model provider.
 
 | Domain | Path | Read when |
 | --- | --- | --- |

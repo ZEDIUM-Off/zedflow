@@ -67,6 +67,8 @@ const installResources = (stage: string): void => {
   for (const file of globSync([
     'LICENSE',
     'README.md',
+    'docs/public/zedflow-banner.svg',
+    'examples/verify-sort.ts',
     'docs/index.md',
     'docs/domains/**/*.md',
     'skills/*/SKILL.md',

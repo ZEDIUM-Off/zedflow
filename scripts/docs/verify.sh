@@ -5,6 +5,7 @@ root=$(pwd -P)
 export TMPDIR="$root/.artifacts/tmp"
 test -s .artifacts/docs/site/index.html
 test -s .artifacts/docs/site/brand.css
+test -s .artifacts/docs/site/zedflow.svg
 definition=$(sed -n "s/^description: //p" docs/domains/product/terms/run/TERM.md)
 grep -Fq "<p>$definition</p>" .artifacts/docs/site/domains/product/terms/run/TERM.html
 compgen -G '.artifacts/docs/site/assets/chunks/@localSearchIndex*.js' >/dev/null
@@ -26,6 +27,8 @@ test "$("$zf" docs path)" = "$package/docs"
 "$zf" docs ../../docs/domains/agents/runtime.md | cmp - "$root/docs/domains/agents/runtime.md"
 diff -r "$root/docs/domains" "$package/docs/domains"
 diff -r "$root/.artifacts/docs/site" "$package/docs-site"
+cmp "$root/docs/public/zedflow-banner.svg" "$package/docs/public/zedflow-banner.svg"
+
 for source in docs skills; do
   (cd "$root" && find "$source" -type f ! -path 'docs/.vitepress/*' ! -path 'docs/public/*' -print0) |
     while IFS= read -r -d '' file; do cmp "$root/$file" "$package/$file"; done

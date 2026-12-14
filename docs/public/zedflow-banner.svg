@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 246" width="1080" height="246" role="img" aria-labelledby="title desc">
+  <title id="title">Zedflow — The harness is a program.</title>
+  <desc id="desc">The checking state branches to verified or rejected.</desc>
+  <defs>
+    <pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="11" cy="11" r="1" fill="#86d5c3" opacity=".18"/>
+    </pattern>
+    <linearGradient id="shade">
+      <stop stop-color="#081c20"/><stop offset="1" stop-color="#0c3030"/>
+    </linearGradient>
+  </defs>
+  <rect width="1080" height="246" rx="18" fill="url(#shade)"/>
+  <rect x="484" width="594" height="246" rx="18" fill="url(#grid)"/>
+  <g transform="translate(46 52) scale(1.38)" fill="none" stroke="#73ecd0">
+    <path stroke-width="6" stroke-linejoin="round" d="M14 15H50L14 49H50"/>
+    <g fill="#092b2b" stroke-width="4">
+      <circle cx="14" cy="15" r="5"/><circle cx="50" cy="49" r="5"/>
+    </g>
+  </g>
+  <g font-family="Inter, Helvetica, Arial, sans-serif">
+    <text x="148" y="121" font-size="76" letter-spacing="-3" font-weight="700" fill="#f2fffc">Zedflow</text>
+    <text x="57" y="183" font-size="31" fill="#bfdfd9">The harness is a program.</text>
+  </g>
+  <g fill="none" stroke-width="2.5">
+    <path stroke="#73ecd0" d="M539 123H586m162 0h32q14 0 14-14V79q0-14 14-14h44m-9-8 9 8-9 8"/>
+    <path stroke="#91aea9" d="M780 123q14 0 14 14v30q0 14 14 14h44m-9-8 9 8-9 8"/>
+    <circle cx="538" cy="123" r="7" fill="#73ecd0"/>
+    <rect x="586" y="96" width="162" height="54" rx="12" stroke="#b0d7cf" fill="#112f33"/>
+    <rect x="864" y="38" width="160" height="54" rx="27" stroke="#73ecd0" fill="#12453f"/>
+    <rect x="864" y="154" width="160" height="54" rx="27" stroke="#91aea9" fill="#112f33"/>
+  </g>
+  <g font-family="'SFMono-Regular', Consolas, monospace" text-anchor="middle" font-size="23">
+    <text x="667" y="131" fill="#f2fffc">checking</text>
+    <text x="944" y="73" fill="#8ff8dd">verified</text>
+    <text x="944" y="189" fill="#c1d9d4">rejected</text>
+  </g>
+</svg>

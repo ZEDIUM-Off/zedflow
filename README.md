@@ -1,22 +1,87 @@
 # Zedflow
 
-Build [machines](docs/domains/product/terms/machine/TERM.md) in TypeScript with XState v6.
-Choose where to use models, tools and ordinary code.
-Inspect and resume individual [runs](docs/domains/product/terms/run/TERM.md) on your own host.
+![The harness is a program. A check can end in either verified or rejected.](docs/public/zedflow-banner.svg)
 
-Zedflow is a source-available pre-release under [PolyForm Noncommercial 1.0.0](LICENSE), for noncommercial use only.
+**Build agent harnesses as TypeScript state machines.** Decide when a model gets a turn, what it can use, and what counts as success. Inspect and resume each run on your own host.
 
-## Start from source
+[Quickstart](#quickstart) · [Philosophy](docs/domains/product/philosophy.md) · [Handbook](docs/index.md) · [Contributing](#contributing) · [License](#license)
 
-Check `engines` and `packageManager` in [package.json](package.json).
-Run these commands at the project root:
+## Why Zedflow?
+
+An agent proposes a patch. The tests fail. Should it try again, ask for help, or stop?
+With Zedflow, you can put that decision in a transition, test it without a model, and inspect it after the run.
+
+- **Compose the loop.** Use [XState](https://github.com/statelyai/xstate) for control flow. Invoke a single model call or an entire [agent](docs/domains/development/kit-methodology.md#composable-agent) inside a larger machine.
+- **Give the agent a workspace.** The built-in agent uses one tool, `codemode`, to write and check TypeScript against the [capabilities you grant](docs/domains/agents/capabilities.md).
+- **Keep the method.** Inspect [program revisions](docs/domains/agents/workspace.md) and turn an approved solution into a [reusable machine](docs/domains/agents/capitalization.md).
+- **Choose the interface.** Follow a run from the [terminal](docs/domains/clients/terminal.md) or build a [client](docs/domains/clients/authoring.md) that exposes only the state and events you need.
+
+## Quickstart
+
+Use Bash, Node.js 24.16+ and pnpm 12.18+ ([requirements](package.json)). Start from a trusted checkout: machine files and configuration run as local code.
 
 ```sh
+git clone https://github.com/ZEDIUM-Off/zedflow.git
+cd zedflow
 bash scripts/install.sh
-pnpm zf --help
-pnpm docs:dev
+pnpm zf run ./examples/verify-sort.ts
 ```
 
-Start with the [documentation index](docs/index.md).
-Build a [counter](docs/domains/clients/authoring.md) and [connect two terminals](docs/domains/clients/operations.md) without a model provider.
-Read [local documentation](docs/domains/development/handbook.md) to use the same pages offline or from an agent.
+[The example](examples/verify-sort.ts) uses a fixed program in place of a model suggestion. It runs real TypeScript through `codeCall` without a provider or API key.
+
+```text
+status: done (durable)
+state: "verified"
+```
+
+Now replace `.sort((a, b) => a - b)` with `.sort()` in the example. Run it again:
+
+```sh
+pnpm zf run ./examples/verify-sort.ts
+pnpm zf runs list
+```
+
+JavaScript sorts the numbers as strings by default. The program returns `[10, 2, 2]` instead of `[2, 2, 10]`.
+The second run still finishes with `status: done`, but its final state is `"rejected"`.
+**Finishing a run and passing a check are different decisions.**
+
+## Build your own harness
+
+For a code review, give the built-in agent read-only project tools and a turn limit:
+
+```ts
+import { agentMachine } from '@zf/machines/agent';
+import { createReadOnlyTools } from '@zf/tools';
+
+const reviewer = agentMachine.configure({
+  tools: createReadOnlyTools(process.cwd()),
+  maxTurns: 4,
+  autoStop: true,
+});
+```
+
+[Invoke `reviewer` as a child](docs/domains/development/xstate-v6-guide.md) with a prompt.
+The parent machine decides whether to accept the review, request a second opinion or stop.
+A live model needs a configured provider. Only grant access to files you can share with that provider.
+
+| If you want to… | Start here |
+| --- | --- |
+| Give an agent tools and SDKs | [Programmable agents](docs/domains/development/code-call.md) |
+| Compare candidate answers using an independent check | [Graph of Thoughts](docs/domains/agents/graph-of-thoughts.md) |
+| Test a workflow with scripted model responses | [Machine fakes](docs/domains/development/qa-and-testing.md#machine-fakes) |
+| Connect two terminals to the same run | [Counter](docs/domains/clients/authoring.md) → [Host and clients](docs/domains/clients/operations.md) |
+
+Run `pnpm docs:dev` for the searchable site or `pnpm zf docs` for the local handbook.
+[Agents can read the same pages](docs/domains/development/handbook.md) through the installed skills.
+
+## Contributing
+
+Start with a small machine that reproduces the behavior. Include the expected transition and the one you observed.
+Remove credentials and private data before sharing code or traces. Run `pnpm check` before proposing a change.
+See the [responsibility test](docs/domains/product/intent.md#responsibility-test) and [testing guide](docs/domains/development/qa-and-testing.md).
+
+Zedflow builds on [Pi](https://pi.dev/) for model access and terminal components, and on XState v6 for machines and actors.
+
+## License
+
+This pre-release is source-available under [PolyForm Noncommercial 1.0.0](LICENSE). It does not grant commercial use.

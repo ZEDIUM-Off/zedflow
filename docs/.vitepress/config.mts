@@ -27,8 +27,11 @@ const domains = pages.filter((page) => page.endsWith('/DOMAIN.md'))
 
 export default defineConfig({
   title: 'Zedflow',
-  head: [['link', { rel: 'stylesheet', href: '/brand.css' }]],
-  description: 'Build, run and inspect agentic state machines in TypeScript.',
+  head: [
+    ['link', { rel: 'stylesheet', href: '/brand.css' }],
+    ['link', { rel: 'icon', href: '/zedflow.svg', type: 'image/svg+xml' }],
+  ],
+  description: 'Build agent harnesses as TypeScript state machines. Run and inspect them on your own host.',
   outDir: '../.artifacts/docs/site',
   cacheDir: '../.artifacts/docs/cache',
   themeConfig: {
