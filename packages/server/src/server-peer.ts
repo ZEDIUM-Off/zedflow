@@ -92,9 +92,9 @@ export class ServerPeer {
     }
     try {
       if (method === 'run/subscribe') {
-        const target = params as { projectId: string; runId: string; subscriptionId: string };
+        const target = params as { rootId: string; runId: string; subscriptionId: string };
         return await this.#subscriptions.start(
-          { projectId: target.projectId, runId: target.runId },
+          { rootId: target.rootId, runId: target.runId },
           target.subscriptionId,
         );
       }

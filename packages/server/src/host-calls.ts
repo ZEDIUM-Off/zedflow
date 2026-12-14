@@ -1,5 +1,5 @@
 import type {
-  ProjectTarget,
+  RootTarget,
   Page,
   RunInfo,
   RunFilter,
@@ -30,8 +30,8 @@ export const invoke = async (
   params: unknown,
 ): Promise<unknown> => {
   const calls: Partial<Record<Method, () => Promise<unknown>>> = {
-    'projects/list': () => host.projects(),
-    'machines/list': () => host.machines(parse<ProjectTarget>(requests[method], params)),
+    'roots/list': () => host.roots(),
+    'machines/list': () => host.machines(parse<RootTarget>(requests[method], params)),
     'runs/list': () => host.runs(parse<RunFilter>(requests[method], params)),
     'run/read': () => host.read(parse<RunTarget>(requests[method], params)),
     'run/query': () => required(host.query).call(host, parse<RunQuery>(requests[method], params)),
@@ -70,7 +70,7 @@ export const validateIdentity = (method: Method, params: unknown, value: unknown
   if (method === 'run/read' || method === 'run/resume') {
     const expected = parse<RunTarget>(requests[method], params);
     const actual = parse<RunTarget>(results[method], value);
-    if (expected.projectId !== actual.projectId || expected.runId !== actual.runId) {
+    if (expected.rootId !== actual.rootId || expected.runId !== actual.runId) {
       throw new Error('Mismatched run identity');
     }
   }
@@ -80,7 +80,7 @@ const validatePage = (method: Method, params: unknown, value: unknown): void => 
   if (method !== 'runs/list' && method !== 'run/query') {
     return;
   }
-  const expected = parse<{ projectId: string; limit: number }>(requests[method], params);
+  const expected = parse<{ rootId: string; limit: number }>(requests[method], params);
   const page = parse<Page<unknown>>(results[method], value);
   if (page.items.length > expected.limit) {
     throw new Error('Page exceeds requested limit');
@@ -88,16 +88,16 @@ const validatePage = (method: Method, params: unknown, value: unknown): void => 
   if (
     method === 'runs/list' &&
     parse<Page<RunInfo>>(results['runs/list'], value).items.some(
-      (run) => run.projectId !== expected.projectId,
+      (run) => run.rootId !== expected.rootId,
     )
   ) {
-    throw new Error('Mismatched project identity');
+    throw new Error('Mismatched root identity');
   }
 };
 const validateStart = (params: unknown, value: unknown): void => {
   const expected = parse<StartRequest>(requests['run/start'], params);
   const actual = parse<RunInfo>(results['run/start'], value);
-  if (expected.projectId !== actual.projectId || expected.machineId !== actual.machineId) {
+  if (expected.rootId !== actual.rootId || expected.machineId !== actual.machineId) {
     throw new Error('Mismatched start identity');
   }
 };

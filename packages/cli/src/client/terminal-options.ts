@@ -35,8 +35,8 @@ export const terminalOptions = (
   signal: AbortSignal,
   localAuth?: TuiAuthCapability,
 ): TuiOptions => {
-  const isLocal = flags.connect === undefined && flags.project === undefined;
-  const location = isLocal ? localLabel(cwd) : (flags.project ?? 'project');
+  const isLocal = flags.connect === undefined && flags.root === undefined;
+  const location = isLocal ? localLabel(cwd) : (flags.root ?? 'root');
   const prompt = initialPrompt(flags);
   return {
     signal,

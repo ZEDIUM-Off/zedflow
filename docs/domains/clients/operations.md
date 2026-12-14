@@ -44,7 +44,7 @@ import { resolve } from 'node:path';
 
 const remote = await connectUnix(resolve('.zedflow/ipc/counter'));
 try {
-  const page = await remote.runs({ projectId: 'project', limit: 10 });
+  const page = await remote.runs({ rootId: 'root', limit: 10 });
   for (const run of page.items) console.log(run.runId, run.status, run.live);
 } finally {
   await remote.close();

@@ -4,7 +4,7 @@ description: Read when implementing an external client or testing a connection w
 
 # Connect over the wire
 
-[ZCP](terms/zcp/TERM.md) version `1` uses a [JSON-RPC 2.0](https://www.jsonrpc.org/specification) profile.
+[ZCP](terms/zcp/TERM.md) version `2` uses a [JSON-RPC 2.0](https://www.jsonrpc.org/specification) profile.
 Write one UTF-8 JSON object per line.
 Reserve standard output for protocol frames when using standard input and output.
 Use a distinct string or nonnegative integer `id` per outstanding request.
@@ -19,9 +19,10 @@ Send `initialize` once.
 Wait for the result before discovery.
 
 ```json
-{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"1"}}
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2"}}
 ```
 
+Version `2` replaces version `1` `projects/list` and `projectId` with `roots/list` and `rootId`, and rejects `protocolVersion: "1"`.
 Match responses by `id`.
 Read `result.protocolVersion` and `result.capabilities`.
 Check `start`, `resume`, `check`, `send` and `query` before calling the corresponding optional methods.
@@ -30,11 +31,11 @@ A host still checks permissions for each target.
 ## Discover and operate
 
 Use the identifiers that discovery returns.
-Do not send filesystem paths as project or machine identifiers.
+Do not send filesystem paths as root or machine identifiers.
 
-| Method | Parameters beyond `projectId` |
+| Method | Parameters beyond `rootId` |
 | --- | --- |
-| `projects/list` | Send `{}` without a project identifier. |
+| `roots/list` | Send `{}` without a root identifier. |
 | `machines/list` | None. Inspect each [client contract](terms/client-contract/TERM.md). |
 | `runs/list` | `limit`, optional `cursor`, `machineId`, `parentRunId`, `status`. |
 | `run/read`, `run/resume` | `runId`. |
@@ -52,7 +53,7 @@ An RPC response identifies the operation; a `requestId` identifies the intention
 Choose a unique `subscriptionId` and register its listener **before** sending this request:
 
 ```json
-{"jsonrpc":"2.0","id":2,"method":"run/subscribe","params":{"projectId":"project","runId":"example","subscriptionId":"panel"}}
+{"jsonrpc":"2.0","id":2,"method":"run/subscribe","params":{"rootId":"root","runId":"example","subscriptionId":"panel"}}
 ```
 
 The host sends `run/update` notifications with `params.subscriptionId`, `params.sequence` and `params.update`.

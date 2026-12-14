@@ -1,10 +1,10 @@
 import { createActor, toPromise } from 'xstate';
 import type { RunView, ZedflowClient } from '@zf/client';
-import { codeCall, createProjectModule } from '@zf/kit';
+import { codeCall, createRootModule } from '@zf/kit';
 import { test, expect, vi } from 'vite-plus/test';
 
 const current: RunView = {
-  projectId: 'p',
+  rootId: 'r',
   runId: 'child',
   machineId: 'test',
   status: 'waiting',
@@ -30,16 +30,16 @@ test('a typed meta-agent reads only public views and sends only deliberately gra
   const read = vi.fn(async () => current);
   const send = vi.fn(async () => ({ status: 'applied' as const, persisted: true }));
   const host: ZedflowClient = {
-    projects: async () => [],
+    roots: async () => [],
     machines: async () => [],
     runs: async () => ({ items: [current] }),
     read,
     send,
     subscribe: async () => () => {},
   };
-  const restricted = createProjectModule(host, { projectId: 'p', runIds: ['child'] });
-  const allowed = createProjectModule(host, {
-    projectId: 'p',
+  const restricted = createRootModule(host, { rootId: 'r', runIds: ['child'] });
+  const allowed = createRootModule(host, {
+    rootId: 'r',
     runIds: ['child'],
     commands: { child: ['GO'] },
   });
@@ -59,7 +59,7 @@ test('a typed meta-agent reads only public views and sends only deliberately gra
   const applied = await execute(allowed, command);
   expect(applied.output, applied.error).toEqual({ status: 'applied', persisted: true });
   expect(send).toHaveBeenCalledWith({
-    projectId: 'p',
+    rootId: 'r',
     runId: 'child',
     requestId: 'one',
     event: { type: 'GO' },
@@ -72,7 +72,7 @@ test('enforces the read scope before observation, queries and sends even with a 
   const query = vi.fn(async () => ({ items: [1] }));
   const subscribe = vi.fn(async () => () => {});
   const host: ZedflowClient = {
-    projects: async () => [],
+    roots: async () => [],
     machines: async () => [],
     runs: async () => ({ items: [current, { ...current, runId: 'outside' }] }),
     read,
@@ -80,8 +80,8 @@ test('enforces the read scope before observation, queries and sends even with a 
     subscribe,
     query,
   };
-  const module = createProjectModule(host, {
-    projectId: 'p',
+  const module = createRootModule(host, {
+    rootId: 'r',
     runIds: ['child'],
     commands: { outside: ['GO'] },
   });
@@ -106,7 +106,7 @@ test('enforces the read scope before observation, queries and sends even with a 
       .output,
   ).toEqual({ items: [1] });
   expect(query).toHaveBeenCalledWith({
-    projectId: 'p',
+    rootId: 'r',
     runId: 'child',
     name: 'changes',
     limit: 1,

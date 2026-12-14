@@ -32,28 +32,28 @@ const sendResult = z.object({
   persisted: z.boolean(),
 });
 
-export interface ProjectModuleOptions {
-  readonly projectId: string;
-  /** Limit observations to these identities. The underlying host must already enforce project scope. */
-  readonly runIds: 'project' | readonly string[];
+export interface RootModuleOptions {
+  readonly rootId: string;
+  /** Limit observations to these identities. The underlying host must already enforce root scope. */
+  readonly runIds: 'root' | readonly string[];
   /** Explicit run and event allowlist. Omit for read-only access. */
   readonly commands?: Readonly<Record<string, readonly string[]>>;
 }
 
-const scopeFor = ({ projectId, runIds }: ProjectModuleOptions): Scope => {
-  const grants = runIds === 'project' ? undefined : new Set(runIds);
+const scopeFor = ({ rootId, runIds }: RootModuleOptions): Scope => {
+  const grants = runIds === 'root' ? undefined : new Set(runIds);
   const target = (runId: string): RunTarget => {
     if (grants && !grants.has(runId)) {
       throw new Error('Run not granted');
     }
-    return { projectId, runId };
+    return { rootId, runId };
   };
   const visible = (item: RunInfo): boolean =>
-    item.projectId === projectId && (!grants || grants.has(item.runId));
-  return { target, visible, projectId };
+    item.rootId === rootId && (!grants || grants.has(item.runId));
+  return { target, visible, rootId };
 };
 interface Scope {
-  readonly projectId: string;
+  readonly rootId: string;
   readonly target: (runId: string) => RunTarget;
   readonly visible: (item: RunInfo) => boolean;
 }
@@ -69,7 +69,7 @@ const listOperation = (client: ZedflowClient, scope: Scope): object =>
     description: 'List a page of granted runs. Follow nextCursor even for an empty page.',
     execute: async ({ limit, cursor, machineId }) => {
       const page = await client.runs({
-        projectId: scope.projectId,
+        rootId: scope.rootId,
         limit,
         ...(cursor ? { cursor } : {}),
         ...(machineId ? { machineId } : {}),
@@ -81,7 +81,7 @@ const listOperation = (client: ZedflowClient, scope: Scope): object =>
 const writeOperations = (
   client: ZedflowClient,
   scope: Scope,
-  options: ProjectModuleOptions,
+  options: RootModuleOptions,
 ): object => {
   const commands = new Map(
     Object.entries(options.commands ?? {}).map(([id, types]) => [id, new Set(types)]),
@@ -142,10 +142,7 @@ const changeOperations = (client: ZedflowClient, scope: Scope): object => {
 };
 
 /** Bind a trusted, already scoped host. No handles, callbacks or general control plane enter the VM. */
-export const createProjectModule = (
-  client: ZedflowClient,
-  options: ProjectModuleOptions,
-): object => {
+export const createRootModule = (client: ZedflowClient, options: RootModuleOptions): object => {
   const scope = scopeFor(options);
   return {
     runs: {

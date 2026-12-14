@@ -10,7 +10,7 @@ export const contract = z.strictObject({
   events: record,
   queries: z.array(id).max(1000),
 });
-export const project = z.strictObject({ id, name: z.string().optional() });
+export const root = z.strictObject({ id, name: z.string().optional() });
 export const machine = z.strictObject({
   id,
   name: z.string().optional(),
@@ -36,7 +36,7 @@ export const machine = z.strictObject({
 });
 export const status = z.enum(['running', 'waiting', 'done', 'error', 'stopped']);
 export const run = z.strictObject({
-  projectId: id,
+  rootId: id,
   runId: id,
   machineId: id,
   status,

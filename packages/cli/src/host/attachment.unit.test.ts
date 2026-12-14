@@ -2,7 +2,7 @@ import { expect, test } from 'vite-plus/test';
 import type { RunView, RunUpdate } from '@zf/client';
 import { pendingAttachment } from './attachment.ts';
 const view: RunView = {
-  projectId: 'p',
+  rootId: 'p',
   runId: 'r',
   machineId: 'm',
   version: 1,

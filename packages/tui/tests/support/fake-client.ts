@@ -1,6 +1,6 @@
 import type { RunUpdate, RunView, SendRequest, ZedflowClient } from '@zf/client';
 
-export const target = { projectId: 'project', runId: 'run' };
+export const target = { rootId: 'root', runId: 'run' };
 
 export const agentView = (): RunView => ({
   ...target,
@@ -53,7 +53,7 @@ export const fakeClient = (initial = agentView()): FakeClient => {
   const listeners = new Set<(update: RunUpdate) => void>();
   const state = { view: initial, subscriptions: 0, disconnects: 0, sent: [] as SendRequest[] };
   const client: ZedflowClient = {
-    projects: () => Promise.resolve([{ id: 'project' }]),
+    roots: () => Promise.resolve([{ id: 'root' }]),
     machines: () => Promise.resolve([]),
     runs: () => Promise.resolve({ items: [] }),
     read: () => Promise.resolve(state.view),

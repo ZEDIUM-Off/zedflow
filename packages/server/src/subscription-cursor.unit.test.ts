@@ -16,7 +16,7 @@ describe('subscription cursor', () => {
     { type: 'gap', dropped: 2 },
     { type: 'activity', event: { type: 'tick' } },
     { type: 'emitted', event: { type: 'tick' } },
-    { type: 'snapshot', view: { ...snapshot(), projectId: 'other' } },
+    { type: 'snapshot', view: { ...snapshot(), rootId: 'other' } },
     { type: 'snapshot', view: { ...snapshot(), runId: 'other' } },
     { type: 'snapshot', view: snapshot(-1) },
   ])('rejects invalid initial update %j', (update) => {

@@ -38,7 +38,7 @@ export const footer = (view: RunView, location?: string): Component => {
   return {
     invalidate: () => {},
     render: (width) => {
-      const head = truncateToWidth(inline(location ?? view.projectId), width);
+      const head = truncateToWidth(inline(location ?? view.rootId), width);
       const stats = truncateToWidth(left, Math.max(0, width - visibleWidth(right) - 1));
       const model = truncateToWidth(right, width);
       const gap = Math.max(0, width - visibleWidth(stats) - visibleWidth(model));

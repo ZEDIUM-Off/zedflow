@@ -77,17 +77,17 @@ describe('host active delivery', () => {
       definitions: { worker: definition },
     });
     const one = requireRun(
-      await host.start?.({ projectId: 'project', machineId: 'worker', requestId: 'one' }),
+      await host.start?.({ rootId: 'root', machineId: 'worker', requestId: 'one' }),
     );
     expect(one.status).toBe('running');
-    const target = { projectId: 'project', runId: one.runId };
+    const target = { rootId: 'root', runId: one.runId };
     const updates: RunUpdate[] = [];
     const stop = await host.subscribe(target, (update) => updates.push(update));
     const two = requireRun(
-      await host.start?.({ projectId: 'project', machineId: 'worker', requestId: 'two' }),
+      await host.start?.({ rootId: 'root', machineId: 'worker', requestId: 'two' }),
     );
     const other: RunUpdate[] = [];
-    const stopOther = await host.subscribe({ projectId: 'project', runId: two.runId }, (update) =>
+    const stopOther = await host.subscribe({ rootId: 'root', runId: two.runId }, (update) =>
       other.push(update),
     );
     expect(
@@ -120,7 +120,7 @@ describe('host active delivery', () => {
     };
     const { host } = await fixture({ definitions: { counter: broken } });
     await expect(
-      host.start?.({ projectId: 'project', machineId: 'counter', requestId: 'broken' }),
+      host.start?.({ rootId: 'root', machineId: 'counter', requestId: 'broken' }),
     ).rejects.toThrow('projection failed');
   });
 
@@ -130,16 +130,16 @@ describe('host active delivery', () => {
     const projected: unknown[] = [];
     const { host } = await childFixture(fake, projected);
     const parent = requireRun(
-      await host.start?.({ projectId: 'project', machineId: 'parent', requestId: 'tree' }),
+      await host.start?.({ rootId: 'root', machineId: 'parent', requestId: 'tree' }),
     );
     const scoped = scopeRun(host, parent);
     const updates: RunUpdate[] = [];
     const stop = await scoped.subscribe(parent, (update) => updates.push(update));
     await expect.poll(() => fake.modelCaller.calls.length).toBe(1);
     await expect
-      .poll(async () => (await scoped.runs({ projectId: 'project', limit: 10 })).items.length)
+      .poll(async () => (await scoped.runs({ rootId: 'root', limit: 10 })).items.length)
       .toBe(2);
-    const child = (await scoped.runs({ projectId: 'project', limit: 10 })).items.find(
+    const child = (await scoped.runs({ rootId: 'root', limit: 10 })).items.find(
       (run) => run.parentRunId === parent.runId,
     );
     if (child === undefined) {

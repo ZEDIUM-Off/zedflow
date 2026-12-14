@@ -11,7 +11,7 @@ describe('bounded host results', () => {
     const fake = createFakeHost();
     const raw = openRaw({ ...fake.host, read: async () => oversized() }, { maxFrameBytes: 512 });
     try {
-      raw.send('initialize', { protocolVersion: '1' });
+      raw.send('initialize', { protocolVersion: '2' });
       await raw.next();
       raw.send('run/subscribe', { ...target, subscriptionId: 'live' });
       expect(await raw.next()).toMatchObject({ method: 'run/update' });
@@ -22,8 +22,8 @@ describe('bounded host results', () => {
         id: 2,
         error: { code: -32003, message: 'Result too large' },
       });
-      raw.send('projects/list', {}, 3);
-      expect(await raw.next()).toMatchObject({ id: 3, result: [{ id: 'project' }] });
+      raw.send('roots/list', {}, 3);
+      expect(await raw.next()).toMatchObject({ id: 3, result: [{ id: 'root' }] });
       publish(fake.state);
       expect(await raw.next()).toMatchObject({ method: 'run/update', params: { sequence: 2 } });
       expect(fake.state.readers.size).toBe(1);
@@ -59,13 +59,13 @@ describe('bounded host results', () => {
       expect(fake.state.readers.size).toBe(1);
       expect(await pair.client.read(target)).toEqual(snapshot());
       publish(fake.state);
-      await pair.client.projects();
+      await pair.client.roots();
       expect(seen).toBe(2);
       large = false;
       const stop = await pair.client.subscribe(target, () => {});
       expect(fake.state.readers.size).toBe(2);
       stop();
-      await pair.client.projects();
+      await pair.client.roots();
       expect(fake.state.readers.size).toBe(1);
     } finally {
       await pair.server.close();
@@ -97,7 +97,7 @@ describe('bounded host results', () => {
       { maxFrameBytes: 512, maxPending: 2, maxSubscriptions: 1 },
     );
     try {
-      raw.send('initialize', { protocolVersion: '1' });
+      raw.send('initialize', { protocolVersion: '2' });
       await raw.next();
       raw.send('run/subscribe', { ...target, subscriptionId: 'reused' }, 2);
       raw.send('run/subscribe', { ...target, subscriptionId: 'reused' }, 3);
@@ -134,7 +134,7 @@ describe('bounded host results', () => {
     const pair = await openPair({ ...fake.host, read: async () => view });
     try {
       expect(await pair.client.read(target)).toEqual({ ...snapshot(), data: { count: 7 } });
-      expect(await pair.client.projects()).toHaveLength(1);
+      expect(await pair.client.roots()).toHaveLength(1);
     } finally {
       await pair.server.close();
     }

@@ -76,7 +76,7 @@ export interface MachineClient<Input, Run, Request extends PageRequest = PageReq
 }
 
 /** Optional discovery seam for a kit or transport; this package implements no registry. */
-export interface ProjectClient<Machine, Run, Request extends PageRequest = PageRequest> {
+export interface RootClient<Machine, Run, Request extends PageRequest = PageRequest> {
   readonly id: string;
   readonly machines: Readonly<Record<string, Machine>>;
   readonly runs: RunCatalog<Run, Request>;

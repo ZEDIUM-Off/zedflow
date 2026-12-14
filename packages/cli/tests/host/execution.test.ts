@@ -6,7 +6,7 @@ import { HostCatalog } from '../../src/host/catalog.ts';
 import { HostExecution } from '../../src/host/execution.ts';
 import { HostReader } from '../../src/host/reader.ts';
 import { RunViews } from '../../src/host/views.ts';
-import { createProjectHost } from '../../src/host/index.ts';
+import { createRootHost } from '../../src/host/index.ts';
 import { cleanup, counterDefinition, counterSource, fixture, requireRun } from './fixtures.ts';
 
 afterEach(() => {
@@ -24,7 +24,7 @@ const services = async () => {
   return { catalog, views, reader, execution, ctx, hostOptions };
 };
 
-const request = { projectId: 'project', machineId: 'counter', requestId: 'start' };
+const request = { rootId: 'root', machineId: 'counter', requestId: 'start' };
 
 test('subscribe delivers a newer view accepted during the initial delivery', async () => {
   const { execution, reader, views } = await services();
@@ -61,7 +61,7 @@ test('resume and send use the located backend rather than the machine default', 
   const elsewhere = new DurableRunner({ backend: openMemoryBackend() });
   catalog.runners.add(elsewhere);
   await elsewhere.start({ runId: 'relocated', logic: machine.env.logic });
-  const target = { projectId: 'project', runId: 'relocated' };
+  const target = { rootId: 'root', runId: 'relocated' };
   expect(await execution.resume(target)).toMatchObject({ runId: target.runId });
   expect(
     await execution.send({ ...target, requestId: 'add', event: { type: 'ADD' } }),
@@ -84,7 +84,7 @@ test('start retries discard failures and return fresh exact RunInfo without view
   expect(
     Object.keys(duplicate).every((key) =>
       [
-        'projectId',
+        'rootId',
         'runId',
         'machineId',
         'status',
@@ -122,7 +122,7 @@ test('two hosts racing cross-machine start admissions never restore or inspect t
     "machines: { counter, other: createMachine({ id: 'other', initial: 'idle', states: { idle: {} } }) }",
   );
   const { host, ctx, hostOptions } = await fixture({ source });
-  const otherHost = await createProjectHost(ctx, hostOptions);
+  const otherHost = await createRootHost(ctx, hostOptions);
   const start = vi.spyOn(DurableRunner.prototype, 'start');
   const results = await Promise.allSettled([
     host.start?.(request),
@@ -132,7 +132,7 @@ test('two hosts racing cross-machine start admissions never restore or inspect t
   expect(successes).toHaveLength(1);
   expect(start).toHaveBeenCalledTimes(1);
   expect(start.mock.calls[0]?.[0].requestId).toBeUndefined();
-  const runs = await host.runs({ projectId: 'project', limit: 100 });
+  const runs = await host.runs({ rootId: 'root', limit: 100 });
   expect(runs.items).toHaveLength(1);
   const winner = runs.items[0];
   expect(winner).toBeDefined();
@@ -167,7 +167,7 @@ test('view retention evicts unobserved historical records without resetting vers
 
 test('ephemeral runs can resume and send through their original memory backend', async () => {
   const { ctx, hostOptions } = await fixture();
-  const host = await createProjectHost(ctx, {
+  const host = await createRootHost(ctx, {
     ...hostOptions,
     flags: { ...hostOptions.flags, ephemeral: true },
   });
@@ -182,14 +182,14 @@ test('ephemeral runs can resume and send through their original memory backend',
 
 test('same-machine starts racing across hosts converge on the admitted run', async () => {
   const { host, ctx, hostOptions } = await fixture();
-  const second = await createProjectHost(ctx, hostOptions);
+  const second = await createRootHost(ctx, hostOptions);
   const start = vi.spyOn(DurableRunner.prototype, 'start');
   await Promise.allSettled([host.start?.(request), second.start?.(request)]);
   const one = requireRun(await host.start?.(request));
   const two = requireRun(await second.start?.(request));
   expect(two.runId).toBe(one.runId);
   expect(start).toHaveBeenCalledTimes(1);
-  expect((await host.runs({ projectId: 'project', limit: 10 })).items).toHaveLength(1);
+  expect((await host.runs({ rootId: 'root', limit: 10 })).items).toHaveLength(1);
 });
 
 test('released live records do not pin unobserved stale views in the retention cache', async () => {
@@ -217,5 +217,5 @@ test('a projection failure after admission does not cache the failed start resul
   await expect(host.start?.(request)).rejects.toThrow('one projection failure');
   const retry = requireRun(await host.start?.(request));
   expect(retry).toMatchObject({ machineId: 'counter' });
-  expect((await host.runs({ projectId: 'project', limit: 10 })).items).toHaveLength(1);
+  expect((await host.runs({ rootId: 'root', limit: 10 })).items).toHaveLength(1);
 });

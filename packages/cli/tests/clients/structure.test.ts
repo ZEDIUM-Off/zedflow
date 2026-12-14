@@ -1,6 +1,6 @@
 import { expect, test, onTestFinished } from 'vite-plus/test';
 import type { RunUpdate } from '@zf/client';
-import { openProject } from '../../src/index.ts';
+import { openRoot } from '../../src/index.ts';
 import { peer, project } from './fixtures.ts';
 
 const config = `
@@ -18,13 +18,13 @@ const counter=defineMachinePackage({id:'counter', description:'Counter',client,c
  ready:{tags:['editable'],meta:{private:'marker-meta'},on:{ADD:({context,event})=>({context:{count:context.count+event.by},target:'updated'})}},
  updated:{tags:['changed'],on:{AGAIN:{target:'ready'}}}}})});
 export default {machines:{counter}};`;
-const projectId = 'project';
+const rootId = 'root';
 const machineId = 'counter';
 
 test('optional graph and native activity disclose structural facts without payload, action params, metadata or context', async () => {
   const paths = await project(config);
-  const remote = await peer(await openProject({ ...paths, structure: true, machineId }));
-  const metadata = await remote.machines({ projectId });
+  const remote = await peer(await openRoot({ ...paths, structure: true, machineId }));
+  const metadata = await remote.machines({ rootId });
   expect(metadata).toMatchObject([
     { id: machineId, graph: { initial: 'ready', truncated: false }, contract: { id: machineId } },
   ]);
@@ -33,11 +33,11 @@ test('optional graph and native activity disclose structural facts without paylo
     source: 'updated',
     target: 'ready',
   });
-  const run = await remote.start?.({ projectId, machineId, requestId: 'first' });
+  const run = await remote.start?.({ rootId, machineId, requestId: 'first' });
   if (!run) {
     throw new Error('No start');
   }
-  const target = { projectId, runId: run.runId };
+  const target = { rootId, runId: run.runId };
   const before = await remote.read(target);
   expect(before.structure).toMatchObject({
     nodes: ['ready'],
@@ -59,19 +59,19 @@ test('optional graph and native activity disclose structural facts without paylo
   });
   expect(updates.some((u) => u.type === 'activity' && u.event['eventType'] === 'ADD')).toBe(true);
   expect(JSON.stringify({ metadata, updates, before, after })).not.toContain('marker-');
-  const local = await openProject({ ...paths, machineId });
-  expect((await local.machines({ projectId }))[0]?.graph).toBeUndefined();
+  const local = await openRoot({ ...paths, machineId });
+  expect((await local.machines({ rootId }))[0]?.graph).toBeUndefined();
   expect((await local.read(target)).structure).toBeUndefined();
 });
 
 test('a configured definition validates query filters on a remote peer before applying them', async () => {
   const paths = await project(config);
-  const remote = await peer(await openProject({ ...paths, machineId }));
-  const run = await remote.start?.({ projectId, machineId, requestId: 'filter' });
+  const remote = await peer(await openRoot({ ...paths, machineId }));
+  const run = await remote.start?.({ rootId, machineId, requestId: 'filter' });
   if (!run) {
     throw new Error('No start');
   }
-  const target = { projectId, runId: run.runId, name: 'matches', limit: 1 };
+  const target = { rootId, runId: run.runId, name: 'matches', limit: 1 };
   expect(await remote.query?.({ ...target, args: { minimum: 0 } })).toEqual({ items: [0] });
   expect(await remote.query?.({ ...target, args: { minimum: 1 } })).toEqual({ items: [] });
   await expect(

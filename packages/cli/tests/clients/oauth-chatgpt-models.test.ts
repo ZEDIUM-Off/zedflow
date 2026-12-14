@@ -9,7 +9,7 @@ import type { ZedflowClient } from '@zf/client';
 import { ScopePaths } from '@zf/config';
 import { createFakeKitActors } from '@zf/kit';
 import { expect, test } from 'vite-plus/test';
-import { openProject } from '../../src/index.ts';
+import { openRoot } from '../../src/index.ts';
 import { project } from './fixtures.ts';
 
 interface ModelItem {
@@ -22,19 +22,19 @@ const startAgent = async (client: ZedflowClient) => {
   if (!client.start) {
     throw new Error('Expected start capability');
   }
-  const { projectId, runId } = await client.start({
-    projectId: 'project',
+  const { rootId, runId } = await client.start({
+    rootId: 'root',
     machineId: 'agent',
     requestId: 'start-chatgpt-oauth',
   });
-  const target = { projectId, runId };
+  const target = { rootId, runId };
   await expect.poll(async () => (await client.read(target)).status).toBe('waiting');
   return target;
 };
 
 const listModels = async (
   client: ZedflowClient,
-  target: { readonly projectId: string; readonly runId: string },
+  target: { readonly rootId: string; readonly runId: string },
 ): Promise<readonly ModelItem[]> => {
   const page = await client.query?.({ ...target, name: 'models', limit: 500 });
   return (page?.items ?? []) as readonly ModelItem[];
@@ -42,7 +42,7 @@ const listModels = async (
 
 test('exposes built-in openai/gpt-6.3-astra immediately after global openai OAuth login without overlays', async () => {
   const base = await project();
-  const host = await openProject({ ...base, kitActors: createFakeKitActors().actors });
+  const host = await openRoot({ ...base, kitActors: createFakeKitActors().actors });
   const target = await startAgent(host);
 
   expect(await listModels(host, target)).toEqual([]);

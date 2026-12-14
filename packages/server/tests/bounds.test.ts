@@ -10,7 +10,7 @@ describe('ZCP peer resource and cancellation boundaries', () => {
   it('disconnects an oversized or unterminated frame and releases subscriptions', async () => {
     const fake = createFakeHost();
     const peer = openRaw(fake.host, { maxFrameBytes: 512 });
-    peer.send('initialize', { protocolVersion: '1' });
+    peer.send('initialize', { protocolVersion: '2' });
     await peer.next();
     peer.input.write('x'.repeat(513));
     await peer.server.closed;
@@ -25,21 +25,21 @@ describe('ZCP peer resource and cancellation boundaries', () => {
     });
     const host = {
       ...fake.host,
-      projects: async () => {
+      roots: async () => {
         await wait;
         return [];
       },
     };
     const pair = await openPair(host, { maxPending: 1 });
-    const first = pair.client.projects();
-    await expect(pair.client.projects()).rejects.toThrow('Pending request limit');
+    const first = pair.client.roots();
+    await expect(pair.client.roots()).rejects.toThrow('Pending request limit');
     await pair.client.close();
     await expect(first).rejects.toThrow('closed');
     const raw = openRaw(host, { maxPending: 1 });
-    raw.send('initialize', { protocolVersion: '1' });
+    raw.send('initialize', { protocolVersion: '2' });
     await raw.next();
-    raw.send('projects/list', {}, 2);
-    raw.send('projects/list', {}, 3);
+    raw.send('roots/list', {}, 2);
+    raw.send('roots/list', {}, 3);
     await raw.server.closed;
     release?.();
     await pair.server.close();
@@ -58,7 +58,7 @@ describe('ZCP peer resource and cancellation boundaries', () => {
         return snapshot();
       },
     });
-    raw.send('initialize', { protocolVersion: '1' });
+    raw.send('initialize', { protocolVersion: '2' });
     await raw.next();
     raw.send('run/read', target, 'same');
     raw.send('run/read', target, 'same');
@@ -73,7 +73,7 @@ describe('ZCP peer resource and cancellation boundaries', () => {
       const stop = await client.subscribe(target, () => {});
       await expect(client.subscribe(target, () => {})).rejects.toThrow('Subscription limit');
       stop();
-      await client.projects();
+      await client.roots();
       const stopAgain = await client.subscribe(target, () => {});
       expect(fake.state.readers.size).toBe(1);
       stopAgain();
@@ -87,7 +87,7 @@ describe('ZCP peer resource and cancellation boundaries', () => {
     const fake = createFakeHost();
     const raw = openRaw(fake.host, { maxSubscriptions: 1 });
     try {
-      raw.send('initialize', { protocolVersion: '1' });
+      raw.send('initialize', { protocolVersion: '2' });
       await raw.next();
       raw.send('run/subscribe', { ...target, subscriptionId: 'one' });
       await raw.next();
@@ -108,7 +108,7 @@ describe('ZCP peer resource and cancellation boundaries', () => {
     const slow = openRaw(fake.host, { maxFrameBytes: 2048, maxOutputBytes: 4096 });
     const healthy = await openPair(fake.host);
     try {
-      slow.send('initialize', { protocolVersion: '1' });
+      slow.send('initialize', { protocolVersion: '2' });
       await slow.next();
       slow.send('run/subscribe', { ...target, subscriptionId: 'slow' });
       await slow.next();
@@ -125,7 +125,7 @@ describe('ZCP peer resource and cancellation boundaries', () => {
         });
       }
       await slow.server.closed;
-      await healthy.client.projects();
+      await healthy.client.roots();
       expect(seen).toBe(101);
       expect(fake.state.readers.size).toBe(1);
       expect(await healthy.client.read(target)).toMatchObject({ version: 100 });
@@ -168,7 +168,7 @@ describe('ZCP peer resource and cancellation boundaries', () => {
     const output = new Writable({ highWaterMark: 1, write: () => {} });
     const server = serveStreams(input, output, createFakeHost().host, { timeoutMs: 20 });
     input.write(
-      '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"1"}}\n',
+      '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2"}}\n',
     );
     await server.closed;
     expect(output.destroyed).toBe(true);
@@ -202,7 +202,7 @@ describe('ZCP peer resource and cancellation boundaries', () => {
     });
     await second.client.subscribe(target, () => {});
     publish(fake.state, { type: 'emitted', event: { type: 'tick' } });
-    await first.client.projects();
+    await first.client.roots();
     await tick();
     expect(fake.state.readers.size).toBe(2);
     expect(siblingUpdates).toBe(2);
@@ -221,7 +221,7 @@ describe('ZCP peer resource and cancellation boundaries', () => {
           throw new Error('initial observer failed');
         }),
       ).rejects.toThrow('initial observer failed');
-      await pair.client.projects();
+      await pair.client.roots();
       expect(fake.state.readers.size).toBe(1);
       expect(await pair.client.read(target)).toMatchObject(target);
     } finally {

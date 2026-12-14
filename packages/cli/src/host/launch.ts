@@ -68,7 +68,7 @@ interface ExecutionReady {
 const observeExecution = (config: LaunchOptions, views: RunViews, deferred: ExecutionReady) => {
   const info = toRunInfo({
     ...views.current(config.runId),
-    projectId: config.options.projectId,
+    rootId: config.options.rootId,
     machineId: config.machine.entry.id,
     runId: config.runId,
     status: 'running',

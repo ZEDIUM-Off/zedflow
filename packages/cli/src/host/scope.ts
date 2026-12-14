@@ -13,10 +13,9 @@ import { pageItems } from './validation.ts';
 export const scopeRun = (host: ZedflowClient, root: RunTarget): ZedflowClient => {
   const scope = new RunScope(host, root);
   return {
-    projects: async () =>
-      (await host.projects()).filter((project) => project.id === root.projectId),
+    roots: async () => (await host.roots()).filter((entry) => entry.id === root.rootId),
     machines: async (target) => {
-      scope.assertProject(target.projectId);
+      scope.assertRoot(target.rootId);
       const ids = new Set((await scope.all()).map((run) => run.machineId));
       return (await host.machines(target)).filter((machine) => ids.has(machine.id));
     },
@@ -43,21 +42,21 @@ class RunScope {
     this.#root = root;
   }
 
-  public assertProject(projectId: string): void {
-    if (projectId !== this.#root.projectId) {
-      throw new Error('Project is outside run scope');
+  public assertRoot(rootId: string): void {
+    if (rootId !== this.#root.rootId) {
+      throw new Error('Root is outside run scope');
     }
   }
 
   public assertControl(target: RunTarget): void {
-    this.assertProject(target.projectId);
+    this.assertRoot(target.rootId);
     if (target.runId !== this.#root.runId) {
       throw new Error('Only the root run may be controlled');
     }
   }
 
   public async assertRead(target: RunTarget): Promise<void> {
-    this.assertProject(target.projectId);
+    this.assertRoot(target.rootId);
     if (target.runId === this.#root.runId) {
       return;
     }
@@ -80,7 +79,7 @@ class RunScope {
   }
 
   public async all(): Promise<readonly RunInfo[]> {
-    const entries = await listAll(this.#host, this.#root.projectId);
+    const entries = await listAll(this.#host, this.#root.rootId);
     if (!entries.some((entry) => entry.runId === this.#root.runId)) {
       throw new Error('Root run not found');
     }
@@ -102,7 +101,7 @@ class RunScope {
   }
 
   public async runs(filter: RunFilter): Promise<Page<RunInfo>> {
-    this.assertProject(filter.projectId);
+    this.assertRoot(filter.rootId);
     const entries = (await this.all()).filter(
       (run) =>
         (filter.machineId === undefined || run.machineId === filter.machineId) &&
@@ -113,13 +112,13 @@ class RunScope {
   }
 }
 
-const listAll = async (host: ZedflowClient, projectId: string): Promise<readonly RunInfo[]> => {
+const listAll = async (host: ZedflowClient, rootId: string): Promise<readonly RunInfo[]> => {
   const entries: RunInfo[] = [];
   const visited = new Set<string>();
   let cursor: string | undefined;
   do {
     const page = await host.runs({
-      projectId,
+      rootId,
       limit: 1000,
       ...(cursor === undefined ? {} : { cursor }),
     });

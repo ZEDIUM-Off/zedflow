@@ -51,8 +51,8 @@ Resynchronize from current state after a gap; only an explicit history can suppl
 
 ## Connect to a host
 
-Bind `projectClient(host, { projectId })` to a `ZedflowClient` to browse its machine definitions.
-Use `connectRun(host, { projectId, runId })` to open a shared view.
+Bind `rootClient(host, { rootId })` to a `ZedflowClient` to browse its machine definitions.
+Use `connectRun(host, { rootId, runId })` to open a shared view.
 The host delivers an initial snapshot before the promise resolves.
 Subscribe to `view` for state and `updates` for transient events.
 Disconnect and reattach after a `gap`.

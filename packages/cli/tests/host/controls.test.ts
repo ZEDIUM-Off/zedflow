@@ -7,7 +7,7 @@ describe('host public controls', () => {
   test('concurrent waiting deliveries share one writer and retain all admitted events', async () => {
     const { host } = await fixture();
     const run = requireRun(
-      await host.start?.({ projectId: 'project', machineId: 'counter', requestId: 'start' }),
+      await host.start?.({ rootId: 'root', machineId: 'counter', requestId: 'start' }),
     );
     await expect.poll(async () => (await host.read(run)).status).toBe('waiting');
     const results = await Promise.all(
@@ -37,7 +37,7 @@ describe('host public controls', () => {
   test('native rejection does not persist or disclose arbitrary rejection payloads; terminal sends cannot resume', async () => {
     const { host } = await fixture();
     const run = requireRun(
-      await host.start?.({ projectId: 'project', machineId: 'counter', requestId: 'start' }),
+      await host.start?.({ rootId: 'root', machineId: 'counter', requestId: 'start' }),
     );
     const rejected = await host.send?.({ ...run, requestId: 'deny', event: { type: 'DENY' } });
     expect(rejected).toMatchObject({
@@ -66,7 +66,7 @@ describe('host public controls', () => {
     };
     const { host } = await fixture({ definitions: { counter: definition } });
     const run = requireRun(
-      await host.start?.({ projectId: 'project', machineId: 'counter', requestId: 'start' }),
+      await host.start?.({ rootId: 'root', machineId: 'counter', requestId: 'start' }),
     );
     const query = { ...run, name: 'count', cursor: 't:previous', limit: 1 };
     expect(await host.query?.(query)).toEqual({ items: ['t:previous'] });
@@ -81,15 +81,13 @@ describe('host public controls', () => {
     };
     const { host } = await fixture({ definitions: { counter: definition } });
     const run = requireRun(
-      await host.start?.({ projectId: 'project', machineId: 'counter', requestId: 'start' }),
+      await host.start?.({ rootId: 'root', machineId: 'counter', requestId: 'start' }),
     );
     await expect(
       host.send?.({ ...run, requestId: 'deny', event: { type: 'DENY' } }),
     ).rejects.toThrow(/declared/);
     await expect(host.check?.({ ...run, event: { type: 'DENY' } })).rejects.toThrow(/declared/);
     await expect(host.query?.({ ...run, name: 'count', limit: 1 })).rejects.toThrow(/bound/);
-    await expect(host.runs({ projectId: 'project', limit: 1, cursor: '-1' })).rejects.toThrow(
-      /cursor/,
-    );
+    await expect(host.runs({ rootId: 'root', limit: 1, cursor: '-1' })).rejects.toThrow(/cursor/);
   });
 });

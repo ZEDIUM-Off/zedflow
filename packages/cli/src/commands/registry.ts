@@ -15,7 +15,7 @@ export interface CommandHandler {
 
 export const createCommandHandlers = (): Readonly<Record<string, CommandHandler>> => ({
   docs: new DocsCommand(),
-  projects: new ClientCommand(),
+  roots: new ClientCommand(),
   tui: new ClientCommand(),
   serve: new ServeCommand(),
   serv: new ServeCommand(),

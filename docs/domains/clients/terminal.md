@@ -37,7 +37,7 @@ Ctrl+C clears the editor; press twice to detach.
 
 Run `/login` or `/login openai` locally to sign in; press Ctrl+X to copy the URL.
 The dialog masks callbacks and stores global credentials without changing the active model.
-`--connect` and `--project` sessions refuse `/login`; run `zf auth login <provider> --oauth` on the host.
+`--connect` and `--root` sessions refuse `/login`; run `zf auth login <provider> --oauth` on the host.
 
 Open [model selection](../agents/model-selection.md) with Ctrl+L or `/model`.
 Search available host models by provider, identifier or name.

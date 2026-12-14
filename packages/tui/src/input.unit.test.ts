@@ -17,7 +17,7 @@ const setup = () => {
   let closed = false;
   const context: TuiContext = {
     client: fake.client,
-    target: { projectId: 'project', runId: view.runId },
+    target: { rootId: 'root', runId: view.runId },
     screen,
     extensions: new Extensions([]),
     view: () => view,

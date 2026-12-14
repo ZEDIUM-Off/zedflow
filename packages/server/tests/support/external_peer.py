@@ -1,4 +1,4 @@
-"""Independent ZCP v1 consumer: Python standard library only, no TS protocol helpers."""
+"""Independent ZCP v2 consumer: Python standard library only, no TS protocol helpers."""
 import json
 import socket
 import subprocess
@@ -41,32 +41,36 @@ def call(method, params):
         return frame
 
 try:
-    hello = call('initialize', {'protocolVersion': '1'})['result']
-    assert hello['protocolVersion'] == '1'
+    assert call('initialize', {'protocolVersion': '1'})['error']['code'] == -32602
+    hello = call('initialize', {'protocolVersion': '2'})['result']
+    assert hello['protocolVersion'] == '2'
     assert set(hello['capabilities']) == {'query', 'check', 'send', 'start', 'resume'}
-    assert call('projects/list', {})['result'] == [{'id': 'project', 'name': 'Scoped fake'}]
-    assert call('machines/list', {'projectId': 'project'})['result'][0]['id'] == 'counter'
-    target = {'projectId': 'project', 'runId': 'run'}
-    assert call('runs/list', {'projectId': 'project', 'limit': 1})['result']['items'][0]['runId'] == 'run'
+    assert call('projects/list', {})['error']['code'] == -32601
+    assert call('roots/list', {})['result'] == [{'id': 'root', 'name': 'Scoped fake'}]
+    assert call('machines/list', {'rootId': 'root'})['result'][0]['id'] == 'counter'
+    target = {'rootId': 'root', 'runId': 'run'}
+    assert call('runs/list', {'rootId': 'root', 'limit': 1})['result']['items'][0]['runId'] == 'run'
     assert call('run/read', target)['result']['data'] == {'count': 0}
     sub = dict(target, subscriptionId='python')
     assert call('run/subscribe', sub)['result'] == {'subscriptionId': 'python'}
     assert len(updates) == 1 and updates[0]['sequence'] == 1
     assert updates[0]['update']['type'] == 'snapshot'
+    assert updates[0]['update']['view']['rootId'] == 'root'
     assert call('run/check', dict(target, event={'type': 'ADD'}))['result']['status'] == 'accepted'
     assert call('run/send', dict(target, requestId='python-1', event={'type': 'ADD'}))['result']['persisted']
     assert updates[-1]['sequence'] == 2
     assert updates[-1]['update']['view']['version'] == 1
     assert call('run/query', dict(target, name='count', limit=1))['result']['items'] == [1]
-    assert call('run/start', {'projectId': 'project', 'machineId': 'counter', 'requestId': 'py-start'})['result']['runId'] == 'run'
+    assert call('run/start', {'rootId': 'root', 'machineId': 'counter', 'requestId': 'py-start'})['result']['runId'] == 'run'
     assert call('run/resume', target)['result']['runId'] == 'run'
     assert call('run/read', dict(target, path='/private'))['error']['code'] == -32602
-    denied = call('run/read', dict(target, projectId='/private'))
+    assert call('run/read', {'projectId': 'root', 'runId': 'run'})['error']['code'] == -32602
+    denied = call('run/read', dict(target, rootId='/private'))
     assert denied['error'] == {'code': -32000, 'message': 'Host operation failed'}
     assert call('eval', {'code': 'process.exit()'})['error']['code'] == -32601
     assert call('run/unsubscribe', {'subscriptionId': 'python'})['result'] == {}
     print(json.dumps({'peer': 'python-stdlib', 'transport': 'unix' if connection else 'stdio',
-                      'operations': 12, 'snapshots': len(updates), 'negative_cases': 3, 'passed': True}))
+                      'operations': 12, 'snapshots': len(updates), 'negative_cases': 6, 'passed': True}))
 finally:
     writer.close()
     reader.close()

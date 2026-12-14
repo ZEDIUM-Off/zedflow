@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vite-plus/test';
 import { connectRun } from './connection.ts';
 import type { RunUpdate, RunView, ZedflowClient } from './endpoint.ts';
 
-const target = { projectId: 'factory', runId: 'root' };
+const target = { rootId: 'factory', runId: 'root' };
 const view: RunView = {
   ...target,
   machineId: 'work',
@@ -15,7 +15,7 @@ const view: RunView = {
   data: {},
 };
 const host = (subscribe: ZedflowClient['subscribe']): ZedflowClient => ({
-  projects: async () => [],
+  roots: async () => [],
   machines: async () => [],
   runs: async () => ({ items: [] }),
   read: async () => {
@@ -67,7 +67,7 @@ test('rejects invalid snapshots and releases the subscription even if the host i
   for (const invalid of [
     { ...view, version: -1 },
     { ...view, runId: 'other' },
-    { ...view, projectId: 'elsewhere' },
+    { ...view, rootId: 'elsewhere' },
   ]) {
     const stop = vi.fn();
     await expect(

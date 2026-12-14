@@ -1,3 +1,3 @@
-export { createProjectHost } from './project-host.ts';
-export type { ProjectHostOptions } from './options.ts';
+export { createRootHost } from './root-host.ts';
+export type { RootHostOptions } from './options.ts';
 export { scopeRun } from './scope.ts';

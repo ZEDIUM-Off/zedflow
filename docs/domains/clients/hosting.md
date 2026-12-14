@@ -1,30 +1,30 @@
 ---
-description: Read to open a project in TypeScript or expose selected runs to other clients.
+description: Read to open a root in TypeScript or expose selected runs to other clients.
 ---
 
-# Host a project
+# Host a root
 
 Choose a trusted directory containing `.zedflow/`.
 The host loads executable TypeScript configuration.
-Use distinct storage directories for independent projects.
+Use distinct storage directories for independent roots.
 Control access to the operating system account and its credentials.
 
 ## Use one process
 
-Use `openProject` from `@zf/cli` for a trusted Node application.
+Use `openRoot` from `@zf/cli` for a trusted Node application.
 The returned `ZedflowClient` offers launch and control directly.
 Pass `definitions` keyed by registered [machine](../product/terms/machine/TERM.md) identifier to override [client contracts](terms/client-contract/TERM.md).
 
 ```ts [host]
-import { openProject, exposedHost } from '@zf/cli';
-import { connectRun, projectClient } from '@zf/client';
+import { openRoot, exposedHost } from '@zf/cli';
+import { connectRun, rootClient } from '@zf/client';
 
-const host = await openProject({ cwd: '.', structure: true });
-const project = await projectClient(host, { projectId: 'project' });
-const launch = project.machines['counter']?.start;
+const host = await openRoot({ cwd: '.', structure: true });
+const root = await rootClient(host, { rootId: 'root' });
+const launch = root.machines['counter']?.start;
 if (!launch) throw Error('Register the counter first');
-const { projectId, runId } = await launch({ requestId: crypto.randomUUID() });
-const target = { projectId, runId };
+const { rootId, runId } = await launch({ requestId: crypto.randomUUID() });
+const target = { rootId, runId };
 const reader = await connectRun(exposedHost(host, {}), target);
 const stop = reader.view.select(view => view.data['count']).subscribe(console.log);
 try {
@@ -47,20 +47,20 @@ The Node socket adapter does not provide a browser endpoint.
 
 | Command | Scope |
 | --- | --- |
-| `zf serve .` | The current project, identified as `project`. |
+| `zf serve .` | The current root, identified as `root`. |
 | `zf serve ./demo --machine counter` | The registered counter and its executions in that directory. |
 | `zf run counter --zcp` | One [run](../product/terms/run/TERM.md) and its descendants. No further launches. |
-| `zf serve` or `zf serv` | Only projects registered in the global configuration. |
+| `zf serve` or `zf serv` | Only roots registered in the global configuration. |
 
-Register projects in `~/.zedflow/zedflow.config.ts`:
+Register roots in `~/.zedflow/zedflow.config.ts`:
 
 ```ts [host]
-export default { projects: { demo: '../work/demo' } };
+export default { roots: { demo: '../work/demo' } };
 ```
 
 Resolve relative registrations from the global configuration directory.
-Use `zf projects list` for identifiers and `--project demo` to select one.
-The host opens a project on first access.
+Use `zf roots list` for identifiers and `--root demo` to select one.
+The host opens a root on first access.
 
 ## Grant access
 
@@ -78,8 +78,11 @@ The graph describes static transitions, not every dynamic decision.
 
 ## Gotchas
 
-`No .zedflow directory found` means the exact directory lacks a project marker.
+`No .zedflow directory found` means the exact directory lacks a root marker.
 Choose the correct root explicitly.
 The host neither creates the marker nor searches parent directories.
+
+Migration note: the host registry uses `roots`, `zf roots list`, `--root`, `rootId`, `openRoot` and `rootClient` in place of the former `projects`, `zf projects list`, `--project`, `projectId`, `openProject` and `projectClient` names.
+Storage scopes (`--scope project`) and local project config files remain unchanged.
 
 Continue with [client commands and transports](operations.md).

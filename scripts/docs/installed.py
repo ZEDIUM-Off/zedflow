@@ -47,13 +47,13 @@ def call(method, **params):
 
 with subprocess.Popen([zf, 'serve', 'demo', '--global-dir', 'home', '--allow-start', '--structure'],
                       text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as server:
-    hello = call('initialize', protocolVersion='1')
+    hello = call('initialize', protocolVersion='2')
     assert set(hello['capabilities']) == {'query', 'start'}
-    project = call('projects/list')[0]['id']
-    machine = next(m for m in call('machines/list', projectId=project) if m['id'] == 'agent')
+    root = call('roots/list')[0]['id']
+    machine = next(m for m in call('machines/list', rootId=root) if m['id'] == 'agent')
     assert machine['contract']['id'] == 'agent' and machine['graph']['states']
-    run = call('run/start', projectId=project, machineId='agent', requestId='idle')
-    view = call('run/read', projectId=project, runId=run['runId'])
+    run = call('run/start', rootId=root, machineId='agent', requestId='idle')
+    view = call('run/read', rootId=root, runId=run['runId'])
     assert not view['interactive'] and not view['events'] and view['data']['turnCount'] == 0
     server.stdin.close()
     assert server.wait(timeout=10) == 0

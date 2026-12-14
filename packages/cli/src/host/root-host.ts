@@ -4,18 +4,18 @@ import type { CliContext } from '../commands/context.ts';
 import { HostCatalog } from './catalog.ts';
 import { HostControls } from './controls.ts';
 import { HostExecution } from './execution.ts';
-import type { HostClientDefinition, HostRuntimeOptions, ProjectHostOptions } from './options.ts';
+import type { HostClientDefinition, HostRuntimeOptions, RootHostOptions } from './options.ts';
 import { HostReader } from './reader.ts';
 import { scopeRun } from './scope.ts';
 import { RunViews } from './views.ts';
 
 /** A trusted local host. Registry entries, never remote paths, select executable logic. */
-export const createProjectHost = async (
+export const createRootHost = async (
   ctx: CliContext,
-  options: ProjectHostOptions,
+  options: RootHostOptions,
 ): Promise<ZedflowClient> => {
-  if (options.projectId.length === 0) {
-    throw new Error('A project id is required');
+  if (options.rootId.length === 0) {
+    throw new Error('A root id is required');
   }
   const catalog = new HostCatalog(options);
   await catalog.initialize(ctx);
@@ -41,7 +41,7 @@ const withClients = (catalog: HostCatalog, options: HostRuntimeOptions): Zedflow
   const host = bindHost({ catalog, reader, execution, controls }, options);
   return options.rootRunId === undefined
     ? host
-    : scopeRun(host, { projectId: options.projectId, runId: options.rootRunId });
+    : scopeRun(host, { rootId: options.rootId, runId: options.rootRunId });
 };
 
 interface HostServices {
@@ -52,9 +52,9 @@ interface HostServices {
 }
 
 const bindHost = (services: HostServices, options: HostRuntimeOptions): ZedflowClient => ({
-  projects: async () => [{ id: options.projectId }],
+  roots: async () => [{ id: options.rootId }],
   machines: async (target) => {
-    services.catalog.assertProject(target.projectId);
+    services.catalog.assertRoot(target.rootId);
     return [...services.catalog.machines.values()].map(({ entry, env }) => {
       const definition = options.definitions?.[entry.id];
       return {

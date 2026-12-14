@@ -18,14 +18,14 @@ export const eventGuardFor = (
   return typeof guard === 'function' ? guard : undefined;
 };
 
-export interface ProjectHostOptions {
-  readonly projectId: string;
+export interface RootHostOptions {
+  readonly rootId: string;
   readonly flags: CliFlags;
   readonly definitions?: Readonly<Record<string, ClientDefinition>>;
   readonly machineId?: string;
   readonly rootRunId?: string;
 }
 
-export interface HostRuntimeOptions extends Omit<ProjectHostOptions, 'definitions'> {
+export interface HostRuntimeOptions extends Omit<RootHostOptions, 'definitions'> {
   readonly definitions?: Readonly<Record<string, HostClientDefinition>>;
 }

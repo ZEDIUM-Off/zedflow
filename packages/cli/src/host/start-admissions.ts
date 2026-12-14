@@ -68,6 +68,6 @@ export class StartAdmissions {
     if (stored.machineId !== request.machineId) {
       throw new Error('requestId belongs to a different machine');
     }
-    return toRunInfo(await this.#reader.read({ projectId: request.projectId, runId }));
+    return toRunInfo(await this.#reader.read({ rootId: request.rootId, runId }));
   }
 }

@@ -10,7 +10,7 @@ describe('createCommandHandlers', () => {
       'docs',
       'machines',
       'models',
-      'projects',
+      'roots',
       'run',
       'runs',
       'serv',

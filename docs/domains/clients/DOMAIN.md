@@ -13,5 +13,5 @@ description: Read when you expose a workflow to an application or automate inter
 - Connect another language with [ZCP](terms/zcp/TERM.md).
 - [Extend the terminal](terminal.md).
 - [Define a public projection](authoring.md).
-- [Host a project](hosting.md).
+- [Host a root](hosting.md).
 - [Connect local applications](operations.md).

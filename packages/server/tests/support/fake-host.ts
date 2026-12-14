@@ -1,6 +1,6 @@
 import type { RunTarget, RunUpdate, RunView, ZedflowClient } from '@zf/client';
 
-export const target = { projectId: 'project', runId: 'run' };
+export const target = { rootId: 'root', runId: 'run' };
 export interface FakeState {
   version: number;
   readonly readers: Set<(update: RunUpdate) => void>;
@@ -18,9 +18,9 @@ export const snapshot = (version = 0): RunView => ({
   events: ['ADD'],
   contract: { id: 'counter', version: 1, events: { ADD: { type: 'object' } }, queries: ['count'] },
 });
-export const authorize = (value: { projectId: string; runId?: string }): void => {
+export const authorize = (value: { rootId: string; runId?: string }): void => {
   if (
-    value.projectId !== target.projectId ||
+    value.rootId !== target.rootId ||
     (value.runId !== undefined && value.runId !== target.runId)
   ) {
     throw new Error('Forbidden: /private/host/secret');
@@ -37,7 +37,7 @@ export const createFakeHost = (writable = true): { host: ZedflowClient; state: F
   return { host: { ...readOnlyHost(state), ...(writable ? mutations(state) : {}) }, state };
 };
 const readOnlyHost = (state: FakeState): ZedflowClient => ({
-  projects: async () => [{ id: 'project', name: 'Scoped fake' }],
+  roots: async () => [{ id: 'root', name: 'Scoped fake' }],
   machines: async (value) => {
     authorize(value);
     return [{ id: 'counter' }];

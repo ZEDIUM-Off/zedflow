@@ -30,7 +30,7 @@ const assertRemote = (flags: CliFlags): void => {
 };
 
 const isClientRequest = ({ command, flags, subargs }: ParsedCliArgs): boolean => {
-  if (flags.project !== undefined) {
+  if (flags.root !== undefined) {
     return true;
   }
   if (command === 'machines') {

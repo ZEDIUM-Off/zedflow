@@ -3,15 +3,15 @@ import { ScopePaths } from '@zf/config';
 import type { KitActors } from '@zf/kit';
 import { parseCliArgs, type CliFlags } from '../args/parser.ts';
 import type { CliContext } from '../commands/context.ts';
-import { createProjectHost } from '../host/index.ts';
+import { createRootHost } from '../host/index.ts';
 import { CliPresenter } from '../output/presenter.ts';
-import { requireProject } from './projects.ts';
+import { requireRoot } from './roots.ts';
 
-export interface OpenProjectOptions {
+export interface OpenRootOptions {
   readonly structure?: boolean;
   readonly cwd?: string;
   readonly globalDir?: string;
-  readonly projectId?: string;
+  readonly rootId?: string;
   readonly machineId?: string;
   readonly definitions?: Readonly<Record<string, ClientDefinition>>;
   readonly env?: Readonly<Record<string, string | undefined>>;
@@ -19,8 +19,8 @@ export interface OpenProjectOptions {
 }
 
 /** In-process application entry: no terminal, protocol, process supervision or remote path. */
-export const openProject = async (options: OpenProjectOptions = {}): Promise<ZedflowClient> => {
-  const paths = await requireProject(new ScopePaths(options), '.');
+export const openRoot = async (options: OpenRootOptions = {}): Promise<ZedflowClient> => {
+  const paths = await requireRoot(new ScopePaths(options), '.');
   const context: CliContext = {
     paths,
     env: options.env ?? process.env,
@@ -28,14 +28,14 @@ export const openProject = async (options: OpenProjectOptions = {}): Promise<Zed
     ...(options.kitActors ? { kitActors: options.kitActors } : {}),
   };
   return configuredHost(context, parseCliArgs(options.structure ? ['--structure'] : []).flags, {
-    projectId: options.projectId ?? 'project',
+    rootId: options.rootId ?? 'root',
     ...(options.machineId !== undefined ? { machineId: options.machineId } : {}),
     ...(options.definitions ? { definitions: options.definitions } : {}),
   });
 };
 
-interface ProjectSelection {
-  readonly projectId: string;
+interface RootSelection {
+  readonly rootId: string;
   readonly machineId?: string;
   readonly definitions?: Readonly<Record<string, ClientDefinition>>;
 }
@@ -43,6 +43,6 @@ interface ProjectSelection {
 export const configuredHost = (
   ctx: CliContext,
   flags: CliFlags,
-  selection: ProjectSelection,
+  selection: RootSelection,
 ): Promise<ZedflowClient> =>
-  createProjectHost({ ...ctx, clientCatalog: true }, { ...selection, flags });
+  createRootHost({ ...ctx, clientCatalog: true }, { ...selection, flags });

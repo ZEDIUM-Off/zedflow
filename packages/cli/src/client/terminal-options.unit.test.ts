@@ -24,7 +24,7 @@ describe('terminalOptions', () => {
     expect(localAttach.auth).toBe(fakeAuth);
   });
 
-  test('omits local auth capability for --connect and --project sessions', () => {
+  test('omits local auth capability for --connect and --root sessions', () => {
     const signal = new AbortController().signal;
 
     const withConnect = terminalOptions(
@@ -35,12 +35,12 @@ describe('terminalOptions', () => {
     );
     expect(withConnect.auth).toBeUndefined();
 
-    const withProject = terminalOptions(
-      parseCliArgs(['tui', '--project', 'named-proj']).flags,
+    const withRoot = terminalOptions(
+      parseCliArgs(['tui', '--root', 'named-root']).flags,
       '/tmp/demo',
       signal,
       fakeAuth,
     );
-    expect(withProject.auth).toBeUndefined();
+    expect(withRoot.auth).toBeUndefined();
   });
 });

@@ -53,8 +53,8 @@ export {
   type RunSummaryPayload,
 } from './client/local-execution.ts';
 export { exposedHost, type HostGrants } from './client/grants.ts';
-export { globalHost, registeredProjects, requireProject } from './client/projects.ts';
+export { globalHost, registeredRoots, requireRoot } from './client/roots.ts';
 export { clientRequest } from './client/request.ts';
-export { openProject, type OpenProjectOptions } from './client/open.ts';
+export { openRoot, type OpenRootOptions } from './client/open.ts';
 export { createLocalTuiAuth, LocalTuiAuth, type LocalTuiAuthOptions } from './client/local-auth.ts';
-export { createProjectHost, scopeRun, type ProjectHostOptions } from './host/index.ts';
+export { createRootHost, scopeRun, type RootHostOptions } from './host/index.ts';

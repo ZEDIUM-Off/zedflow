@@ -100,7 +100,7 @@ describe('runtimeClient model menu', () => {
       context: { model: 'anthropic/claude', modelCatalog: { providers: ['openai', 'anthropic'] } },
     };
     const page = await client.query?.(snapshot, {
-      projectId: 'p',
+      rootId: 'p',
       runId: 'r',
       name: 'models',
       limit: 50,
@@ -127,7 +127,7 @@ describe('runtimeClient model menu', () => {
       context: { model: 'openai/gpt-4o', modelCatalog: { providers: ['openai', 'anthropic'] } },
     };
     const page = await client.query?.(snapshot, {
-      projectId: 'p',
+      rootId: 'p',
       runId: 'r',
       name: 'models',
       limit: 50,
@@ -144,7 +144,7 @@ describe('runtimeClient model menu', () => {
     expect(
       (
         await client.query?.(unauthFixed, {
-          projectId: 'p',
+          rootId: 'p',
           runId: 'r',
           name: 'models',
           limit: 10,
@@ -162,7 +162,7 @@ describe('runtimeClient model menu', () => {
     expect(
       (
         await client.query?.(authFixed, {
-          projectId: 'p',
+          rootId: 'p',
           runId: 'r',
           name: 'models',
           limit: 10,

@@ -11,5 +11,5 @@ description: Expose a Zedflow actor, observe a run or build a custom application
 - [Implement a protocol client](../../docs/domains/clients/zcp.md).
 - [Customize the terminal](../../docs/domains/clients/terminal.md).
 - [Define a public projection](../../docs/domains/clients/authoring.md).
-- [Host a project](../../docs/domains/clients/hosting.md).
+- [Host a root](../../docs/domains/clients/hosting.md).
 - [Connect local applications](../../docs/domains/clients/operations.md).

@@ -21,31 +21,31 @@ const remote = () => {
 describe('remote request validation', () => {
   it('correlates concurrent out-of-order results', async () => {
     const peer = remote();
-    const one = peer.rpc.call('projects/list', {});
-    const two = peer.rpc.call('machines/list', { projectId: 'p' });
+    const one = peer.rpc.call('roots/list', {});
+    const two = peer.rpc.call('machines/list', { rootId: 'r' });
     peer.send({ jsonrpc: '2.0', id: 2, result: [{ id: 'm' }] });
-    peer.send({ jsonrpc: '2.0', id: 1, result: [{ id: 'p' }] });
+    peer.send({ jsonrpc: '2.0', id: 1, result: [{ id: 'r' }] });
     expect(await two).toEqual([{ id: 'm' }]);
-    expect(await one).toEqual([{ id: 'p' }]);
+    expect(await one).toEqual([{ id: 'r' }]);
     peer.wire.close();
   });
   it('propagates safe wire errors and continues using the connection', async () => {
     const peer = remote();
-    const one = peer.rpc.call('projects/list', {});
+    const one = peer.rpc.call('roots/list', {});
     peer.send({ jsonrpc: '2.0', id: 1, error: { code: -32000, message: 'Host operation failed' } });
     await expect(one).rejects.toMatchObject({ name: 'RpcError', code: -32000 });
     expect(peer.wire.ended).toBe(false);
     peer.wire.close();
   });
   it.each([
-    { jsonrpc: '2.0', id: 1, result: [{ id: 'p', context: 'secret' }] },
+    { jsonrpc: '2.0', id: 1, result: [{ id: 'r', context: 'secret' }] },
     { jsonrpc: '2.0', id: 999, result: [] },
     { jsonrpc: '2.0', id: '1', result: [] },
     { jsonrpc: '2.0', id: 1, result: [], error: { code: 1, message: 'bad' } },
     { jsonrpc: '1.0', id: 1, result: [] },
   ])('disconnects invalid results or response identities %j', async (frame) => {
     const peer = remote();
-    const pending = peer.rpc.call('projects/list', {});
+    const pending = peer.rpc.call('roots/list', {});
     peer.send(frame);
     await expect(pending).rejects.toThrow();
     await peer.wire.closed;
@@ -55,6 +55,6 @@ describe('remote request validation', () => {
     await expect(peer.rpc.call('run/send', { event: { type: 'X' } })).rejects.toThrow();
     expect(peer.wire.ended).toBe(false);
     peer.wire.close();
-    await expect(peer.rpc.call('projects/list', {})).rejects.toThrow('closed');
+    await expect(peer.rpc.call('roots/list', {})).rejects.toThrow('closed');
   });
 });

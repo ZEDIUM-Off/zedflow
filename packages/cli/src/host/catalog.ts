@@ -9,7 +9,7 @@ import { createKitEffectPolicyResolver } from '@zf/kit';
 import type { CliContext } from '../commands/context.ts';
 import { RunRuntimeBuilder, type ResolvedRunEnvironment } from '../commands/run-runtime.ts';
 import { MachineCatalog, type DiscoveredMachine } from '../discovery/catalog.ts';
-import type { ProjectHostOptions } from './options.ts';
+import type { RootHostOptions } from './options.ts';
 
 export interface HostMachine {
   readonly entry: DiscoveredMachine;
@@ -25,10 +25,10 @@ export interface LocatedRun {
 export class HostCatalog {
   public readonly machines = new Map<string, HostMachine>();
   public readonly runners = new Set<DurableRunner>();
-  readonly #options: ProjectHostOptions;
+  readonly #options: RootHostOptions;
   #admissions: DurableRunner | undefined;
 
-  public constructor(options: ProjectHostOptions) {
+  public constructor(options: RootHostOptions) {
     this.#options = options;
   }
 
@@ -53,9 +53,9 @@ export class HostCatalog {
     return this.#admissions;
   }
 
-  public assertProject(projectId: string): void {
-    if (projectId !== this.#options.projectId) {
-      throw new Error('Project is outside this host');
+  public assertRoot(rootId: string): void {
+    if (rootId !== this.#options.rootId) {
+      throw new Error('Root is outside this host');
     }
   }
 

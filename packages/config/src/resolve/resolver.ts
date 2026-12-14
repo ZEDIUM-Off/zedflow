@@ -37,7 +37,7 @@ const stripConfigSections = (config?: ZedflowConfigInput): Record<string, unknow
     return undefined;
   }
   const {
-    projects: _projects,
+    roots: _roots,
     machines: _machines,
     machineConfigs: _machineConfigs,
     defaults,

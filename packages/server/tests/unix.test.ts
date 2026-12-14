@@ -27,7 +27,7 @@ describe('private Unix ZCP listener public lifetime', () => {
       await first.close();
       await expect.poll(() => fake.state.readers.size).toBe(1);
       publish(fake.state);
-      await second.projects();
+      await second.roots();
       expect(seen).toEqual([0, 1]);
       expect(await second.read(target)).toEqual(snapshot(1));
       await listener.close();
@@ -79,7 +79,7 @@ describe('private Unix ZCP listener public lifetime', () => {
     try {
       const client = await connectUnix(directory.path);
       await expect(connectUnix(directory.path)).rejects.toThrow('closed');
-      expect(await client.projects()).toHaveLength(1);
+      expect(await client.roots()).toHaveLength(1);
       await client.close();
     } finally {
       await listener.close();
@@ -117,16 +117,16 @@ describe('private Unix ZCP listener public lifetime', () => {
       await client.close();
       await rejected;
       const busy = await connectUnix(directory.path);
-      await expect(busy.projects()).rejects.toMatchObject({ code: -32005, message: 'Host busy' });
+      await expect(busy.roots()).rejects.toMatchObject({ code: -32005, message: 'Host busy' });
       await expect(busy.subscribe(target, () => {})).rejects.toMatchObject({ code: -32005 });
       expect(fake.state.readers.size).toBe(0);
       release?.();
       await new Promise<void>((resolve) => setImmediate(resolve));
-      expect(await busy.projects()).toHaveLength(1);
+      expect(await busy.roots()).toHaveLength(1);
       const stop = await busy.subscribe(target, () => {});
       stop();
       await expect.poll(() => fake.state.readers.size).toBe(0);
-      await busy.projects();
+      await busy.roots();
       await busy.close();
     } finally {
       release?.();

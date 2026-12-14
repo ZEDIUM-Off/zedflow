@@ -59,8 +59,8 @@ class RunObserver {
   };
 
   #accept(view: RunView): boolean {
-    const { projectId, runId, version } = view;
-    if (projectId !== this.#target.projectId || runId !== this.#target.runId) {
+    const { rootId, runId, version } = view;
+    if (rootId !== this.#target.rootId || runId !== this.#target.runId) {
       this.#fail('Mismatched run subscription');
       return false;
     }

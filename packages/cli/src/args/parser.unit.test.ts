@@ -118,8 +118,9 @@ describe('parseCliArgs', () => {
 
 test('keeps remote targets and explicit local grants separate', () => {
   expect(
-    parseCliArgs(['--connect', '/runtime/s', '--project=p', 'tui', '--attach', 'run-1']).flags,
-  ).toMatchObject({ connect: '/runtime/s', project: 'p', attach: 'run-1' });
+    parseCliArgs(['--connect', '/runtime/s', '--root=p', 'tui', '--attach', 'run-1']).flags,
+  ).toMatchObject({ connect: '/runtime/s', root: 'p', attach: 'run-1' });
+  expect(() => parseCliArgs(['--project=p', 'runs', 'list'])).toThrow(/Unknown flag/);
   expect(
     parseCliArgs(['serve', '.', '--allow-control', '--allow-start', '--socket', '/runtime/s'])
       .flags,

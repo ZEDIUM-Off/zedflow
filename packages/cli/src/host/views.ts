@@ -154,7 +154,7 @@ const isActorStatus = (value: unknown): value is NonNullable<RunView['actorStatu
   value === 'active' || value === 'done' || value === 'error' || value === 'stopped';
 
 export const toRunInfo = (view: RunInfo): RunInfo => ({
-  projectId: view.projectId,
+  rootId: view.rootId,
   runId: view.runId,
   machineId: view.machineId,
   status: view.status,

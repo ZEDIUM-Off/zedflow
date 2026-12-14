@@ -6,7 +6,7 @@ import { createFakeKitActors, type KitActors } from '@zf/kit';
 import { parseCliArgs } from '../../src/args/parser.ts';
 import { CliPresenter } from '../../src/output/presenter.ts';
 import type { CliContext } from '../../src/commands/context.ts';
-import { createProjectHost, type ProjectHostOptions } from '../../src/host/index.ts';
+import { createRootHost, type RootHostOptions } from '../../src/host/index.ts';
 
 const roots: string[] = [];
 export const counterSource = `
@@ -67,7 +67,7 @@ interface FixtureOptions {
 
 interface Fixture {
   readonly ctx: CliContext;
-  readonly hostOptions: ProjectHostOptions;
+  readonly hostOptions: RootHostOptions;
   readonly host: ZedflowClient;
 }
 
@@ -85,11 +85,11 @@ export const fixture = async (options: FixtureOptions = {}): Promise<Fixture> =>
     kitActors: options.actors ?? createFakeKitActors().actors,
   };
   const hostOptions = {
-    projectId: 'project',
+    rootId: 'root',
     flags: parseCliArgs(['run']).flags,
     definitions: options.definitions ?? { counter: counterDefinition },
   };
-  return { ctx, hostOptions, host: await createProjectHost(ctx, hostOptions) };
+  return { ctx, hostOptions, host: await createRootHost(ctx, hostOptions) };
 };
 
 export const cleanup = async (): Promise<void> => {

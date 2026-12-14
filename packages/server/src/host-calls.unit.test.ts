@@ -33,22 +33,22 @@ describe('host call boundary', () => {
         target,
         method === 'run/read'
           ? { ...snapshot(), runId: 'other' }
-          : { ...runInfo(), projectId: 'other' },
+          : { ...runInfo(), rootId: 'other' },
       ),
     ).toThrow('identity');
   });
-  it('rejects cross-project runs and oversized finite pages', () => {
+  it('rejects cross-root runs and oversized finite pages', () => {
     expect(() =>
       validateIdentity(
         'runs/list',
-        { projectId: 'project', limit: 1 },
-        { items: [{ ...runInfo(), projectId: 'other' }] },
+        { rootId: 'root', limit: 1 },
+        { items: [{ ...runInfo(), rootId: 'other' }] },
       ),
     ).toThrow('identity');
     expect(() =>
       validateIdentity(
         'runs/list',
-        { projectId: 'project', limit: 1 },
+        { rootId: 'root', limit: 1 },
         { items: [runInfo(), runInfo()] },
       ),
     ).toThrow('limit');
@@ -56,8 +56,8 @@ describe('host call boundary', () => {
       validateIdentity('run/query', { ...target, name: 'count', limit: 1 }, { items: [1, 2] }),
     ).toThrow('limit');
   });
-  it('checks project and registered machine identity on start results', () => {
-    const params = { projectId: 'project', machineId: 'counter', requestId: 'x' };
+  it('checks root and registered machine identity on start results', () => {
+    const params = { rootId: 'root', machineId: 'counter', requestId: 'x' };
     expect(() =>
       validateIdentity('run/start', params, { ...runInfo(), machineId: 'other' }),
     ).toThrow('identity');

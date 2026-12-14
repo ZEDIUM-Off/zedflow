@@ -3,7 +3,7 @@ export interface CliFlags {
   readonly connect?: string;
   readonly socket?: string;
   readonly attach?: string;
-  readonly project?: string;
+  readonly root?: string;
   readonly cursor?: string;
   readonly input?: string;
   readonly structure?: boolean;

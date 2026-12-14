@@ -4,30 +4,30 @@ import { connectRun } from '@zf/client';
 import { createFakeHost, publish, snapshot, target } from './support/fake-host.ts';
 import { openPair, openRaw } from './support/transport.ts';
 
-const initialize = { protocolVersion: '1' };
+const initialize = { protocolVersion: '2' };
 
 describe('ZCP public stream client and scoped host', () => {
   it('negotiates and calls every public operation without exposing host internals', async () => {
     const { host, state } = createFakeHost();
     const { client, server } = await openPair(host);
     try {
-      expect(await client.projects()).toEqual([{ id: 'project', name: 'Scoped fake' }]);
-      expect(await client.machines({ projectId: 'project' })).toEqual([{ id: 'counter' }]);
-      expect((await client.runs({ projectId: 'project', limit: 1 })).items).toHaveLength(1);
+      expect(await client.roots()).toEqual([{ id: 'root', name: 'Scoped fake' }]);
+      expect(await client.machines({ rootId: 'root' })).toEqual([{ id: 'counter' }]);
+      expect((await client.runs({ rootId: 'root', limit: 1 })).items).toHaveLength(1);
       expect(await client.read(target)).toEqual(snapshot());
       expect(await client.check?.({ ...target, event: { type: 'ADD' } })).toEqual({
         status: 'accepted',
       });
       expect(await client.query?.({ ...target, limit: 1, name: 'count' })).toEqual({ items: [0] });
       expect(
-        await client.start?.({ projectId: 'project', machineId: 'counter', requestId: 'start-1' }),
+        await client.start?.({ rootId: 'root', machineId: 'counter', requestId: 'start-1' }),
       ).toMatchObject(target);
       expect(await client.resume?.(target)).toMatchObject(target);
       expect(
         await client.send?.({ ...target, requestId: 'send-1', event: { type: 'ADD' } }),
       ).toEqual({ status: 'applied', persisted: true });
       expect(state.calls).toEqual(['read', 'start', 'resume', 'send-1']);
-      await expect(client.read({ ...target, projectId: '/private/path' })).rejects.toThrow(
+      await expect(client.read({ ...target, rootId: '/private/path' })).rejects.toThrow(
         'Host operation failed',
       );
       expect(state.calls).toHaveLength(4);
@@ -43,7 +43,7 @@ describe('ZCP public stream client and scoped host', () => {
       for (const name of ['query', 'check', 'send', 'start', 'resume'] as const) {
         expect(client[name]).toBeUndefined();
       }
-      expect(await client.projects()).toHaveLength(1);
+      expect(await client.roots()).toHaveLength(1);
     } finally {
       await server.close();
       await client.closed;
@@ -60,7 +60,7 @@ describe('ZCP public stream client and scoped host', () => {
       publish(state);
       publish(state, { type: 'emitted', event: { type: 'model.delta', text: 'hello' } });
       publish(state, { type: 'activity', event: { type: 'working' } });
-      await client.projects();
+      await client.roots();
       expect(updates.map((update) => update.type)).toEqual([
         'snapshot',
         'snapshot',
@@ -69,7 +69,7 @@ describe('ZCP public stream client and scoped host', () => {
       ]);
       stop();
       stop();
-      await client.projects();
+      await client.roots();
       expect(state.readers.size).toBe(0);
       const length = updates.length;
       publish(state);
@@ -105,7 +105,7 @@ describe('ZCP public stream client and scoped host', () => {
     await first.server.closed;
     expect(state.readers.size).toBe(1);
     publish(state);
-    await second.client.projects();
+    await second.client.roots();
     expect(seen).toHaveLength(2);
     publish(state, { type: 'gap', dropped: 2 });
     await second.client.closed;
@@ -149,16 +149,18 @@ describe('ZCP public stream client and scoped host', () => {
 });
 
 describe('ZCP request validation and safe errors', () => {
-  it('requires version negotiation before invoking the host', async () => {
+  it('requires version 2 negotiation and rejects v1 before invoking the host', async () => {
     const { host, state } = createFakeHost();
     const peer = openRaw(host);
     try {
       peer.send('run/read', target);
       expect(await peer.next()).toMatchObject({ id: 1, error: { code: -32002 } });
+      peer.send('initialize', { protocolVersion: '1' });
+      expect(await peer.next()).toMatchObject({ error: { code: -32602 } });
       peer.send('initialize', { protocolVersion: '999' });
       expect(await peer.next()).toMatchObject({ error: { code: -32602 } });
       peer.send('initialize', initialize, 'hello');
-      expect(await peer.next()).toMatchObject({ id: 'hello', result: { protocolVersion: '1' } });
+      expect(await peer.next()).toMatchObject({ id: 'hello', result: { protocolVersion: '2' } });
       peer.send('initialize', initialize);
       expect(await peer.next()).toMatchObject({ error: { code: -32600 } });
       expect(state.calls).toEqual([]);
@@ -168,14 +170,19 @@ describe('ZCP request validation and safe errors', () => {
   });
 
   it.each([
+    ['projects/list', {}, -32601],
+    ['machines/list', { projectId: 'root' }, -32602],
+    ['runs/list', { projectId: 'root', limit: 1 }, -32602],
+    ['run/read', { projectId: 'root', runId: 'run' }, -32602],
+    ['run/subscribe', { projectId: 'root', runId: 'run', subscriptionId: 'sub' }, -32602],
     ['run/read', { ...target, path: '/private' }, -32602],
     ['run/send', { ...target, event: { type: 'ADD' } }, -32602],
     ['run/send', { ...target, requestId: 'x', event: { text: 'bad' } }, -32602],
     ['run/query', { ...target, name: 'count', limit: 1001 }, -32602],
-    ['runs/list', { projectId: 'project', limit: 0 }, -32602],
+    ['runs/list', { rootId: 'root', limit: 0 }, -32602],
     [
       'run/start',
-      { projectId: 'project', machineId: 'counter', requestId: 'x', code: 'process.exit()' },
+      { rootId: 'root', machineId: 'counter', requestId: 'x', code: 'process.exit()' },
       -32602,
     ],
     ['__proto__', {}, -32601],
@@ -224,9 +231,7 @@ describe('ZCP request validation and safe errors', () => {
       await expect(client.query?.({ ...target, name: 'eval', limit: 1 })).rejects.toThrow(
         'Host operation failed',
       );
-      await expect(client.read({ ...target, projectId: 'forbidden' })).rejects.not.toThrow(
-        '/private',
-      );
+      await expect(client.read({ ...target, rootId: 'forbidden' })).rejects.not.toThrow('/private');
     } finally {
       await server.close();
     }
@@ -236,7 +241,7 @@ describe('ZCP request validation and safe errors', () => {
     const fake = createFakeHost(false);
     const wrong = await openPair({
       ...fake.host,
-      read: async () => ({ ...snapshot(), projectId: 'other' }),
+      read: async () => ({ ...snapshot(), rootId: 'other' }),
     });
     await expect(wrong.client.read(target)).rejects.toThrow('Host operation failed');
     await wrong.server.close();

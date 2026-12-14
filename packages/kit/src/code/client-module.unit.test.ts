@@ -1,10 +1,10 @@
 import type { RunView, ZedflowClient } from '@zf/client';
 import { bindSdkModules } from '@zf/tools';
 import { test, expect, vi } from 'vite-plus/test';
-import { createProjectModule } from './client-module.ts';
+import { createRootModule } from './client-module.ts';
 
 const current: RunView = {
-  projectId: 'p',
+  rootId: 'r',
   runId: 'child',
   machineId: 'test',
   status: 'waiting',
@@ -16,7 +16,7 @@ const current: RunView = {
   events: ['GO'],
 };
 const host = (subscribe: ZedflowClient['subscribe']): ZedflowClient => ({
-  projects: async () => [],
+  roots: async () => [],
   machines: async () => [],
   runs: async () => ({ items: [current] }),
   read: async () => current,
@@ -24,7 +24,7 @@ const host = (subscribe: ZedflowClient['subscribe']): ZedflowClient => ({
 });
 const operation = (client: ZedflowClient) => {
   const binding = bindSdkModules({
-    zedflow: createProjectModule(client, { projectId: 'p', runIds: ['child'] }),
+    zedflow: createRootModule(client, { rootId: 'r', runIds: ['child'] }),
   });
   const call = binding.calls.find(({ name }) =>
     Buffer.from(name.slice('__zf_sdk_'.length), 'hex').toString().includes('waitFor'),
@@ -64,8 +64,8 @@ test('publishes the actual read, wait and event declarations without leaking hos
     ...host(async () => () => {}),
     send: async () => ({ status: 'applied' as const, persisted: true }),
   };
-  const zedflow = createProjectModule(client, {
-    projectId: 'private-id',
+  const zedflow = createRootModule(client, {
+    rootId: 'private-id',
     runIds: ['child'],
     commands: { child: ['GO'] },
   });

@@ -82,7 +82,7 @@ describe('ClientCommand signal scoping', () => {
         env: {},
         presenter: new CliPresenter({ stdout: { write: () => {} }, stderr: { write: () => {} } }),
       };
-      await expect(command.execute(ctx, parseCliArgs(['projects', 'list']))).resolves.toBe(0);
+      await expect(command.execute(ctx, parseCliArgs(['roots', 'list']))).resolves.toBe(0);
       const signals = onceSpy.mock.calls.map(([event]) => event);
       expect(signals).not.toContain('SIGTERM');
       expect(signals).not.toContain('SIGHUP');

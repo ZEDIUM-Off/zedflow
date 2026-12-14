@@ -47,7 +47,7 @@ export const connectStreams = async (
     });
     return {
       ...handleFor(wire),
-      projects: () => rpc.call('projects/list', {}),
+      roots: () => rpc.call('roots/list', {}),
       machines: (target) => rpc.call('machines/list', target),
       runs: (filter) => rpc.call('runs/list', filter),
       read: (target) => rpc.call('run/read', target),

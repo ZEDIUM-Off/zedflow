@@ -22,7 +22,7 @@ export class HostReader {
 
   public info(entry: RunIndexEntry): RunInfo {
     return {
-      projectId: this.#options.projectId,
+      rootId: this.#options.rootId,
       runId: entry.runId,
       machineId: entry.machineId,
       status: entry.status,
@@ -35,7 +35,7 @@ export class HostReader {
   }
 
   public async runs(filter: RunFilter): Promise<Page<RunInfo>> {
-    this.#catalog.assertProject(filter.projectId);
+    this.#catalog.assertRoot(filter.rootId);
     const entries = new Map<string, RunIndexEntry>();
     for (const runner of this.#catalog.runners) {
       for (const entry of await runner.index.list()) {
@@ -51,7 +51,7 @@ export class HostReader {
   }
 
   public async read(target: RunTarget): Promise<RunView> {
-    this.#catalog.assertProject(target.projectId);
+    this.#catalog.assertRoot(target.rootId);
     const current = this.#views.current(target.runId);
     if (this.active.has(target.runId) && current !== undefined) {
       return structuredClone(current);
@@ -78,7 +78,7 @@ export class HostReader {
     target: RunTarget,
     receive: Parameters<RunViews['observe']>[1],
   ): Promise<Unsubscribe> {
-    this.#catalog.assertProject(target.projectId);
+    this.#catalog.assertRoot(target.rootId);
     const attachment = pendingAttachment(receive);
     const remove = this.#views.observe(target.runId, attachment.push);
     try {

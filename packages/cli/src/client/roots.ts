@@ -1,11 +1,11 @@
 import { stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import type { ProjectTarget, ZedflowClient } from '@zf/client';
+import type { RootTarget, ZedflowClient } from '@zf/client';
 import { ScopePaths } from '@zf/config';
 import { TsModuleLoader } from '../loader/ts-loader.ts';
 
-/** Resolve exactly the requested directory. Never search ancestors or create project state. */
-export const requireProject = async (paths: ScopePaths, path: string): Promise<ScopePaths> => {
+/** Resolve exactly the requested directory. Never search ancestors or create root state. */
+export const requireRoot = async (paths: ScopePaths, path: string): Promise<ScopePaths> => {
   const selected = new ScopePaths({ cwd: resolve(paths.cwd, path), globalDir: paths.globalDir });
   const folder = await stat(selected.projectDir).catch(() => undefined);
   if (!folder?.isDirectory()) {
@@ -15,46 +15,41 @@ export const requireProject = async (paths: ScopePaths, path: string): Promise<S
 };
 
 /** Only the operator's global file can register a path. A remote peer supplies an opaque key. */
-export const registeredProjects = async (
-  paths: ScopePaths,
-): Promise<ReadonlyMap<string, string>> => {
+export const registeredRoots = async (paths: ScopePaths): Promise<ReadonlyMap<string, string>> => {
   const config = await new TsModuleLoader().loadZedflowConfig(
     paths.configFile('global'),
     'global',
     paths.cacheDir('global'),
   );
   return new Map(
-    Object.entries(config?.projects ?? {}).map(([id, path]) => [
-      id,
-      resolve(paths.globalDir, path),
-    ]),
+    Object.entries(config?.roots ?? {}).map(([id, path]) => [id, resolve(paths.globalDir, path)]),
   );
 };
 
-type ProjectFactory = (paths: ScopePaths, projectId: string) => Promise<ZedflowClient>;
-type Select = (target: ProjectTarget) => Promise<ZedflowClient>;
+type RootFactory = (paths: ScopePaths, rootId: string) => Promise<ZedflowClient>;
+type Select = (target: RootTarget) => Promise<ZedflowClient>;
 
-const selectProject = (
+const selectRoot = (
   paths: ScopePaths,
   registry: ReadonlyMap<string, string>,
-  create: ProjectFactory,
+  create: RootFactory,
 ): Select => {
   const hosts = new Map<string, Promise<ZedflowClient>>();
-  return async ({ projectId }) => {
-    const path = registry.get(projectId);
+  return async ({ rootId }) => {
+    const path = registry.get(rootId);
     if (path === undefined) {
-      throw new Error('Unknown project');
+      throw new Error('Unknown root');
     }
-    const host = hosts.get(projectId);
+    const host = hosts.get(rootId);
     if (host) {
       return host;
     }
-    const opening = requireProject(paths, path).then((verified) => create(verified, projectId));
-    hosts.set(projectId, opening);
+    const opening = requireRoot(paths, path).then((verified) => create(verified, rootId));
+    hosts.set(rootId, opening);
     try {
       return await opening;
     } catch (error) {
-      hosts.delete(projectId);
+      hosts.delete(rootId);
       throw error;
     }
   };
@@ -62,20 +57,20 @@ const selectProject = (
 
 const requireCapability = <T>(fn: T | undefined): T => {
   if (!fn) {
-    throw new Error('Unavailable project operation');
+    throw new Error('Unavailable root operation');
   }
   return fn;
 };
 
-/** Route registered projects without opening any of them during discovery. */
+/** Route registered roots without opening any of them during discovery. */
 export const globalHost = async (
   paths: ScopePaths,
-  create: ProjectFactory,
+  create: RootFactory,
 ): Promise<ZedflowClient> => {
-  const registry = await registeredProjects(paths);
-  const select = selectProject(paths, registry, create);
+  const registry = await registeredRoots(paths);
+  const select = selectRoot(paths, registry, create);
   return {
-    projects: async () => [...registry.keys()].map((id) => ({ id })),
+    roots: async () => [...registry.keys()].map((id) => ({ id })),
     machines: async (target) => (await select(target)).machines(target),
     runs: async (request) => (await select(request)).runs(request),
     read: async (target) => (await select(target)).read(target),

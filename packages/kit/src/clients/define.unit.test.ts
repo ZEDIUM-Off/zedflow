@@ -69,7 +69,7 @@ describe('defineActorClient / defineMachineClient', () => {
     expect(client.queries.values.get({ limit: 1 }).items).toEqual([2]);
     expect(
       definition.query?.(actor.getSnapshot(), {
-        projectId: 'p',
+        rootId: 'r',
         runId: 'r',
         name: 'values',
         limit: 1,
@@ -168,7 +168,7 @@ test('event metadata describes accepted input and rejects mismatched event keys'
 
 test('hosted queries reject unsupported args and invalid cursors rather than silently dropping them', () => {
   const actor = createActor(logic).start();
-  const query = { projectId: 'p', runId: 'r', name: 'values', limit: 1 };
+  const query = { rootId: 'r', runId: 'r', name: 'values', limit: 1 };
   expect(definition.query?.(actor.getSnapshot(), { ...query, args: {} }).items).toEqual([0]);
   expect(() =>
     definition.query?.(actor.getSnapshot(), { ...query, args: { filter: 'ignored' } }),

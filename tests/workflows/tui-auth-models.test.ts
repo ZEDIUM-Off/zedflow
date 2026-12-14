@@ -1,7 +1,7 @@
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { AuthFileStorage, ModelRegistry, type Provider } from '@zf/ai';
-import { createLocalTuiAuth, openProject } from '@zf/cli';
+import { createLocalTuiAuth, openRoot } from '@zf/cli';
 import { ScopePaths } from '@zf/config';
 import { createFakeKitActors } from '@zf/kit';
 import { runTui, type TuiAuthCapability } from '@zf/tui';
@@ -14,22 +14,22 @@ const startTui = async (
   config?: string,
 ): Promise<{
   readonly client: Awaited<ReturnType<typeof peer>>;
-  readonly target: { readonly projectId: string; readonly runId: string };
+  readonly target: { readonly rootId: string; readonly runId: string };
   readonly press: (...keys: string[]) => void;
   readonly screen: () => string;
 }> => {
   const base = await project(config);
-  const host = await openProject({ ...base, env, kitActors: createFakeKitActors().actors });
+  const host = await openRoot({ ...base, env, kitActors: createFakeKitActors().actors });
   const client = await peer(host);
   const started = await client.start?.({
-    projectId: 'project',
+    rootId: 'root',
     machineId: 'agent',
     requestId: 'tui-start',
   });
   if (!started) {
     throw new Error('Expected run launch');
   }
-  const target = { projectId: started.projectId, runId: started.runId };
+  const target = { rootId: started.rootId, runId: started.runId };
   await expect.poll(async () => (await client.read(target)).status).toBe('waiting');
   const terminal = createTerminal();
   terminal.screen.columns = 100;
@@ -142,16 +142,16 @@ const createLocalAuth = (paths: ScopePaths): TuiAuthCapability =>
 const startLocalOAuthTui = async () => {
   const base = await project();
   const paths = new ScopePaths({ cwd: base.cwd, globalDir: base.globalDir });
-  const host = await openProject({ ...base, kitActors: createFakeKitActors().actors });
+  const host = await openRoot({ ...base, kitActors: createFakeKitActors().actors });
   const started = await host.start?.({
-    projectId: 'project',
+    rootId: 'root',
     machineId: 'agent',
     requestId: 'local-tui-oauth',
   });
   if (!started) {
     throw new Error('Expected run launch');
   }
-  const target = { projectId: started.projectId, runId: started.runId };
+  const target = { rootId: started.rootId, runId: started.runId };
   await expect.poll(async () => (await host.read(target)).status).toBe('waiting');
   const terminal = createTerminal();
   terminal.screen.columns = 100;

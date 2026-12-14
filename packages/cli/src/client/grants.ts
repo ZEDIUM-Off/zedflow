@@ -12,7 +12,7 @@ const readOnlyView = (view: RunView): RunView => ({ ...readOnly(view), events: [
 export const exposedHost = (host: ZedflowClient, grants: HostGrants): ZedflowClient => {
   const control = Boolean(grants.allowControl && host.send);
   return {
-    projects: () => host.projects(),
+    roots: () => host.roots(),
     machines: (target) => host.machines(target),
     runs: async (request) => {
       const page = await host.runs(request);

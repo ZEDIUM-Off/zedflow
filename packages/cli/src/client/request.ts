@@ -10,12 +10,12 @@ export const launch = async (
   defaultMachine?: string,
 ): Promise<RunInfo> => {
   const { flags } = parsed;
-  const projectId = flags.project ?? 'project';
+  const rootId = flags.root ?? 'root';
   if (flags.resume !== undefined) {
     if (!client.resume) {
       throw new Error('Resume is unavailable');
     }
-    return client.resume({ projectId, runId: flags.resume });
+    return client.resume({ rootId, runId: flags.resume });
   }
   if (!client.start) {
     throw new Error('Start is unavailable');
@@ -23,7 +23,7 @@ export const launch = async (
   const machineId = required(parsed.subargs[0] ?? defaultMachine, 'machine id');
   const input = inputFor(flags.input);
   return client.start({
-    projectId,
+    rootId,
     machineId,
     requestId: flags.requestId ?? randomUUID(),
     input: { ...input, ...(flags.prompt !== undefined ? { prompt: flags.prompt } : {}) },
@@ -70,11 +70,11 @@ const interaction = async (
 
 const machines = async (
   client: ZedflowClient,
-  projectId: string,
+  rootId: string,
   parsed: ParsedCliArgs,
 ): Promise<unknown> => {
   const [action, id] = parsed.subargs;
-  const machines = await client.machines({ projectId });
+  const machines = await client.machines({ rootId });
   if (action === 'list') {
     return { machines };
   }
@@ -95,12 +95,12 @@ export const clientRequest = async (
     subargs: [action],
     flags,
   } = parsed;
-  const projectId = flags.project ?? 'project';
-  if (command === 'projects' && action === 'list') {
-    return { projects: await client.projects() };
+  const rootId = flags.root ?? 'root';
+  if (command === 'roots' && action === 'list') {
+    return { roots: await client.roots() };
   }
   if (command === 'machines') {
-    return machines(client, projectId, parsed);
+    return machines(client, rootId, parsed);
   }
   if (command === 'run') {
     return launch(client, parsed);
@@ -108,12 +108,12 @@ export const clientRequest = async (
   if (command !== 'runs') {
     throw new Error('Unavailable client operation');
   }
-  return runs(client, projectId, parsed);
+  return runs(client, rootId, parsed);
 };
 
 const runs = async (
   client: ZedflowClient,
-  projectId: string,
+  rootId: string,
   parsed: ParsedCliArgs,
 ): Promise<unknown> => {
   const {
@@ -122,11 +122,11 @@ const runs = async (
   } = parsed;
   if (action === 'list') {
     return client.runs({
-      projectId,
+      rootId,
       ...page(flags),
       ...(flags.machine ? { machineId: flags.machine } : {}),
       ...(flags.status ? { status: statuses.parse(flags.status) } : {}),
     });
   }
-  return interaction(client, { projectId, runId: required(runId, 'run id') }, parsed);
+  return interaction(client, { rootId, runId: required(runId, 'run id') }, parsed);
 };

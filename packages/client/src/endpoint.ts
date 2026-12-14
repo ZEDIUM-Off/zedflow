@@ -5,20 +5,20 @@ import type { MachineMetadata, RunStatus } from './machine-client.ts';
 import type { Page, PageRequest } from './query.ts';
 import type { Unsubscribe } from './readable.ts';
 
-export interface ProjectInfo {
+export interface RootInfo {
   readonly id: string;
   readonly name?: string;
 }
 
-export interface ProjectTarget {
-  readonly projectId: string;
+export interface RootTarget {
+  readonly rootId: string;
 }
 
-export interface RunTarget extends ProjectTarget {
+export interface RunTarget extends RootTarget {
   readonly runId: string;
 }
 
-export interface RunFilter extends ProjectTarget, PageRequest {
+export interface RunFilter extends RootTarget, PageRequest {
   readonly machineId?: string;
   readonly parentRunId?: string;
   readonly status?: RunStatus;
@@ -61,7 +61,7 @@ export interface SendResult {
   readonly checkResult?: CheckResult;
 }
 
-export interface StartRequest extends ProjectTarget {
+export interface StartRequest extends RootTarget {
   readonly machineId: string;
   readonly input?: Readonly<Record<string, unknown>>;
   readonly requestId: string;
@@ -80,8 +80,8 @@ export interface RunQuery extends RunTarget, PageRequest {
 
 /** A capability-scoped host. Local consumers and ZCP peers use the same operations. */
 export interface ZedflowClient {
-  readonly projects: () => Promise<readonly ProjectInfo[]>;
-  readonly machines: (target: ProjectTarget) => Promise<readonly MachineMetadata[]>;
+  readonly roots: () => Promise<readonly RootInfo[]>;
+  readonly machines: (target: RootTarget) => Promise<readonly MachineMetadata[]>;
   readonly runs: (filter: RunFilter) => Promise<Page<RunInfo>>;
   readonly read: (target: RunTarget) => Promise<RunView>;
   /** Deliver the initial snapshot before resolving, then ordered changes. Unsubscribe never stops a run. */

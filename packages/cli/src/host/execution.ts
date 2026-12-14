@@ -72,7 +72,7 @@ export class HostExecution {
   }
 
   public async start(request: StartRequest): Promise<RunInfo> {
-    this.#catalog.assertProject(request.projectId);
+    this.#catalog.assertRoot(request.rootId);
     requireRequestId(request.requestId);
     const machine = this.#catalog.machine(request.machineId);
     requireIdentity(machine.env.logic, request.machineId);

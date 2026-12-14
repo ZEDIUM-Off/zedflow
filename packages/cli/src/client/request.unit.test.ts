@@ -4,7 +4,7 @@ import { parseCliArgs } from '../args/parser.ts';
 import { clientRequest } from './request.ts';
 
 const view: RunView = {
-  projectId: 'project',
+  rootId: 'root',
   runId: 'child',
   machineId: 'a',
   version: 4,
@@ -16,7 +16,7 @@ const view: RunView = {
   interactive: true,
 };
 const host: ZedflowClient = {
-  projects: async () => [{ id: 'project' }],
+  roots: async () => [{ id: 'root' }],
   machines: async () => [{ id: 'a' }],
   runs: async () => ({ items: [view] }),
   read: async () => view,
@@ -26,6 +26,7 @@ const host: ZedflowClient = {
 test('requires negotiated operations and never silently falls back to local commands', async () => {
   for (const args of [
     ['auth', 'status'],
+    ['projects', 'list'],
     ['runs', 'trace', 'child'],
     ['runs', 'send', 'child'],
     ['run', 'agent'],
@@ -38,6 +39,9 @@ test('requires negotiated operations and never silently falls back to local comm
 test('forwards opaque ids and paging', async () => {
   const runs = vi.fn(host.runs);
   const client = { ...host, runs };
+  await expect(clientRequest(client, parseCliArgs(['roots', 'list']))).resolves.toEqual({
+    roots: [{ id: 'root' }],
+  });
   await clientRequest(
     client,
     parseCliArgs([
@@ -54,7 +58,7 @@ test('forwards opaque ids and paging', async () => {
     ]),
   );
   expect(runs).toHaveBeenCalledWith({
-    projectId: 'project',
+    rootId: 'root',
     machineId: 'a',
     cursor: 'after',
     limit: 3,
@@ -68,19 +72,10 @@ test('forwards startup inputs and command payloads to the same interface', async
   const client = { ...host, send, start };
   await clientRequest(
     client,
-    parseCliArgs([
-      '--project',
-      'sample',
-      'run',
-      'a',
-      '--input',
-      '{"x":1}',
-      '--request-id',
-      'start',
-    ]),
+    parseCliArgs(['--root', 'sample', 'run', 'a', '--input', '{"x":1}', '--request-id', 'start']),
   );
   expect(start).toHaveBeenCalledWith({
-    projectId: 'sample',
+    rootId: 'sample',
     machineId: 'a',
     input: { x: 1 },
     requestId: 'start',
@@ -98,7 +93,7 @@ test('forwards startup inputs and command payloads to the same interface', async
     ]),
   );
   expect(send).toHaveBeenCalledWith({
-    projectId: 'project',
+    rootId: 'root',
     runId: 'child',
     event: { type: 'GO', text: 'ok' },
     requestId: 'event',

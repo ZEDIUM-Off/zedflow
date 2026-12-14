@@ -43,7 +43,7 @@ describe('remote subscription boundary', () => {
   });
   it.each<RunUpdate>([
     { type: 'snapshot', view: snapshot() },
-    { type: 'snapshot', view: { ...snapshot(1), projectId: 'other' } },
+    { type: 'snapshot', view: { ...snapshot(1), rootId: 'other' } },
     { type: 'gap', dropped: 2 },
   ])('disconnects on invalid updates and reports a recovery gap %j', async (update) => {
     const peer = open();

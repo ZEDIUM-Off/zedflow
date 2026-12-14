@@ -91,7 +91,13 @@ describe('zedflow-config', () => {
     expect(() => authProfileMapSchema.parse({ openai: '' })).toThrow();
   });
 
-  test('rejects unknown fields, invalid machine ids, and non-object machine entries', () => {
+  test('parses roots and rejects unknown fields, invalid machine ids, and non-object machine entries', () => {
+    expect(parseZedflowConfig({ roots: { demo: '../work/demo' } }).roots).toEqual({
+      demo: '../work/demo',
+    });
+    expect(() => parseZedflowConfig({ projects: { demo: '../work/demo' } })).toThrowError(
+      ConfigValidationError,
+    );
     expect(() => parseZedflowConfig({ packages: ['npm:foo'] })).toThrowError(ConfigValidationError);
     expect(() => parseZedflowConfig({ model: '' })).toThrowError(ConfigValidationError);
     expect(() => parseZedflowConfig({ thinking: 'turbo' })).toThrowError(ConfigValidationError);

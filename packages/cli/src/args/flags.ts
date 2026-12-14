@@ -2,7 +2,7 @@ type StringFlagKey =
   | 'connect'
   | 'socket'
   | 'attach'
-  | 'project'
+  | 'root'
   | 'cursor'
   | 'input'
   | 'cwd'
@@ -42,7 +42,7 @@ export const STRING_FLAG_MAP: Readonly<Record<string, StringFlagKey>> = {
   '--connect': 'connect',
   '--socket': 'socket',
   '--attach': 'attach',
-  '--project': 'project',
+  '--root': 'root',
   '--cursor': 'cursor',
   '--input': 'input',
   '--cwd': 'cwd',

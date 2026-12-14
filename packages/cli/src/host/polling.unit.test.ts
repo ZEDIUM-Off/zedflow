@@ -8,7 +8,7 @@ test('RunPolling shares reads, skips active owners and stops after the last obse
   const active = new Set<string>();
   const read = vi.fn(async () => undefined);
   const polling = new RunPolling(active, read);
-  const target = { projectId: 'project', runId: 'one' };
+  const target = { rootId: 'root', runId: 'one' };
   const one = polling.watch(target);
   const two = polling.watch(target);
   await vi.advanceTimersByTimeAsync(100);

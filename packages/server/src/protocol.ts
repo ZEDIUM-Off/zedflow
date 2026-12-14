@@ -1,19 +1,19 @@
 import { z } from 'zod';
 import * as dto from './values.ts';
 
-export const PROTOCOL_VERSION = '1';
+export const PROTOCOL_VERSION = '2';
 export const optionalMethods = ['query', 'check', 'send', 'start', 'resume'] as const;
 export const capability = z.enum(optionalMethods);
 export const capabilities = z.array(capability).max(optionalMethods.length);
-export const target = z.strictObject({ projectId: dto.id, runId: dto.id });
+export const target = z.strictObject({ rootId: dto.id, runId: dto.id });
 const pagination = { limit: z.number().int().min(1).max(1000), cursor: dto.id.optional() };
 const eventRequest = target.extend({ event: dto.event });
 export const requests = {
   initialize: z.strictObject({ protocolVersion: z.literal(PROTOCOL_VERSION) }),
-  'projects/list': z.strictObject({}),
-  'machines/list': z.strictObject({ projectId: dto.id }),
+  'roots/list': z.strictObject({}),
+  'machines/list': z.strictObject({ rootId: dto.id }),
   'runs/list': z.strictObject({
-    projectId: dto.id,
+    rootId: dto.id,
     ...pagination,
     machineId: dto.id.optional(),
     parentRunId: dto.id.optional(),
@@ -23,7 +23,7 @@ export const requests = {
   'run/check': eventRequest,
   'run/query': target.extend({ ...pagination, name: dto.id, args: dto.record.optional() }),
   'run/start': z.strictObject({
-    projectId: dto.id,
+    rootId: dto.id,
     machineId: dto.id,
     requestId: dto.id,
     input: dto.record.optional(),
@@ -35,7 +35,7 @@ export const requests = {
 };
 export const results = {
   initialize: z.strictObject({ protocolVersion: z.literal(PROTOCOL_VERSION), capabilities }),
-  'projects/list': z.array(dto.project).max(1000),
+  'roots/list': z.array(dto.root).max(1000),
   'machines/list': z.array(dto.machine).max(1000),
   'runs/list': dto.page(dto.run),
   'run/read': dto.view,

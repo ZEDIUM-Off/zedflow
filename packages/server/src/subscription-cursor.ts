@@ -31,7 +31,7 @@ export class SubscriptionCursor {
   }
   #snapshot(view: RunView): void {
     if (
-      view.projectId !== this.#target.projectId ||
+      view.rootId !== this.#target.rootId ||
       view.runId !== this.#target.runId ||
       !Number.isSafeInteger(view.version) ||
       view.version <= this.#version

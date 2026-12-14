@@ -142,4 +142,4 @@ export {
 } from './skills/index.ts';
 export { createCodeRevisionTool } from './code/review.ts';
 export { getDocsPath, getSkillsPath, loadZedflowSkills, readDoc } from './handbook.ts';
-export { createProjectModule, type ProjectModuleOptions } from './code/client-module.ts';
+export { createRootModule, type RootModuleOptions } from './code/client-module.ts';

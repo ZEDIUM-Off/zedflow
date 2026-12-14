@@ -45,12 +45,12 @@ describe('Command', () => {
     const stdout = createBuffer();
     const stderr = createBuffer();
     const command = new Command({ stdout: stdout.writer, stderr: stderr.writer });
-    for (const removed of ['packages', 'tools']) {
+    for (const removed of ['packages', 'tools', 'projects']) {
       expect(await command.run([removed])).toBe(1);
     }
     expect(await command.run(['--help'])).toBe(0);
     expect(stdout.chunks.join('')).toContain(
-      '<run|runs|config|auth|models|machines|docs|projects|serve|tui>',
+      '<run|runs|config|auth|models|machines|docs|roots|serve|tui>',
     );
     expect(stdout.chunks.join('')).not.toContain('scaffold');
   });

@@ -3,11 +3,11 @@ import { join } from 'node:path';
 import { ScopePaths } from '@zf/config';
 import type { RunView, ZedflowClient } from '@zf/client';
 import { test, expect, vi } from 'vite-plus/test';
-import { globalHost, requireProject } from './projects.ts';
+import { globalHost, requireRoot } from './roots.ts';
 import { exposedHost } from './grants.ts';
 
 const view: RunView = {
-  projectId: 'one',
+  rootId: 'one',
   runId: 'child',
   machineId: 'a',
   version: 4,
@@ -19,7 +19,7 @@ const view: RunView = {
   interactive: true,
 };
 const sample: ZedflowClient = {
-  projects: async () => [{ id: 'one' }],
+  roots: async () => [{ id: 'one' }],
   machines: async () => [],
   runs: async () => ({ items: [view] }),
   read: async () => view,
@@ -33,24 +33,24 @@ const sample: ZedflowClient = {
   resume: async () => view,
 };
 
-test('requires the exact project root and opens only a declared host, once across simultaneous requests', async () => {
-  const root = await mkdtemp(join(process.cwd(), '.artifacts', 'projects-'));
+test('requires the exact root directory and opens only a declared host, once across simultaneous requests', async () => {
+  const root = await mkdtemp(join(process.cwd(), '.artifacts', 'roots-'));
   try {
     const paths = new ScopePaths({ globalDir: root, cwd: root });
     await mkdir(join(root, 'first', '.zedflow'), { recursive: true });
     await mkdir(join(root, 'first', 'child'));
     await writeFile(
       paths.configFile('global'),
-      `export default { projects: { one:'first', two:'absent' } };`,
+      `export default { roots: { one:'first', two:'absent' } };`,
     );
     const factory = vi.fn(async () => sample);
     const host = await globalHost(paths, factory);
-    expect(await host.projects()).toEqual([{ id: 'one' }, { id: 'two' }]);
-    await expect(requireProject(paths, 'first/child')).rejects.toThrow(
+    expect(await host.roots()).toEqual([{ id: 'one' }, { id: 'two' }]);
+    await expect(requireRoot(paths, 'first/child')).rejects.toThrow(
       'No .zedflow directory found in first/child',
     );
-    await expect(host.machines({ projectId: 'first' })).rejects.toThrow('Unknown project');
-    await expect(host.machines({ projectId: 'two' })).rejects.toThrow('No .zedflow');
+    await expect(host.machines({ rootId: 'first' })).rejects.toThrow('Unknown root');
+    await expect(host.machines({ rootId: 'two' })).rejects.toThrow('No .zedflow');
     expect(factory).not.toHaveBeenCalled();
     await Promise.all([host.machines(view), host.read(view)]);
     expect(factory).toHaveBeenCalledExactlyOnceWith(
@@ -68,7 +68,7 @@ test('keeps launches and control independent and never advertises an interactive
   expect(host.send).toBeUndefined();
   expect(host.check).toBeUndefined();
   expect(host.resume).toBeUndefined();
-  expect((await host.runs({ projectId: 'one', limit: 1 })).items[0]?.interactive).toBe(false);
+  expect((await host.runs({ rootId: 'one', limit: 1 })).items[0]?.interactive).toBe(false);
   expect(await host.read(view)).toMatchObject({ events: [], interactive: false });
   const observe = vi.fn();
   const release = await host.subscribe(view, observe);
@@ -84,7 +84,7 @@ test('keeps launches and control independent and never advertises an interactive
   expect(control.check).toBeDefined();
   const launch = exposedHost(sample, { allowStart: true });
   expect(launch.send).toBeUndefined();
-  expect(await launch.start?.({ projectId: 'one', machineId: 'a', requestId: 'k' })).toMatchObject({
+  expect(await launch.start?.({ rootId: 'one', machineId: 'a', requestId: 'k' })).toMatchObject({
     interactive: false,
   });
 });

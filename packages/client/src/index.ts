@@ -18,7 +18,7 @@ export { createRunClient } from './machine-client.ts';
 export type {
   MachineClient,
   MachineMetadata,
-  ProjectClient,
+  RootClient,
   RunCatalog,
   RunClient,
   RunStatus,
@@ -37,8 +37,8 @@ export type { Readable, Unsubscribe } from './readable.ts';
 export { MAX_STREAM_CAPACITY } from './stream-reader.ts';
 export type { StreamFrame, StreamOptions } from './stream-reader.ts';
 export type {
-  ProjectInfo,
-  ProjectTarget,
+  RootInfo,
+  RootTarget,
   RunTarget,
   RunFilter,
   RunInfo,
@@ -53,5 +53,5 @@ export type {
 } from './endpoint.ts';
 export { connectRun, type RunConnection } from './connection.ts';
 export type { ClientContract, ClientDefinition } from './host-contract.ts';
-export { projectClient } from './project.ts';
+export { rootClient } from './root.ts';
 export type { MachineGraph, RunStructure } from './structure.ts';

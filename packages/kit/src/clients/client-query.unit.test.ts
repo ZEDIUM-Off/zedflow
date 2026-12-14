@@ -30,7 +30,7 @@ const client = directory.connect({
   subscribe: () => () => {},
   send: () => {},
 });
-const query = { projectId: 'p', runId: 'r', name: 'search', limit: 1 };
+const query = { rootId: 'r', runId: 'run', name: 'search', limit: 1 };
 test('direct and hosted named reads use the same validated arguments and limit', () => {
   const page = client.queries.search.get({ limit: 1, args: { prefix: 'a' } });
   expectTypeOf(page.items).toEqualTypeOf<readonly string[]>();

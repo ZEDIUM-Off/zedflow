@@ -5,7 +5,7 @@ import type { ZedflowClient } from '@zf/client';
 import { agentClientDefinition } from '@zf/machines/agent';
 import { createFakeKitActors } from '@zf/kit';
 import { expect, test } from 'vite-plus/test';
-import { openProject } from '../../src/index.ts';
+import { openRoot } from '../../src/index.ts';
 import { peer, project } from './fixtures.ts';
 
 interface ModelItem {
@@ -18,19 +18,19 @@ const startAgent = async (client: ZedflowClient) => {
   if (!client.start) {
     throw new Error('Expected start capability');
   }
-  const { projectId, runId } = await client.start({
-    projectId: 'project',
+  const { rootId, runId } = await client.start({
+    rootId: 'root',
     machineId: 'agent',
     requestId: 'start',
   });
-  const target = { projectId, runId };
+  const target = { rootId, runId };
   await expect.poll(async () => (await client.read(target)).status).toBe('waiting');
   return target;
 };
 
 const listModels = async (
   client: ZedflowClient,
-  target: { readonly projectId: string; readonly runId: string },
+  target: { readonly rootId: string; readonly runId: string },
 ): Promise<readonly ModelItem[]> => {
   const page = await client.query?.({ ...target, name: 'models', limit: 500 });
   return (page?.items ?? []) as readonly ModelItem[];
@@ -38,7 +38,7 @@ const listModels = async (
 
 test('starts idle with no credentials, exposes empty choices, and rejects SET_MODEL privately', async () => {
   const base = await project();
-  const host = await openProject({ ...base, kitActors: createFakeKitActors().actors });
+  const host = await openRoot({ ...base, kitActors: createFakeKitActors().actors });
   const remote = await peer(host);
   const target = await startAgent(remote);
 
@@ -64,7 +64,7 @@ test('starts idle with no credentials, exposes empty choices, and rejects SET_MO
 test('limits models query and SET_MODEL to authenticated providers with strictly public metadata', async () => {
   const secretKey = 'sk-openai-private-marker';
   const base = await project();
-  const host = await openProject({
+  const host = await openRoot({
     ...base,
     env: { OPENAI_API_KEY: secretKey },
     kitActors: createFakeKitActors().actors,
@@ -98,13 +98,13 @@ test('limits models query and SET_MODEL to authenticated providers with strictly
 
 const checkModel = (
   client: ZedflowClient,
-  target: { readonly projectId: string; readonly runId: string },
+  target: { readonly rootId: string; readonly runId: string },
   model: string,
 ) => client.check?.({ ...target, event: { type: 'SET_MODEL', model } });
 
 const sendModel = (
   client: ZedflowClient,
-  target: { readonly projectId: string; readonly runId: string },
+  target: { readonly rootId: string; readonly runId: string },
   requestId: string,
   model: string,
 ) => client.send?.({ ...target, requestId, event: { type: 'SET_MODEL', model } });
@@ -122,7 +122,7 @@ test('checks authenticated and unauthenticated SET_MODEL during a live turn', as
       },
     ],
   });
-  const host = await openProject({
+  const host = await openRoot({
     ...(await project()),
     env: { OPENAI_API_KEY: 'sk-live-turn' },
     kitActors: fake.actors,
@@ -155,7 +155,7 @@ test('checks authenticated and unauthenticated SET_MODEL during a live turn', as
 test('reflects live auth.json login and logout updates without restarting the host', async () => {
   const base = await project();
   const auth = new AuthFileStorage(join(base.cwd, '.zedflow', 'auth.json'));
-  const host = await openProject({ ...base, kitActors: createFakeKitActors().actors });
+  const host = await openRoot({ ...base, kitActors: createFakeKitActors().actors });
   const target = await startAgent(host);
 
   expect(await listModels(host, target)).toEqual([]);
@@ -196,7 +196,7 @@ test('supports OAuth filterModels without network refresh and honors profile/mac
   await auth.set('openai#agent', { type: 'api_key', key: 'sk-machine-openai' });
   await auth.set('anthropic@other', { type: 'api_key', key: 'sk-other-profile' });
 
-  const host = await openProject({ ...base, kitActors: createFakeKitActors().actors });
+  const host = await openRoot({ ...base, kitActors: createFakeKitActors().actors });
   const target = await startAgent(host);
   const items = await listModels(host, target);
 
@@ -243,7 +243,7 @@ test('handles keyless vs keyed custom models.json providers and excludes non-cha
       },
     }),
   );
-  const host = await openProject({ ...base, kitActors: createFakeKitActors().actors });
+  const host = await openRoot({ ...base, kitActors: createFakeKitActors().actors });
   const target = await startAgent(host);
   const auth = new AuthFileStorage(join(base.cwd, '.zedflow', 'auth.json'));
   await auth.set('anthropic', { type: 'api_key', key: '!echo blocked' });
@@ -269,7 +269,7 @@ test('intersects config modelCatalog with authenticated providers and honors fix
   const base = await project(
     `export default { model: 'openai/gpt-4.1', modelCatalog: { providers: ['openai'], disabled: ['openai/gpt-4o'] } };`,
   );
-  const host = await openProject({
+  const host = await openRoot({
     ...base,
     env: { OPENAI_API_KEY: 'sk-open', ANTHROPIC_API_KEY: 'sk-ant' },
     kitActors: createFakeKitActors().actors,
@@ -285,7 +285,7 @@ test('intersects config modelCatalog with authenticated providers and honors fix
   ).toMatchObject({ status: 'rejected' });
 
   const fixedProject = await project(`export default { modelSelection: 'fixed' };`);
-  const fixedHost = await openProject({
+  const fixedHost = await openRoot({
     ...fixedProject,
     env: { OPENAI_API_KEY: 'sk-open' },
     kitActors: createFakeKitActors().actors,
@@ -305,7 +305,7 @@ test('allows only the fixed model when authenticated in fixed mode', async () =>
   const base = await project(
     `export default { model: 'openai/gpt-4.1', modelSelection: 'fixed' };`,
   );
-  const host = await openProject({
+  const host = await openRoot({
     ...base,
     env: { OPENAI_API_KEY: 'sk-open', ANTHROPIC_API_KEY: 'sk-ant' },
     kitActors: createFakeKitActors().actors,
@@ -356,7 +356,7 @@ export default { machines: { agent }, modelCatalog: { disabled: ['local/b'] } };
 
 test('rejects unauthenticated explicit machine ModelCatalog entries even when registered on host, and intersects once authenticated', async () => {
   const base = await explicitLocalProject();
-  const host = await openProject({ ...base, kitActors: createFakeKitActors().actors });
+  const host = await openRoot({ ...base, kitActors: createFakeKitActors().actors });
   const target = await startAgent(host);
 
   expect((await host.read(target)).data['model']).toBe('local/a');
@@ -391,7 +391,7 @@ test('preserves custom client definitions overrides without host model guard int
     contract: { ...agentClientDefinition.contract, queries: ['models'] },
     query: () => ({ items: [{ provider: 'custom', id: 'override', name: 'Override' }] }),
   };
-  const customHost = await openProject({
+  const customHost = await openRoot({
     ...(await project()),
     definitions: { agent: customDef },
     kitActors: createFakeKitActors().actors,

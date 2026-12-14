@@ -1,20 +1,20 @@
 import { connectRun, type RunUpdate, type ZedflowClient } from '@zf/client';
-import { codeCall, createFakeKitActors, createProjectModule } from '@zf/kit';
+import { codeCall, createFakeKitActors, createRootModule } from '@zf/kit';
 import { createActor, toPromise } from 'xstate';
 import { expect, test, onTestFinished } from 'vite-plus/test';
-import { openProject, exposedHost } from '../../src/index.ts';
+import { openRoot, exposedHost } from '../../src/index.ts';
 import { peer, project } from './fixtures.ts';
 
 const start = async (client: ZedflowClient) => {
   if (!client.start) {
     throw new Error('Start missing');
   }
-  const { projectId, runId } = await client.start({
-    projectId: 'project',
+  const { rootId, runId } = await client.start({
+    rootId: 'root',
     machineId: 'agent',
     requestId: 'start',
   });
-  const target = { projectId, runId };
+  const target = { rootId, runId };
   await expect.poll(async () => (await client.read(target)).status).toBe('waiting');
   return target;
 };
@@ -72,7 +72,7 @@ test('agent streams across CodeCall, two clients, an in-flight model change and 
     structure: true,
     kitActors: fake.actors,
   };
-  const host = await openProject(options);
+  const host = await openRoot(options);
   const client = await peer(exposedHost(host, { allowControl: true, allowStart: true }));
   const target = await start(client);
   const reader = await peer(exposedHost(host, {}));
@@ -109,14 +109,12 @@ test('agent streams across CodeCall, two clients, an in-flight model change and 
     turnCount: 1,
     lastExecution: { ordinal: 1, ok: true },
   });
-  expect((await (await openProject(options)).read(target)).data).toEqual(
-    reconnected.view.get().data,
-  );
+  expect((await (await openRoot(options)).read(target)).data).toEqual(reconnected.view.get().data);
 }, 15000);
 
 test('the real agent menu obeys fixed selection and never includes credentials or disabled entries', async () => {
   const apiKey = 'sk-ant-fixed-secret';
-  const host = await openProject({
+  const host = await openRoot({
     ...(await project(`export default {modelSelection:'fixed'};`)),
     env: { ANTHROPIC_API_KEY: apiKey },
     kitActors: createFakeKitActors().actors,
@@ -137,11 +135,11 @@ test('the real agent menu obeys fixed selection and never includes credentials o
 
 test('a temporary program controls only a granted event on a durable run via ZCP', async () => {
   const remote = await peer(
-    await openProject({ ...(await project()), kitActors: createFakeKitActors().actors }),
+    await openRoot({ ...(await project()), kitActors: createFakeKitActors().actors }),
   );
-  const { runId, projectId } = await start(remote);
-  const zedflow = createProjectModule(remote, {
-    projectId,
+  const { runId, rootId } = await start(remote);
+  const zedflow = createRootModule(remote, {
+    rootId,
     runIds: [runId],
     commands: { [runId]: ['SET_THINKING'] },
   });

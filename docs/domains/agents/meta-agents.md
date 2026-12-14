@@ -4,7 +4,7 @@ description: Read when an agent needs to inspect or interact with other executio
 
 # Delegate a bounded interaction
 
-Bind a [client](../clients/boundaries.md) that already limits the accessible projects and operations.
+Bind a [client](../clients/boundaries.md) that already limits the accessible roots and operations.
 Select the [runs](../product/terms/run/TERM.md) that the program can read.
 Grant event names per run only when the agent needs to change another execution.
 The receiving machine still validates each payload.
@@ -12,11 +12,11 @@ Choose an independently controllable peer, not a child owned by another executio
 
 ```ts [host]
 import type { ZedflowClient } from '@zf/client';
-import { codeCall, createProjectModule } from '@zf/kit';
+import { codeCall, createRootModule } from '@zf/kit';
 
 export const inspector = (client: ZedflowClient, peer: string) => {
-  const zedflow = createProjectModule(client, {
-    projectId: 'project',
+  const zedflow = createRootModule(client, {
+    rootId: 'root',
     runIds: [peer],
     commands: { [peer]: ['REQUEST_REVIEW'] },
   });
@@ -25,7 +25,7 @@ export const inspector = (client: ZedflowClient, peer: string) => {
 ```
 
 Omit `commands` for read-only access.
-Use `runIds: 'project'` only when the agent can inspect the whole project.
+Use `runIds: 'root'` only when the agent can inspect the whole root.
 Keep the caller and its waiting ancestors out of the command grants to avoid cycles.
 
 ## Inside CodeCall
