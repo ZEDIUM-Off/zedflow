@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.1 — Portable installer
+
+Install on macOS (Apple silicon or Intel) and Linux (ARM64 or x64) with Node.js 24.16+, curl and tar.
+The installer now uses Node.js for checksums and file operations instead of requiring GNU coreutils.
+
+```sh
+curl -fsSL https://github.com/ZEDIUM-Off/zedflow/releases/download/v0.3.1/install.sh | sh
+```
+
+Run the installer to migrate a pre-manager Zedflow command.
+Setup backs up recognized launchers at `~/.local/bin/zf` before switching. It preserves external launchers, source checkouts and user data.
+Open a new terminal and run `zf doctor`.
+
+Already using the distribution manager? Use `zf update`. This patch changes neither ZCP nor run data formats.
+
 ## 0.3.0 — Foundations
 
 **The harness is a program.** Build, run and inspect agent harnesses as TypeScript state machines.

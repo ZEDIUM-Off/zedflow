@@ -8,7 +8,7 @@
 
 ## Install
 
-On Linux (x64 or ARM64), use Node.js 24.16+, curl and GNU tar. No Git checkout, global pnpm or sudo required.
+On macOS (Apple silicon or Intel) or Linux (ARM64 or x64), use Node.js 24.16+, curl and tar. No Git checkout, global pnpm or sudo required.
 
 ```sh
 curl -fsSL https://github.com/ZEDIUM-Off/zedflow/releases/latest/download/install.sh | sh
@@ -16,6 +16,8 @@ curl -fsSL https://github.com/ZEDIUM-Off/zedflow/releases/latest/download/instal
 
 The installer downloads a private pnpm, verifies the release files and activates Zedflow. It adds `~/.local/bin` to your Bash or Zsh profile if needed.
 Open a new terminal and run `zf docs`, or try `~/.local/bin/zf --version` immediately.
+
+Already using Zedflow? Run `zf update` for a managed installation. For an [older launcher](docs/domains/development/installation.md#bootstrap-once), run the installer above. It backs up recognized `~/.local/bin/zf` launchers before switching, without deleting your checkout or runs.
 
 [Inspect the installer](https://github.com/ZEDIUM-Off/zedflow/releases/latest/download/install.sh) · [Manage versions and updates](docs/domains/development/installation.md)
 

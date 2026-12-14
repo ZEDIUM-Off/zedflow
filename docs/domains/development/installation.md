@@ -4,7 +4,7 @@ description: Read before installing, switching or updating a Zedflow distributio
 
 # Manage installations
 
-Use Linux x64 or ARM64 with Node.js 24.16+, curl, GNU tar and GNU coreutils.
+Use Node.js 24.16+, curl and tar on macOS or Linux (ARM64 or x64).
 Zedflow ships through [GitHub Releases](https://github.com/ZEDIUM-Off/zedflow/releases), not the public npm registry.
 
 ## Bootstrap once
@@ -13,23 +13,24 @@ Zedflow ships through [GitHub Releases](https://github.com/ZEDIUM-Off/zedflow/re
 curl -fsSL https://github.com/ZEDIUM-Off/zedflow/releases/latest/download/install.sh | sh
 ```
 
-This executes the publisher's script over HTTPS.
-To inspect it first, download `install.sh` from the official release.
-Compare `sha256sum install.sh` with the GitHub asset digest. Read it before running `sh install.sh`.
+This runs the publisher's script. To inspect it first, download `install.sh` and compare its SHA-256 with GitHub's digest.
+Use `shasum -a 256 install.sh` on macOS.
 Use `sh install.sh --channel preview` or `sh install.sh --version 0.3.0` to select another published distribution.
 
 The installer verifies the launcher and archive with SHA-256 and a private pnpm with SHA-512.
 It fetches pnpm and locked external dependencies from npm without a global installation.
-It activates the distribution and links `~/.local/bin/zf` without replacing another `zf`.
-Rerunning setup leaves an existing installation selected.
+Setup preserves managed installations and their selection. Use `zf update` to upgrade.
 
-If needed, setup appends `~/.local/bin` to `.bashrc` or `.zshrc` for future terminals.
+For older installations, setup recognizes Zedflow package links and shims without executing them.
+After verification, it backs up `~/.local/bin/zf` as `zf.legacy-<id>` before switching.
+It leaves external launchers, checkouts, credentials and runs intact.
+For an unrecognized launcher, confirm it belongs to Zedflow before using `ZF_REPLACE_LEGACY=1 sh install.sh`.
+
+Setup updates `PATH` in `.zshrc` or `.bashrc` when needed. On macOS, Bash uses its first login profile instead.
 Use `ZF_NO_MODIFY_PATH=1 sh install.sh` to skip profile changes.
-For other shells or symlinked profiles, add the directory yourself.
-Run `~/.local/bin/zf doctor` immediately or open a new terminal.
+For other shells or symlinked profiles, put `~/.local/bin` first. Open a new terminal and run `zf doctor`.
 
-Keep an absolute `ZF_INSTALL_HOME` exported across sessions for a custom location.
-Keep it outside projects and separate from credentials and run data.
+For a custom location, export an absolute `ZF_INSTALL_HOME` outside projects and user data.
 For manual setup with your own pnpm 12.18+, verify `zf.mjs`, then run `node zf.mjs setup`.
 Add `${ZF_INSTALL_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/zedflow}/bin` to `PATH` and install a version below.
 Only the launcher follows `zf use`; `pnpm zf` inside a checkout always runs its source.
@@ -89,9 +90,8 @@ Compare `installations.json` with `versions/`. Move unregistered folders aside b
 
 ## Workspace API
 
-Use `DistributionManager` from `@zf/distribution` to manage installations without parsing terminal arguments.
+Use `DistributionManager` without parsing terminal arguments.
 The standalone launcher and `@zf/cli` share the `@zf/distribution/cli` adapter.
-The runtime CLI and release scripts supply the ZCP version from `@zf/server`.
 
 ```ts [host]
 import { DistributionManager } from '@zf/distribution';
@@ -101,5 +101,5 @@ const installed = await manager.versions();
 const releases = await manager.versions({ remote: true, channel: 'release' });
 ```
 
-Pass an absolute directory to the constructor to isolate installations without changing environment variables.
+Pass an absolute directory to isolate installations.
 Use `manager.install({ release: '0.3.0' })` before `manager.use('0.3.0')`.
