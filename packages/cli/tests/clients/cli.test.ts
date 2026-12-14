@@ -151,3 +151,44 @@ test('refuses a missing root, an invalid scope or incompatible transports before
     status: 1,
   });
 });
+
+test('bare zf redirects config console output to stderr for local JSON and ZCP defaults', async () => {
+  const zcpApp = await project(
+    `console.log('CONFIG_LOG');export default { defaultCommand: ['serve', '.'] };`,
+  );
+  const child = spawn(process.execPath, [resolve('packages/cli/bin/zf.ts')], {
+    cwd: zcpApp.cwd,
+    env: { PATH: process.env['PATH'], HOME: zcpApp.globalDir },
+  });
+  const ended = new Promise<number | null>((resolveExit) => child.once('exit', resolveExit));
+  onTestFinished(() => {
+    if (child.exitCode === null) {
+      child.kill();
+    }
+  });
+  const peer = await connectStreams(child.stdout, child.stdin, { timeoutMs: 8000 });
+  onTestFinished(peer.close);
+  expect(await peer.roots()).toEqual([{ id: rootId }]);
+  await peer.close();
+  expect(await ended).toBe(0);
+
+  const jsonApp = await project(
+    `console.log('CONFIG_LOG');export default { defaultCommand: ['docs', 'path', '--json'] };`,
+  );
+  const docsChild = spawn(process.execPath, [resolve('packages/cli/bin/zf.ts')], {
+    cwd: jsonApp.cwd,
+    env: { PATH: process.env['PATH'], HOME: jsonApp.globalDir },
+  });
+  const out: Buffer[] = [];
+  const err: Buffer[] = [];
+  docsChild.stdout.on('data', (chunk: Buffer) => out.push(chunk));
+  docsChild.stderr.on('data', (chunk: Buffer) => err.push(chunk));
+  const code = await new Promise<number | null>((resolveExit) =>
+    docsChild.once('exit', resolveExit),
+  );
+  expect(code).toBe(0);
+  expect(JSON.parse(Buffer.concat(out).toString('utf8'))).toMatchObject({
+    docs: expect.any(String) as unknown,
+  });
+  expect(Buffer.concat(err).toString('utf8')).toContain('CONFIG_LOG');
+}, 12000);

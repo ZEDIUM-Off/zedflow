@@ -54,10 +54,22 @@ export const registeredMachineLikeSchema = z.custom<RegisteredMachineLike>(
   { message: 'Expected a machine object with an optional non-empty string id' },
 );
 
+const DEFAULT_COMMAND_ERROR =
+  'Default command must start with a command name, not a flag or empty string';
+
+const defaultCommandNameSchema = z
+  .string({ error: DEFAULT_COMMAND_ERROR })
+  .refine((value) => value.length > 0 && !value.startsWith('-') && !/\s/.test(value), {
+    message: DEFAULT_COMMAND_ERROR,
+  });
+
+export const defaultCommandSchema = z.tuple([defaultCommandNameSchema], z.string()).readonly();
+
 export const zedflowConfigSchema = z
   .object({
     model: z.union([modelRefSchema, z.string().min(1)]).optional(),
     defaultModel: z.union([modelRefSchema, z.string().min(1)]).optional(),
+    defaultCommand: defaultCommandSchema.optional(),
     modelCatalog: modelCatalogSchema.optional(),
     modelSelection: modelSelectionSchema.optional(),
     thinking: thinkingLevelSchema.optional(),
@@ -73,6 +85,7 @@ export const zedflowConfigSchema = z
 
 export type ThinkingLevel = z.output<typeof thinkingLevelSchema>;
 export type ModelRef = z.output<typeof modelRefSchema>;
+export type DefaultCommand = z.output<typeof defaultCommandSchema>;
 export type DurableSettings = z.output<typeof durableSettingsSchema>;
 export type DurableSettingsInput = z.input<typeof durableSettingsSchema>;
 export type AuthProfileMap = z.output<typeof authProfileMapSchema>;
@@ -82,6 +95,8 @@ export interface ZedflowConfig {
   readonly model?: ModelRef | string | undefined;
   /** Used when no explicit model was selected; overrides the built-in agent default. */
   readonly defaultModel?: ModelRef | string | undefined;
+  /** Local project default argv when invoked as bare `zf`. Never inherited from global config. */
+  readonly defaultCommand?: DefaultCommand | undefined;
   readonly modelCatalog?: ModelCatalogConfig | undefined;
   readonly modelSelection?: ModelSelection | undefined;
   readonly thinking?: ThinkingLevel | undefined;
@@ -100,6 +115,8 @@ export interface ZedflowConfigInput {
   readonly model?: ModelRef | string | undefined;
   /** Used when no explicit model was selected; overrides the built-in agent default. */
   readonly defaultModel?: ModelRef | string | undefined;
+  /** Local project default argv when invoked as bare `zf`. Never inherited from global config. */
+  readonly defaultCommand?: DefaultCommand | undefined;
   readonly modelCatalog?: ModelCatalogConfig | undefined;
   readonly modelSelection?: ModelSelection | undefined;
   readonly thinking?: ThinkingLevel | undefined;

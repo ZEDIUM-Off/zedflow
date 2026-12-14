@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vite-plus/test';
 import { ConfigValidationError } from './errors.ts';
 import {
   authProfileMapSchema,
+  defaultCommandSchema,
   defineZedflowConfig,
   durableSettingsSchema,
   machineIdSchema,
@@ -14,12 +15,14 @@ describe('zedflow-config', () => {
   test('defineZedflowConfig returns the input config unchanged with full typing', () => {
     const machine = { id: 'custom-flow', transition: () => undefined };
     const config = defineZedflowConfig({
+      defaultCommand: ['tui', 'agent', '--ephemeral'],
       model: 'openai/gpt-5',
       thinking: 'medium',
       durable: { dir: '/tmp/runs', restartLimit: 3 },
       machines: { 'custom-flow': machine },
       machineConfigs: { 'custom-flow': { maxTurns: 8 } },
     });
+    expect(config.defaultCommand).toEqual(['tui', 'agent', '--ephemeral']);
     expect(config.model).toBe('openai/gpt-5');
     expect(config.machines?.['custom-flow']).toBe(machine);
     expect(config.machineConfigs?.['custom-flow']).toEqual({ maxTurns: 8 });
@@ -28,6 +31,7 @@ describe('zedflow-config', () => {
   test('parses an empty config without selecting any default model', () => {
     const parsed = parseZedflowConfig({});
     expect(parsed.model).toBeUndefined();
+    expect(parsed.defaultCommand).toBeUndefined();
     expect(parsed.durable).toBeUndefined();
     expect(parsed.machines).toBeUndefined();
     expect(parsed.machineConfigs).toBeUndefined();
@@ -89,6 +93,46 @@ describe('zedflow-config', () => {
     expect(() => durableSettingsSchema.parse({ restartLimit: 1.5 })).toThrow();
     expect(authProfileMapSchema.parse({ openai: 'prod' })).toEqual({ openai: 'prod' });
     expect(() => authProfileMapSchema.parse({ openai: '' })).toThrow();
+  });
+
+  test('parses defaultCommand as a frozen argv list without altering payload arguments', () => {
+    const argv = ['run', 'agent', '--prompt', '  keep whitespace  ', ''] as const;
+    const parsed = parseZedflowConfig({ defaultCommand: argv });
+    expect(parsed.defaultCommand).toEqual(argv);
+    expect(Object.isFrozen(parsed.defaultCommand)).toBe(true);
+    expect(defaultCommandSchema.parse(['tui', 'agent', '--ephemeral'])).toEqual([
+      'tui',
+      'agent',
+      '--ephemeral',
+    ]);
+  });
+
+  test('rejects invalid defaultCommand values without leaking offending tokens', () => {
+    const invalidCases: readonly unknown[] = [
+      [],
+      [42],
+      [''],
+      ['   '],
+      ['--json'],
+      ['-h'],
+      ['--secret-flag=supersecret'],
+      ['tui agent'],
+      [' tui'],
+      ['docs', 42],
+      'secret-shell-command',
+    ];
+    for (const candidate of invalidCases) {
+      let caught: unknown;
+      try {
+        parseZedflowConfig({ defaultCommand: candidate });
+      } catch (error: unknown) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(ConfigValidationError);
+      const message = (caught as ConfigValidationError).message;
+      expect(message).not.toContain('supersecret');
+      expect(message).not.toContain('secret-shell-command');
+    }
   });
 
   test('parses roots and rejects unknown fields, invalid machine ids, and non-object machine entries', () => {

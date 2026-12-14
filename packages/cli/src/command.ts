@@ -4,6 +4,7 @@ import { ScopePaths } from '@zf/config';
 import type { KitActors } from '@zf/kit';
 import { parseCliArgs, type ParsedCliArgs } from './args/parser.ts';
 import type { CliContext } from './commands/context.ts';
+import { loadLocalDefaultCommand } from './commands/default-command.ts';
 import { type CommandHandler, createCommandHandlers } from './commands/registry.ts';
 import { CliPresenter, type CommandWriter } from './output/presenter.ts';
 
@@ -67,6 +68,17 @@ const buildCollaborators = (
   ...(options.authInteraction !== undefined ? { authInteraction: options.authInteraction } : {}),
 });
 
+const hasJsonFlag = (args: readonly string[]): boolean => {
+  const endOfFlags = args.indexOf('--');
+  const flagSlice = endOfFlags === -1 ? args : args.slice(0, endOfFlags);
+  return flagSlice.includes('--json');
+};
+
+const lookupHandler = (
+  handlers: Readonly<Record<string, CommandHandler>>,
+  command: string,
+): CommandHandler | undefined => (Object.hasOwn(handlers, command) ? handlers[command] : undefined);
+
 export class Command {
   readonly #options: CommandOptions;
   readonly #handlers: Readonly<Record<string, CommandHandler>> = createCommandHandlers();
@@ -76,14 +88,27 @@ export class Command {
   }
 
   public async run(args: readonly string[]): Promise<number> {
+    let effectiveArgs = args;
     try {
-      const parsed = parseCliArgs(args);
+      effectiveArgs = await this.#resolveArgs(args);
+      const parsed = parseCliArgs(effectiveArgs);
       return await this.#dispatch(parsed);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
-      this.#createPresenter(args.includes('--json')).error(message);
+      this.#createPresenter(hasJsonFlag(effectiveArgs)).error(message);
       return 1;
     }
+  }
+
+  async #resolveArgs(args: readonly string[]): Promise<readonly string[]> {
+    if (args.length > 0) {
+      return args;
+    }
+    const defaultCommand = await loadLocalDefaultCommand({
+      ...(this.#options.cwd !== undefined ? { cwd: this.#options.cwd } : {}),
+      ...(this.#options.globalDir !== undefined ? { globalDir: this.#options.globalDir } : {}),
+    });
+    return defaultCommand ?? args;
   }
 
   async #dispatch(parsed: ParsedCliArgs): Promise<number> {
@@ -92,7 +117,7 @@ export class Command {
       presenter.text(USAGE_TEXT);
       return 0;
     }
-    const handler = routeClient(parsed) ?? this.#handlers[parsed.command];
+    const handler = routeClient(parsed) ?? lookupHandler(this.#handlers, parsed.command);
     if (handler === undefined) {
       presenter.error(`Unknown command: ${parsed.command}\n${USAGE_TEXT}`);
       return 1;

@@ -29,6 +29,7 @@ export {
 export type { ReplayPolicyValue, ToolReplayPolicy } from './schema/replay-policy.ts';
 export {
   authProfileMapSchema,
+  defaultCommandSchema,
   defineZedflowConfig,
   durableSettingsSchema,
   machineIdSchema,
@@ -40,6 +41,7 @@ export {
 } from './schema/zedflow-config.ts';
 export type {
   AuthProfileMap,
+  DefaultCommand,
   DurableSettings,
   DurableSettingsInput,
   ModelRef,

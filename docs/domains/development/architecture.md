@@ -47,6 +47,7 @@ Code retains credentials in scoped `auth.json` and custom provider models in sco
 ## CLI boundary
 
 Run `zf --help` to list commands.
+Set a [local default command](../clients/hosting.md#local-default-command) for bare `zf`.
 Use [the installed handbook](handbook.md) for the documentation that matches the CLI.
 
 The operator manages packages with pnpm and writes source directly.

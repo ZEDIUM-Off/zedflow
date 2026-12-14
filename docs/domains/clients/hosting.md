@@ -62,6 +62,22 @@ Resolve relative registrations from the global configuration directory.
 Use `zf roots list` for identifiers and `--root demo` to select one.
 The host opens a root on first access.
 
+## Local default command
+
+Set `defaultCommand` in `./zedflow.config.ts` inside a trusted directory to run bare `zf`:
+
+```ts [host]
+import { defineZedflowConfig } from '@zf/config';
+
+export default defineZedflowConfig({
+  defaultCommand: ['tui', 'agent', '--ephemeral'],
+});
+```
+
+Use `zf --help` or any explicit argument to bypass local default discovery.
+Code ignores `defaultCommand` in `~/.zedflow/zedflow.config.ts` and ancestor directories.
+Code strips `defaultCommand` from resolved machine options.
+
 ## Grant access
 
 Served endpoints default to reads, subscriptions and declared queries.

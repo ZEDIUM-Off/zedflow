@@ -272,3 +272,22 @@ test('keeps global root paths out of resolved machine input', () => {
   });
   expect(result.value).toEqual({ thinking: 'low' });
 });
+
+test('strips defaultCommand from resolved machine config and provenance', () => {
+  const globalConfig = parseZedflowConfig({
+    defaultCommand: ['docs', 'path'],
+    thinking: 'low',
+  });
+  const projectConfig = parseZedflowConfig({
+    defaultCommand: ['tui', 'agent', '--ephemeral'],
+    thinking: 'high',
+  });
+  const strictMachineSchema = z.object({ thinking: z.enum(['low', 'high']) }).strict();
+  const result = new ConfigResolver().resolve({
+    globalConfig,
+    projectConfig,
+    schema: strictMachineSchema,
+  });
+  expect(result.value).toEqual({ thinking: 'high' });
+  expect(result.provenance['defaultCommand']).toBeUndefined();
+});
