@@ -21,6 +21,11 @@ printf 'Decoy\n' > docs/index.md
 printf 'throw Error("Documentation must not load this file");\n' > zedflow.config.ts
 zf="$consumer/node_modules/.bin/zf"
 package=$(realpath "$consumer/node_modules/zedflow")
+for file in LICENSE NOTICE README.md; do
+  cmp "$root/$file" "$package/$file"
+done
+test "$(node -p 'require(process.argv[1]).license' "$package/package.json")" = Apache-2.0
+cmp "$root/docs/public/third-party-notices.txt" "$package/docs-site/third-party-notices.txt"
 test "$("$zf" docs path)" = "$package/docs"
 "$zf" docs | cmp - "$root/docs/index.md"
 "$zf" docs domains/product/terms/run/TERM.md | cmp - "$root/docs/domains/product/terms/run/TERM.md"

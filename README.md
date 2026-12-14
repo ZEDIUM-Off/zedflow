@@ -4,7 +4,7 @@
 
 **Build agent harnesses as TypeScript state machines.** Decide when a model gets a turn, what it can use, and what counts as success. Inspect and resume each run on your own host.
 
-[Quickstart](#quickstart) · [Philosophy](docs/domains/product/philosophy.md) · [Handbook](docs/index.md) · [Contributing](#contributing) · [License](#license)
+[Quickstart](#quickstart) · [Philosophy](docs/domains/product/philosophy.md) · [Handbook](docs/index.md) · [Contributing](#contributing) · [Apache-2.0](#license)
 
 ## Why Zedflow?
 
@@ -18,7 +18,7 @@ With Zedflow, you can put that decision in a transition, test it without a model
 
 ## Quickstart
 
-Use Bash, Node.js 24.16+ and pnpm 12.18+ ([requirements](package.json)). Start from a trusted checkout: machine files and configuration run as local code.
+This pre-release runs from source. Use Bash, Node.js 24.16+ and pnpm 12.18+ ([requirements](package.json)). Start from a trusted checkout: machine files and configuration run as local code.
 
 ```sh
 git clone https://github.com/ZEDIUM-Off/zedflow.git
@@ -78,10 +78,14 @@ Run `pnpm docs:dev` for the searchable site or `pnpm zf docs` for the local hand
 
 Start with a small machine that reproduces the behavior. Include the expected transition and the one you observed.
 Remove credentials and private data before sharing code or traces. Run `pnpm check` before proposing a change.
+Unless you explicitly state otherwise, you submit contributions under the [Apache License 2.0](LICENSE).
 See the [responsibility test](docs/domains/product/intent.md#responsibility-test) and [testing guide](docs/domains/development/qa-and-testing.md).
 
 Zedflow builds on [Pi](https://pi.dev/) for model access and terminal components, and on XState v6 for machines and actors.
 
 ## License
 
-This pre-release is source-available under [PolyForm Noncommercial 1.0.0](LICENSE). It does not grant commercial use.
+Zedflow is open source under the [Apache License 2.0](LICENSE). You can use it commercially, modify it and redistribute it under the license terms.
+
+The license covers Zedflow’s original code, documentation, examples and skills. Third-party components retain their own licenses. See [NOTICE](NOTICE).
+For older revisions, check the license shipped with that revision.

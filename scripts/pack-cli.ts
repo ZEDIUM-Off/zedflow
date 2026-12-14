@@ -66,6 +66,7 @@ const externals = (): Record<string, string> => {
 const installResources = (stage: string): void => {
   for (const file of globSync([
     'LICENSE',
+    'NOTICE',
     'README.md',
     'docs/public/zedflow-banner.svg',
     'examples/verify-sort.ts',
@@ -134,13 +135,16 @@ const stage = mkdtempSync(join(output, 'package-'));
 const bin = 'packages/cli/bin';
 const { sources, aliases } = entryPoints();
 const dependencies = externals();
-const { name, version } = readManifest('package.json');
+const { name, version, license } = manifest
+  .extend({ license: z.string().min(1) })
+  .parse(JSON.parse(readFileSync('package.json', 'utf8')));
 writeFileSync(
   join(stage, 'package.json'),
   JSON.stringify(
     {
       name,
       version,
+      license,
       private: true,
       type: 'module',
       bin: { zf: `${bin}/zf.mjs` },

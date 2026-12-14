@@ -1,7 +1,7 @@
 schema: 1
 scope: "@zf/machines"
 runtime: v24.16.0/linux/arm64
-inputsSha256: 3f7ab5adaf42dbe2c4d7f4fa28b9787572feb8fe71ff7a425dcc694d970e2862
+inputsSha256: 89557757f61064309080e26cd7a0ba0a4a026410120c228fd2e6e97def2a1208
 files[4]{path,sha256,result,passed}:
   "packages/machines/src/agent.unit.test.ts",a62cc93a5d5a8ce1334ac796f247004d53c2ed8627611ae96a64480e3dca54fd,passed,1
   "packages/machines/src/builtins.unit.test.ts",65e34622b234298189b9d78f3459a4341ee00605e22fa6ec1e9e776fd8b03e67,passed,4

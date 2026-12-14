@@ -1,7 +1,7 @@
 schema: 1
 scope: "@zf/cli"
 runtime: v24.16.0/linux/arm64
-inputsSha256: 9db05db865be6eb1f3fe16fa20d82536d286002198a0c8cd6b820b17cb06f98f
+inputsSha256: a34a778834871952f601c79555be110f841016e10eae4b52bbd639a280e28bad
 files[60]{path,sha256,result,passed}:
   "packages/cli/src/args/parser.unit.test.ts",1b755d45ce4d07f9e3b8904d88aac4ad8de2e8a1ec378d4e96846d902ce8a0c3,passed,6
   "packages/cli/src/client/local-auth.unit.test.ts",f43e8d51bf3758b24eda0ea8f826f778bd9f79266830364825190370f57f441f,passed,3
