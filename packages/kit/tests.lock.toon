@@ -1,7 +1,7 @@
 schema: 1
 scope: "@zf/kit"
 runtime: v24.16.0/linux/arm64
-inputsSha256: 26c25669e8625702847774300d9c9053c3e989fcc8a874111918cc0e2ec2f02f
+inputsSha256: 8033c211b9f8c690feda969e683dcb4dae86779c2f6b83ddb759963d77f56653
 files[50]{path,sha256,result,passed}:
   "packages/kit/src/actors/classify-call.unit.test.ts",782723be6f679ce2e493aed3e42bbebdbf9411f01b1d14f31feb3929d7257372,passed,3
   "packages/kit/src/actors/effect-policy.unit.test.ts",b7c5697cec66dc22252290bfa2ba6c1a099e54d058ccc5eff8591a0a296aa344,passed,5
@@ -11,19 +11,19 @@ files[50]{path,sha256,result,passed}:
   "packages/kit/src/actors/pi-classify-call.unit.test.ts",2943b69e102c7bae7106656fa4b3aaca54cd44d464a7127d13801f5bc3bc42c3,passed,7
   "packages/kit/src/actors/tool-call.unit.test.ts",0fd1dc17e0f9813bfd7e7749f438f4973a5b88ceb5cfabfd89f7f2159b0ed2ed,passed,5
   "packages/kit/src/actors/types.unit.test.ts",4685540ce56a87b65855e690610345fe27e11850ef8632faba9aabd7511396e5,passed,3
-  "packages/kit/src/clients/client-query.unit.test.ts",58c0979a289a09011820a7ba134a0ad9f5c8e1b3588c15e333f4ece654c45168,passed,1
+  "packages/kit/src/clients/client-query.unit.test.ts",69c3d66ac15716eeddbf2a515efd750ea55483f9251c7b6cf613ec29f00c0802,passed,1
   "packages/kit/src/clients/custom.unit.test.ts",f2ac7930894d439c9b6f3389fac36c3205089704cafa8d6119ce0bbfa3dfc3e0,passed,2
-  "packages/kit/src/clients/define.unit.test.ts",c784dd17f205799feece4d430f194940f3c26777bff4873232159cdcdebddc12,passed,6
+  "packages/kit/src/clients/define.unit.test.ts",faea89cd7122823f79f3cd54f6444c5036e8295737afacfbc6f12cac85471ea7,passed,6
   "packages/kit/src/clients/native.unit.test.ts",c41c0d6cc73777aeb16bf305a3c4758b78ee6604ae9be93a66b9d8b692dba090,passed,5
   "packages/kit/src/clients/subscribe.unit.test.ts",5763b2134dfe1296ddf1bba779977b636cb07d8e9f1432968b15dedf8307e446,passed,2
   "packages/kit/src/code/archive.unit.test.ts",0ce21b1a5c02fd6bd3b6e6662ac86197e83b3306d8774ab3360e37b2ac816bd5,passed,2
   "packages/kit/src/code/binding.unit.test.ts",d6d7b068efd0c79d018473a66b6f5a4cefc5330866b7219af3cecc29252d2495,passed,1
-  "packages/kit/src/code/client-module.unit.test.ts",9d6bd42670e2d616a2576378a17a666530a7813dcb66bbf3be92e919ac34f68f,passed,2
+  "packages/kit/src/code/client-module.unit.test.ts",15e5c34d76d3ea371ce8b0334e58096d8dc88c2b631156f9d9edee6b29df0603,passed,2
   "packages/kit/src/code/command.unit.test.ts",075a3e2f04569b7a08574ee7b928ddccaaf29a212179377e477898fb21b12385,passed,3
   "packages/kit/src/code/history.unit.test.ts",1a090921bb3d96fc8aff71c94a8db663b2ce2571ae6a8817fa6cdc91179866ce,passed,2
   "packages/kit/src/code/storage.unit.test.ts",1ec0977fe7aa799573fdf01ed1eb91337b434b6e7faf3570aa7e993b2ba56c00,passed,3
   "packages/kit/src/code/workspace.unit.test.ts",c7fb7c50574dcb050074133a0444fccc9c4871f93cd112516b4d4e7c6a517d69,passed,3
-  "packages/kit/src/handbook.unit.test.ts",183a35581cb492a41d9d18b6337bb99bb987ec42720564d59f03ca51b522f8dc,passed,10
+  "packages/kit/src/handbook.unit.test.ts",e5efe28fd607eb354772ab1959f4f29810a0eef3f5e5ae5e622af0c1224aabc8,passed,10
   "packages/kit/src/inspect/activity.unit.test.ts",547873d4727f4c3aec2c75cd0540f633ba8c56e3e275fe705deb0a6f67be119b,passed,1
   "packages/kit/src/paradigm/bind-kit-actors.unit.test.ts",e74757eef56ecc9c4ba97443577df1e2302ee53223b551f8078eaebc280f4d8c,passed,3
   "packages/kit/src/paradigm/kit-services.unit.test.ts",0b27dc13942635350aa14dff527088f4e11816f56a3dbcc430a63ef641aeed90,passed,2
@@ -49,7 +49,7 @@ files[50]{path,sha256,result,passed}:
   "packages/kit/src/testing/scripted-model-caller.unit.test.ts",bc761d4d8d342153bec90e8d69f984d3396c42422d68741977b055a9616d25de,passed,1
   "packages/kit/src/testing/scripted-tool-executor.unit.test.ts",7b37f14599c731148f018ceace17a4a98462f5f04bf4b324477e06125ce378ea,passed,4
   "packages/kit/tests/store.test.ts",4e3e0c369fc53a6dd1b7d8a2a1e7e68dd9e68bbec8820b544a0728e3ed2c6212,passed,3
-  "packages/kit/tests/workflows/client-module.test.ts",cc08e0e6da2b53a5f0167ea8818befb056cc701b1e35d07386375dfe6de68d3c,passed,2
+  "packages/kit/tests/workflows/client-module.test.ts",ca0bea8913f0d01318e50d3ba230597af428daad9ad9dea80b0f48bb3103eebc,passed,2
   "packages/kit/tests/workflows/code-call.test.ts",192612972b5c9d59fbec0c7f38f30527c00ce447367a9c97fb6bbc05bcc32731,passed,9
   "packages/kit/tests/workflows/code-workspace.test.ts",e69584c362c3327f21ab270909d389bf2b2a7b9249257f70765b253ddf16631f,passed,12
   "packages/kit/tests/workflows/kit-workflows.test.ts",0138603a597345b29232c8d4e4efe41e46aec31738f822ddb6ddce0d5550f900,passed,2

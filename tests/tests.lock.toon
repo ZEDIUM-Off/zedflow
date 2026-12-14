@@ -1,7 +1,7 @@
 schema: 1
 scope: "tests"
 runtime: v24.16.0/linux/arm64
-inputsSha256: 324fa5644a48a0f70985e328c6d6b178f03a970e737e1ea970f580e691899446
+inputsSha256: ee8dc9b6f7f8ce50afe67c2263462e7c5f55cad047d238e8dfb9f66fe35ce232
 files[15]{path,sha256,result,passed}:
   "tests/quality/workflows/dependency-direction.test.ts",2b6faa2d6c373dd09c56e278aff6ff327c641c5cc719c2cb357191d4473e8d53,passed,1
   "tests/quality/workflows/function-value-limits.test.ts",94418d8ed97b26cd95707fa0b5302c412937e7f208754b0e1c8e7d203d95ba53,passed,47
@@ -16,5 +16,5 @@ files[15]{path,sha256,result,passed}:
   "tests/workflows/model-selection.test.ts",d55cf4b8444d4431e5944730af2f295fb8a85d3e6e4270f373451b7b0a51be3e,passed,9
   "tests/workflows/store-process.test.ts",2418654f91fc8e18a504453bf5329d688d313b03b5d0edb660e7b1ba964c2840,passed,1
   "tests/workflows/store.test.ts",c89478af347fb24cafdfaf7de67752ead36a91d8fd8d20d0088708d367dd68f0,passed,2
-  "tests/workflows/tui-auth-models.test.ts",e94d77ea3227e4744e69d3ae0cb1ed506abf641f313a954cbd8eff8c80d9c2a7,passed,3
+  "tests/workflows/tui-auth-models.test.ts",952f6f4ea7fe0103a2946f41decd8c934805163ab6ee3320e908d773684867cf,passed,3
   "tests/workflows/v2-stack.test.ts",075b9246a4a437105488296b208f2569b3dc948ba99c27d2a854770e28c9dfed,passed,9
