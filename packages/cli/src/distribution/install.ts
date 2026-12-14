@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, realpathSync, rmSync, renameSync } from 'node:
 import { join } from 'node:path';
 import { z } from 'zod';
 import { distribution, readJson, type Distribution } from './manifest.ts';
-import type { Registry } from './registry.ts';
+import { installHome, type Registry } from './registry.ts';
 import type { Archive } from './releases.ts';
 import { channelOf, compare } from './versions.ts';
 
@@ -17,8 +17,13 @@ const checkEngines = (pnpm: string, engines: Distribution['engines']): void => {
   }
 };
 
+const packageManager = (): string => {
+  const privatePnpm = join(installHome(), 'tools/pnpm');
+  return existsSync(privatePnpm) ? privatePnpm : 'pnpm';
+};
+
 export const prerequisites = (cwd: string): string => {
-  const pnpm = execFileSync('pnpm', ['--version'], { cwd, encoding: 'utf8' }).trim();
+  const pnpm = execFileSync(packageManager(), ['--version'], { cwd, encoding: 'utf8' }).trim();
   checkEngines(pnpm, { node: '>=24.16.0', pnpm: '>=12.18.0' });
   return pnpm;
 };
@@ -42,7 +47,7 @@ const unpack = (stage: string, archive: Archive): Distribution => {
   const info = checkPackage(stage, archive, pnpm);
   renameSync(join(stage, 'distribution-lock.yaml'), join(stage, 'pnpm-lock.yaml'));
   execFileSync(
-    'pnpm',
+    packageManager(),
     ['--ignore-workspace', 'install', '--frozen-lockfile', '--ignore-scripts', '--ignore-pnpmfile'],
     {
       cwd: stage,

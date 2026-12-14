@@ -6,17 +6,14 @@
 
 ### Install and update
 
-Download `zf.mjs` from this GitHub Release. Verify its SHA-256 digest against the GitHub asset metadata before execution.
-Use GNU tar, Node.js 24.16+ and pnpm 12.18+ on Linux.
+On Linux x64 or ARM64, use Node.js 24.16+, curl and GNU tar.
 
 ```sh
-node zf.mjs setup
-export PATH="${ZF_INSTALL_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/zedflow}/bin:$PATH"
-zf install 0.3.0
-zf use 0.3.0
-zf version --packages
-zf docs
+curl -fsSL https://github.com/ZEDIUM-Off/zedflow/releases/download/v0.3.0/install.sh | sh
 ```
+
+Setup installs a private pnpm and adds `~/.local/bin` to your Bash or Zsh profile if needed.
+Open a new terminal and run `zf version --packages` or `zf docs`.
 
 The launcher installs private Zedflow archives side by side. pnpm installs locked external dependencies. No global npm package is required.
 Use `zf update --check` to inspect the active channel. Use `zf rollback` to switch back without restoring project data.

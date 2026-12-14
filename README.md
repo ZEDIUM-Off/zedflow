@@ -4,7 +4,20 @@
 
 **Build agent harnesses as TypeScript state machines.** Decide when a model gets a turn, what it can use, and what counts as success. Inspect and resume each run on your own host.
 
-[Quickstart](#quickstart) · [Philosophy](docs/domains/product/philosophy.md) · [Handbook](docs/index.md) · [Contributing](#contributing) · [Apache-2.0](#license)
+[Install](#install) · [Quickstart](#quickstart) · [Philosophy](docs/domains/product/philosophy.md) · [Handbook](docs/index.md) · [Contributing](#contributing) · [Apache-2.0](#license)
+
+## Install
+
+On Linux (x64 or ARM64), use Node.js 24.16+, curl and GNU tar. No Git checkout, global pnpm or sudo required.
+
+```sh
+curl -fsSL https://github.com/ZEDIUM-Off/zedflow/releases/latest/download/install.sh | sh
+```
+
+The installer downloads a private pnpm, verifies the release files and activates Zedflow. It adds `~/.local/bin` to your Bash or Zsh profile if needed.
+Open a new terminal and run `zf docs`, or try `~/.local/bin/zf --version` immediately.
+
+[Inspect the installer](https://github.com/ZEDIUM-Off/zedflow/releases/latest/download/install.sh) · [Manage versions and updates](docs/domains/development/installation.md)
 
 ## Why Zedflow?
 
@@ -18,7 +31,15 @@ With Zedflow, you can put that decision in a transition, test it without a model
 
 ## Quickstart
 
-Choose the [managed CLI](docs/domains/development/installation.md) for release archives or run from source. Use Bash, Node.js 24.16+ and pnpm 12.18+ ([requirements](package.json)). Start from a trusted checkout: machine files and configuration run as local code.
+Try the bundled example in an empty directory. Machine files and configuration run as local code.
+
+```sh
+cp "$(zf docs path)/../examples/verify-sort.ts" .
+zf run ./verify-sort.ts
+```
+
+<details>
+<summary>Run from source instead (requires Git, Bash and pnpm 12.18+)</summary>
 
 ```sh
 git clone https://github.com/ZEDIUM-Off/zedflow.git
@@ -26,6 +47,8 @@ cd zedflow
 bash scripts/install.sh
 pnpm zf run ./examples/verify-sort.ts
 ```
+
+</details>
 
 [The example](examples/verify-sort.ts) uses a fixed program in place of a model suggestion. It runs real TypeScript through `codeCall` without a provider or API key.
 
@@ -37,8 +60,8 @@ state: "verified"
 Now replace `.sort((a, b) => a - b)` with `.sort()` in the example. Run it again:
 
 ```sh
-pnpm zf run ./examples/verify-sort.ts
-pnpm zf runs list
+zf run ./verify-sort.ts
+zf runs list
 ```
 
 JavaScript sorts the numbers as strings by default. The program returns `[10, 2, 2]` instead of `[2, 2, 10]`.
@@ -71,7 +94,7 @@ A live model needs a configured provider. Only grant access to files you can sha
 | Test a workflow with scripted model responses | [Machine fakes](docs/domains/development/qa-and-testing.md#machine-fakes) |
 | Connect two terminals to the same run | [Counter](docs/domains/clients/authoring.md) → [Host and clients](docs/domains/clients/operations.md) |
 
-Run `pnpm docs:dev` for the searchable site or `pnpm zf docs` for the local handbook.
+Run `zf docs --open` for the searchable site or `zf docs` for the local handbook.
 [Agents can read the same pages](docs/domains/development/handbook.md) through the installed skills.
 
 ## Contributing

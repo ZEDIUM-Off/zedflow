@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { checksum, installer } from './installer.ts';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { build } from 'esbuild';
@@ -17,7 +17,7 @@ export const writeManifest = (stage: string): Distribution => {
 
 export const releaseAssets = async (output: string, info: Distribution): Promise<void> => {
   const base = `zedflow-${info.version}`;
-  const files = [`${base}.tgz`, `${base}.manifest.json`, 'zf.mjs'];
+  const files = [`${base}.tgz`, `${base}.manifest.json`, 'zf.mjs', 'install.sh'];
   writeFileSync(join(output, `${base}.manifest.json`), JSON.stringify(info, null, 2) + '\n');
   await build({
     entryPoints: ['packages/cli/bin/launcher.ts'],
@@ -32,12 +32,8 @@ ${['NOTICE', 'LICENSE', 'packages/cli/node_modules/zod/LICENSE'].map((path) => r
     platform: 'node',
     target: 'node24',
   });
-  const checks = files.map(
-    (file) =>
-      `${createHash('sha256')
-        .update(readFileSync(join(output, file)))
-        .digest('hex')}  ${file}\n`,
-  );
+  installer(output, info.version);
+  const checks = files.map((file) => `${checksum(join(output, file))}  ${file}\n`);
   writeFileSync(join(output, 'SHA256SUMS'), checks.join(''));
 };
 

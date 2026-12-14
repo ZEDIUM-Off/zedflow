@@ -27,7 +27,7 @@ Require separate operator approval for promotion, tagging, pushes, drafts on Git
 8. Regenerate [test attestations](../../qa-and-testing.md#attestations) and commit the reviewed inputs.
 9. Run `pnpm release:check` from a clean checkout. Inspect the local draft and checksums under `.artifacts/cli/`.
 10. After approval, tag the qualified commit with an annotated `v<version>` tag. Push only approved refs.
-11. Use `gh release create --verify-tag --draft` with that tag, notes, archive, manifest, launcher and `SHA256SUMS`.
+11. Use `gh release create --verify-tag --draft` with that tag, notes, archive, manifest, launcher, `install.sh` and `SHA256SUMS`.
 12. Mark `dev` and `preview` builds as prereleases. Inspect GitHub asset digests before requesting publication approval.
 
 Use [SemVer](https://semver.org/) without `v` in manifests and on the wire.
