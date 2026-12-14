@@ -1,3 +1,4 @@
+import { distributionCommand } from './distribution/version-command.ts';
 import { routeClient } from './commands/routes.ts';
 import type { AuthInteraction } from '@zf/ai';
 import { ScopePaths } from '@zf/config';
@@ -24,6 +25,8 @@ const USAGE_TEXT = [
   'Usage: zf <run|runs|config|auth|models|machines|docs|roots|serve|tui> [options]',
   '',
   'Commands:',
+  '  version   Show the distribution, ZCP and optional --packages (short: --version)',
+  '  install, versions, use, update, rollback, uninstall, doctor   Manage Zedflow (zf versions --help)',
   '  docs      Read, locate (docs path), or browse (docs [page.md] --open) the installed handbook',
   '  run       Run or resume a durable state machine',
   '  runs      List, inspect, or read code and traces for durable runs',
@@ -90,6 +93,10 @@ export class Command {
   public async run(args: readonly string[]): Promise<number> {
     let effectiveArgs = args;
     try {
+      const status = await distributionCommand(args, this.#createPresenter(hasJsonFlag(args)));
+      if (status !== undefined) {
+        return status;
+      }
       effectiveArgs = await this.#resolveArgs(args);
       const parsed = parseCliArgs(effectiveArgs);
       return await this.#dispatch(parsed);

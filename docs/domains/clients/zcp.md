@@ -4,7 +4,7 @@ description: Read when implementing an external client or testing a connection w
 
 # Connect over the wire
 
-[ZCP](terms/zcp/TERM.md) version `2` uses a [JSON-RPC 2.0](https://www.jsonrpc.org/specification) profile.
+[ZCP](terms/zcp/TERM.md) version `0.2.0` uses a [JSON-RPC 2.0](https://www.jsonrpc.org/specification) profile.
 Write one UTF-8 JSON object per line.
 Reserve standard output for protocol frames when using standard input and output.
 Use a distinct string or nonnegative integer `id` per outstanding request.
@@ -19,10 +19,12 @@ Send `initialize` once.
 Wait for the result before discovery.
 
 ```json
-{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2"}}
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"0.2.0"}}
 ```
 
-Version `2` replaces version `1` `projects/list` and `projectId` with `roots/list` and `rootId`, and rejects `protocolVersion: "1"`.
+Send the exact ZCP semantic version, without a `v` prefix.
+Hosts reject the old `"2"` and `"1"` strings.
+Replace `projects/list` and `projectId` with `roots/list` and `rootId`.
 Match responses by `id`.
 Read `result.protocolVersion` and `result.capabilities`.
 Check `start`, `resume`, `check`, `send` and `query` before calling the corresponding optional methods.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { isMethod, notification, request, requests, results } from './protocol.ts';
 
-describe('ZCP v2 JSON-RPC profile', () => {
+describe('ZCP 0.2.0 JSON-RPC profile', () => {
   it.each(['constructor', '__proto__', 'toString', 'eval', 'run/delete', 'projects/list'])(
     'does not expose JS or unregistered method %s',
     (method) => {
@@ -18,19 +18,19 @@ describe('ZCP v2 JSON-RPC profile', () => {
     const { id: _id, ...clientNotification } = valid;
     expect(request.safeParse(clientNotification).success).toBe(false);
   });
-  it('requires exact version 2 and negotiates only registered capabilities', () => {
-    expect(requests.initialize.safeParse({ protocolVersion: '2' }).success).toBe(true);
+  it('requires exact version 0.2.0 and negotiates only registered capabilities', () => {
+    expect(requests.initialize.safeParse({ protocolVersion: '0.2.0' }).success).toBe(true);
     expect(requests.initialize.safeParse({ protocolVersion: '1' }).success).toBe(false);
-    expect(requests.initialize.safeParse({ protocolVersion: '3' }).success).toBe(false);
+    expect(requests.initialize.safeParse({ protocolVersion: '2' }).success).toBe(false);
     expect(
-      results.initialize.safeParse({ protocolVersion: '2', capabilities: ['send', 'query'] })
+      results.initialize.safeParse({ protocolVersion: '0.2.0', capabilities: ['send', 'query'] })
         .success,
     ).toBe(true);
     expect(
       results.initialize.safeParse({ protocolVersion: '1', capabilities: ['send'] }).success,
     ).toBe(false);
     expect(
-      results.initialize.safeParse({ protocolVersion: '2', capabilities: ['eval'] }).success,
+      results.initialize.safeParse({ protocolVersion: '0.2.0', capabilities: ['eval'] }).success,
     ).toBe(false);
   });
   it('rejects legacy projectId, arbitrary paths, code and unbounded list parameters', () => {

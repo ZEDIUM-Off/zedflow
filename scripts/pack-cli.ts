@@ -1,3 +1,4 @@
+import { writeManifest, releaseAssets, refreshLock } from './distribution.ts';
 import { execFileSync } from 'node:child_process';
 import {
   copyFileSync,
@@ -132,6 +133,7 @@ const installDocsSite = (stage: string): void => {
 const output = resolve('.artifacts/cli');
 mkdirSync(output, { recursive: true });
 const stage = mkdtempSync(join(output, 'package-'));
+const info = writeManifest(stage);
 const bin = 'packages/cli/bin';
 const { sources, aliases } = entryPoints();
 const dependencies = externals();
@@ -146,6 +148,7 @@ writeFileSync(
       version,
       license,
       private: true,
+      engines: info.engines,
       type: 'module',
       bin: { zf: `${bin}/zf.mjs` },
       dependencies,
@@ -154,6 +157,11 @@ writeFileSync(
     2,
   ),
 );
+if (process.argv[2] === '--refresh-lock') {
+  refreshLock(stage);
+  process.exit(0);
+}
+copyFileSync('scripts/distribution/pnpm-lock.yaml', join(stage, 'distribution-lock.yaml'));
 installResources(stage);
 installDocsSite(stage);
 await build({
@@ -172,3 +180,4 @@ execFileSync('pnpm', ['--ignore-workspace', 'pack', '--pack-destination', output
   cwd: stage,
   stdio: 'inherit',
 });
+await releaseAssets(output, info);

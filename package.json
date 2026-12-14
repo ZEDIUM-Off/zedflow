@@ -1,6 +1,6 @@
 {
   "name": "zedflow",
-  "version": "0.0.0",
+  "version": "0.3.0",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -25,6 +25,12 @@
     "docs:preview": "vitepress preview docs",
     "docs:verify": "python3 -I scripts/docs/examples.py && pnpm pack:cli && bash scripts/docs/verify.sh",
     "docs:check": "python3 -I scripts/docs/check.py",
+    "release:lock": "node scripts/pack-cli.ts --refresh-lock",
+    "release:plan": "node scripts/release.ts plan",
+    "release:prepare": "node scripts/release.ts prepare",
+    "release:pack": "pnpm pack:cli",
+    "release:check": "pnpm check && pnpm test:pyramid && pnpm release:draft",
+    "release:draft": "node scripts/release.ts draft",
     "pack:cli": "pnpm docs:check && pnpm docs:build && node scripts/pack-cli.ts"
   },
   "dependencies": {

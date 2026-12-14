@@ -18,7 +18,7 @@ With Zedflow, you can put that decision in a transition, test it without a model
 
 ## Quickstart
 
-This pre-release runs from source. Use Bash, Node.js 24.16+ and pnpm 12.18+ ([requirements](package.json)). Start from a trusted checkout: machine files and configuration run as local code.
+Choose the [managed CLI](docs/domains/development/installation.md) for release archives or run from source. Use Bash, Node.js 24.16+ and pnpm 12.18+ ([requirements](package.json)). Start from a trusted checkout: machine files and configuration run as local code.
 
 ```sh
 git clone https://github.com/ZEDIUM-Off/zedflow.git

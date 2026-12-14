@@ -1,8 +1,8 @@
 schema: 1
 scope: "@zf/cli"
 runtime: v24.16.0/linux/arm64
-inputsSha256: a34a778834871952f601c79555be110f841016e10eae4b52bbd639a280e28bad
-files[60]{path,sha256,result,passed}:
+inputsSha256: 5e030a8d22a182797947fcb9ea1121f8d7c1276ea69dc3756cd6b5218925886a
+files[69]{path,sha256,result,passed}:
   "packages/cli/src/args/parser.unit.test.ts",1b755d45ce4d07f9e3b8904d88aac4ad8de2e8a1ec378d4e96846d902ce8a0c3,passed,6
   "packages/cli/src/client/local-auth.unit.test.ts",f43e8d51bf3758b24eda0ea8f826f778bd9f79266830364825190370f57f441f,passed,3
   "packages/cli/src/client/model-menu.unit.test.ts",119dada75a56af42ad1828aa2a2734980e6f4f0e7cb6f5606198b3ab936ea2bb,passed,4
@@ -42,6 +42,15 @@ files[60]{path,sha256,result,passed}:
   "packages/cli/src/commands/runtime-machine.unit.test.ts",b56f7b19bedd245e0d8637f64d7939d8258bf83d608b71988310222347f2856a,passed,1
   "packages/cli/src/discovery/catalog.unit.test.ts",4b141470c3ffa4e806f2dd3f660ef702b2284c4f08dba2f9ab056dd936fff739,passed,4
   "packages/cli/src/discovery/fingerprint.unit.test.ts",acba4521294262c917e51ef0e503718e4542e916384b4064540ae2d1f586aefc,passed,1
+  "packages/cli/src/distribution/display.unit.test.ts",c3018b6b10b015213ef64e89c8ade2102b1ee86753a99c5d837b5f5cc4dfb273,passed,1
+  "packages/cli/src/distribution/install.unit.test.ts",7ee47d07bb4fd3ab754211dca9110db251c1c74c7f2b02f54759162c0fe24636,passed,1
+  "packages/cli/src/distribution/maintenance.unit.test.ts",a918ca443f478ef0dbfddf7f2c56254c04f218ceb749132fe77b82204216dd0f,passed,1
+  "packages/cli/src/distribution/manager.unit.test.ts",791c27b5cf892c02a3920427c0934bbe04cca31f3a8ac6e74d921a965b50b24c,passed,1
+  "packages/cli/src/distribution/manifest.unit.test.ts",b808238c22d07efc9feed274bea332e4683e21ef518dcd2a7217f6dc03b7a3ec,passed,1
+  "packages/cli/src/distribution/registry.unit.test.ts",9501fca06d64f59576e75f93431b0aae3a750d58cc50313f5111221ffd036515,passed,2
+  "packages/cli/src/distribution/releases.unit.test.ts",b1dd3f9a9d861384a8bf663d1a6d3c8d63a0bca2095b71101a817f3956eb798a,passed,2
+  "packages/cli/src/distribution/version-command.unit.test.ts",19dc08b0d627819b8043a5ad333ac5c6fa797d553894593a552d71a22e822241,passed,1
+  "packages/cli/src/distribution/versions.unit.test.ts",47fd05867cbe57c02334a9bba62e05e5c2f16427368f4b4ef9ae11e3951dd5e6,passed,9
   "packages/cli/src/graph/extract.unit.test.ts",420c0fb8ec3f4e29adf02bf02a21e5cc2f82142993eb24a869cfd255ec6b1194,passed,4
   "packages/cli/src/graph/renderers.unit.test.ts",e2a624281cc8d1b80aa2a1f61cd57c979c50f9b41b49c0bf793c7a288cfbd8b5,passed,1
   "packages/cli/src/graph/simulate.unit.test.ts",b25178300e1270e3d5f7b5ed6c7b09b816f259b22df8803c25b4a30cc919db5a,passed,2

@@ -41,3 +41,4 @@ done
 
 # From outside the checkout, a coding agent follows an installed route without loading the project.
 python3 -I "$root/scripts/docs/installed.py" "$zf" "$package"
+(cd "$root" && python3 -I scripts/docs/distribution.py)

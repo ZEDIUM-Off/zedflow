@@ -1,20 +1,20 @@
 schema: 1
 scope: "@zf/server"
 runtime: v24.16.0/linux/arm64
-inputsSha256: 3d18741a484d369886d2c5ee68d65655db6576ee410373780ef8a542f5d97898
+inputsSha256: 30292bc0922a0669f8bff54ed55bab70e15190d0c62d670fe14d78a7c16f950f
 files[15]{path,sha256,result,passed}:
   "packages/server/src/host-calls.unit.test.ts",674e6704d3ff5cf36a01805867571c5d3ccbbabe1d0d89b9d2ffa524a48ea70b,passed,8
   "packages/server/src/line-reader.unit.test.ts",e41eacba7894ebb28e562dbe3e6ce38fd2eecf856998234e23d4684a6dd93442,passed,3
   "packages/server/src/options.unit.test.ts",a8fe065432401bf29b673fb978fbca5cad53a5d86d4467c09948dd72556a57b2,passed,14
-  "packages/server/src/protocol.unit.test.ts",cbc6ca935c05a3675f6372573978e9ada5c7da52358ab3b04348aa34320341c5,passed,10
+  "packages/server/src/protocol.unit.test.ts",0a90b006765167066c721548ab4e69fcaecc9ee17b7e15a9593cdbd9e4b019fe,passed,10
   "packages/server/src/remote-requests.unit.test.ts",5893d5af5d53214357a4e2da4cbefb22ea2e1e400461b1a32d4905651f53b496,passed,8
   "packages/server/src/remote-subscriptions.unit.test.ts",9d12900e5b3d3886844174df8e9c4d91f4947621fa9368ee8c23e7dcea37ac80,passed,8
   "packages/server/src/request-budget.unit.test.ts",3fabf04b9935898c2c64f679e9aea7ec2a126dba715631603ca56d50412c9983,passed,1
   "packages/server/src/subscription-cursor.unit.test.ts",e8dd4f960519e8dcb82249a3d403c24ef70b62321bb23015cfb8d52da70b1fe9,passed,13
   "packages/server/src/values.unit.test.ts",7cda58bf95d0dba0f1371bb791a22dd96195dea03e21cd3ce2c46c7584e389c6,passed,21
   "packages/server/src/wire.unit.test.ts",b963f52ef492a197abe3626bb9be3abe1bb17d79fdad3b75c0796d5ce8abdb59,passed,11
-  "packages/server/tests/bounds.test.ts",a3891681346643bd888daf9a6ec157af3d21453dec579676e77c870ee9e9e8c2,passed,12
+  "packages/server/tests/bounds.test.ts",2accf265e840655819acc07ba834724f7ede05eab31bf26b8011bc0c1bb76b03,passed,12
   "packages/server/tests/peer-budget.test.ts",eb626a67bc1dd438a99b7993c9e2d8b48a33d8249fe37f958722d2952a317228,passed,2
-  "packages/server/tests/result-bounds.test.ts",c2af0da6e66e3821c64e0f263bb47c7427b766c69d47f9bf7179230bfaf2ef56,passed,5
+  "packages/server/tests/result-bounds.test.ts",87319f753e9aa8088f659c7ab080026ca3966cfe68c795c1c160315c641f98ca,passed,5
   "packages/server/tests/unix.test.ts",0d529ff6c387ba821cc946d87c33251bdd418a7bbe15186d9ecaa82328286638,passed,7
-  "packages/server/tests/zcp.test.ts",8fd605d597afb04d452a3fb6c7eeffa6f5b819a80a470b2f7801894ec2fda862,passed,24
+  "packages/server/tests/zcp.test.ts",f6ee002239cb746acb69b8b0dff447b70cbfd364de9d2b369588dcac615eb1aa,passed,24

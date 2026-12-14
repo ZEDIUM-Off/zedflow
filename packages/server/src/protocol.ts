@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import * as dto from './values.ts';
 
-export const PROTOCOL_VERSION = '2';
+export const PROTOCOL_VERSION = '0.2.0';
 export const optionalMethods = ['query', 'check', 'send', 'start', 'resume'] as const;
 export const capability = z.enum(optionalMethods);
 export const capabilities = z.array(capability).max(optionalMethods.length);

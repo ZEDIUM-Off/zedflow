@@ -4,7 +4,7 @@ import { connectRun } from '@zf/client';
 import { createFakeHost, publish, snapshot, target } from './support/fake-host.ts';
 import { openPair, openRaw } from './support/transport.ts';
 
-const initialize = { protocolVersion: '2' };
+const initialize = { protocolVersion: '0.2.0' };
 
 describe('ZCP public stream client and scoped host', () => {
   it('negotiates and calls every public operation without exposing host internals', async () => {
@@ -149,7 +149,7 @@ describe('ZCP public stream client and scoped host', () => {
 });
 
 describe('ZCP request validation and safe errors', () => {
-  it('requires version 2 negotiation and rejects v1 before invoking the host', async () => {
+  it('requires version 0.2.0 negotiation and rejects v1 before invoking the host', async () => {
     const { host, state } = createFakeHost();
     const peer = openRaw(host);
     try {
@@ -160,7 +160,10 @@ describe('ZCP request validation and safe errors', () => {
       peer.send('initialize', { protocolVersion: '999' });
       expect(await peer.next()).toMatchObject({ error: { code: -32602 } });
       peer.send('initialize', initialize, 'hello');
-      expect(await peer.next()).toMatchObject({ id: 'hello', result: { protocolVersion: '2' } });
+      expect(await peer.next()).toMatchObject({
+        id: 'hello',
+        result: { protocolVersion: '0.2.0' },
+      });
       peer.send('initialize', initialize);
       expect(await peer.next()).toMatchObject({ error: { code: -32600 } });
       expect(state.calls).toEqual([]);

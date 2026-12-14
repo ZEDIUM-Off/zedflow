@@ -11,7 +11,7 @@ describe('bounded host results', () => {
     const fake = createFakeHost();
     const raw = openRaw({ ...fake.host, read: async () => oversized() }, { maxFrameBytes: 512 });
     try {
-      raw.send('initialize', { protocolVersion: '2' });
+      raw.send('initialize', { protocolVersion: '0.2.0' });
       await raw.next();
       raw.send('run/subscribe', { ...target, subscriptionId: 'live' });
       expect(await raw.next()).toMatchObject({ method: 'run/update' });
@@ -97,7 +97,7 @@ describe('bounded host results', () => {
       { maxFrameBytes: 512, maxPending: 2, maxSubscriptions: 1 },
     );
     try {
-      raw.send('initialize', { protocolVersion: '2' });
+      raw.send('initialize', { protocolVersion: '0.2.0' });
       await raw.next();
       raw.send('run/subscribe', { ...target, subscriptionId: 'reused' }, 2);
       raw.send('run/subscribe', { ...target, subscriptionId: 'reused' }, 3);

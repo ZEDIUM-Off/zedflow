@@ -1,4 +1,4 @@
-"""Independent ZCP v2 consumer: Python standard library only, no TS protocol helpers."""
+"""Independent ZCP 0.2.0 consumer: Python standard library only, no TS protocol helpers."""
 import json
 import socket
 import subprocess
@@ -42,8 +42,8 @@ def call(method, params):
 
 try:
     assert call('initialize', {'protocolVersion': '1'})['error']['code'] == -32602
-    hello = call('initialize', {'protocolVersion': '2'})['result']
-    assert hello['protocolVersion'] == '2'
+    hello = call('initialize', {'protocolVersion': '0.2.0'})['result']
+    assert hello['protocolVersion'] == '0.2.0'
     assert set(hello['capabilities']) == {'query', 'check', 'send', 'start', 'resume'}
     assert call('projects/list', {})['error']['code'] == -32601
     assert call('roots/list', {})['result'] == [{'id': 'root', 'name': 'Scoped fake'}]

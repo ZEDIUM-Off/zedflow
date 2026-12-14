@@ -127,7 +127,8 @@ def call(method, **params):
 
 with subprocess.Popen([zf, 'serve', 'demo', '--global-dir', 'home', '--allow-start', '--structure'],
                       text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as server:
-    hello = call('initialize', protocolVersion='2')
+    hello = call('initialize', protocolVersion='0.2.0')
+    assert hello['protocolVersion'] == '0.2.0'
     assert set(hello['capabilities']) == {'query', 'start'}
     root = call('roots/list')[0]['id']
     machine = next(m for m in call('machines/list', rootId=root) if m['id'] == 'agent')
