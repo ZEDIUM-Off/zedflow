@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 import { chmodSync, copyFileSync, constants, mkdirSync, symlinkSync, unlinkSync } from 'node:fs';
-import { display } from '../src/distribution/display.ts';
 import { join } from 'node:path';
-import { manage, manages } from '../src/distribution/manager.ts';
-import { installHome, Registry } from '../src/distribution/registry.ts';
+import { display, manage, manages } from '../src/cli.ts';
+import { installHome, Registry } from '../src/registry.ts';
 
 const setup = (): void => {
   const bin = join(installHome(), 'bin');

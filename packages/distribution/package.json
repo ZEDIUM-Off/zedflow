@@ -1,0 +1,21 @@
+{
+  "name": "@zf/distribution",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./cli": "./src/cli.ts"
+  },
+  "scripts": {
+    "test": "cd ../.. && vp test run packages/distribution/",
+    "test:unit": "cd ../.. && vp test run packages/distribution/src/",
+    "test:business": "cd ../.. && vp test run packages/distribution/tests/",
+    "test:attest": "cd ../.. && python3 scripts/testing/attest.py distribution",
+    "test:attested": "cd ../.. && python3 scripts/testing/attest.py distribution --check"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}

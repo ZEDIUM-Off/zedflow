@@ -1,3 +1,4 @@
+import { build } from 'esbuild';
 import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -6,6 +7,7 @@ import { expect, test } from 'vite-plus/test';
 const expectedPackageDependencies: Record<string, readonly string[]> = {
   // Layer 1 (zero XState)
   client: [],
+  distribution: ['zod'],
   server: ['@zf/client', 'zod'],
   tui: ['@zf/client', '@earendil-works/pi-coding-agent', '@earendil-works/pi-tui'],
   config: ['zod'],
@@ -35,6 +37,7 @@ const expectedPackageDependencies: Record<string, readonly string[]> = {
   durable: ['@zf/config', 'proper-lockfile', 'xstate'],
   // Layer 3 (CLI centralizer)
   cli: [
+    '@zf/distribution',
     '@zf/server',
     '@zf/tui',
     '@zf/client',
@@ -107,6 +110,7 @@ test('the Stately SDK stays banned and package dependencies preserve the v2 4-la
       zod: '4.6.7',
       '@zf/ai': 'workspace:*',
       '@zf/config': 'workspace:*',
+      '@zf/distribution': 'workspace:*',
       '@zf/durable': 'workspace:*',
       '@zf/kit': 'workspace:*',
       '@zf/machines': 'workspace:*',
@@ -121,5 +125,21 @@ test('the Stately SDK stays banned and package dependencies preserve the v2 4-la
     expect(names.sort(), name).toEqual([...dependencies].sort());
     const manifest = await readFile(join('packages', name, 'package.json'), 'utf8');
     expect(manifest.includes('@statelyai/sdk'), name).toBe(false);
+  }
+});
+
+test('the launcher and distribution API build without the CLI, runtime or XState', async () => {
+  const result = await build({
+    entryPoints: ['packages/distribution/bin/launcher.ts', 'packages/distribution/src/index.ts'],
+    bundle: true,
+    external: ['zod'],
+    format: 'esm',
+    platform: 'node',
+    outdir: '.artifacts/distribution-check',
+    metafile: true,
+    write: false,
+  });
+  for (const path of Object.keys(result.metafile.inputs)) {
+    expect(path).toMatch(/^packages\/distribution\//);
   }
 });

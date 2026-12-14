@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, realpathSync, rmSync, renameSync } from 'node:
 import { join } from 'node:path';
 import { z } from 'zod';
 import { distribution, readJson, type Distribution } from './manifest.ts';
-import { installHome, type Registry } from './registry.ts';
+import type { Registry } from './registry.ts';
 import type { Archive } from './releases.ts';
 import { channelOf, compare } from './versions.ts';
 
@@ -17,13 +17,13 @@ const checkEngines = (pnpm: string, engines: Distribution['engines']): void => {
   }
 };
 
-const packageManager = (): string => {
-  const privatePnpm = join(installHome(), 'tools/pnpm');
+const packageManager = (home: string): string => {
+  const privatePnpm = join(home, 'tools/pnpm');
   return existsSync(privatePnpm) ? privatePnpm : 'pnpm';
 };
 
 export const prerequisites = (cwd: string): string => {
-  const pnpm = execFileSync(packageManager(), ['--version'], { cwd, encoding: 'utf8' }).trim();
+  const pnpm = execFileSync(packageManager(cwd), ['--version'], { cwd, encoding: 'utf8' }).trim();
   checkEngines(pnpm, { node: '>=24.16.0', pnpm: '>=12.18.0' });
   return pnpm;
 };
@@ -37,8 +37,8 @@ export const probe = (entry: string): Distribution => {
   return distribution.parse(JSON.parse(stdout));
 };
 
-const unpack = (stage: string, archive: Archive): Distribution => {
-  const pnpm = prerequisites(stage);
+const unpack = (stage: string, archive: Archive, home: string): Distribution => {
+  const pnpm = prerequisites(home);
   execFileSync(
     'tar',
     ['-xzf', '-', '--strip-components=1', '--no-same-owner', '--no-same-permissions'],
@@ -47,7 +47,7 @@ const unpack = (stage: string, archive: Archive): Distribution => {
   const info = checkPackage(stage, archive, pnpm);
   renameSync(join(stage, 'distribution-lock.yaml'), join(stage, 'pnpm-lock.yaml'));
   execFileSync(
-    packageManager(),
+    packageManager(home),
     ['--ignore-workspace', 'install', '--frozen-lockfile', '--ignore-scripts', '--ignore-pnpmfile'],
     {
       cwd: stage,
@@ -81,7 +81,7 @@ const checkPackage = (root: string, archive: Archive, pnpm: string): Distributio
 export const installArchive = (registry: Registry, archive: Archive): string => {
   const stage = mkdtempSync(join(registry.home, '.install-'));
   try {
-    const { version } = unpack(stage, archive);
+    const { version } = unpack(stage, archive, registry.home);
     registry.add(version, stage, archive.sha256);
     return version;
   } finally {

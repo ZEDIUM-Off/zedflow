@@ -44,6 +44,7 @@
     "@zf/ai": "workspace:*",
     "@zf/client": "workspace:*",
     "@zf/config": "workspace:*",
+    "@zf/distribution": "workspace:*",
     "@zf/durable": "workspace:*",
     "@zf/kit": "workspace:*",
     "@zf/machines": "workspace:*",

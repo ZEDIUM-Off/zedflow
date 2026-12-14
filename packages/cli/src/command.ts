@@ -1,4 +1,4 @@
-import { distributionCommand } from './distribution/version-command.ts';
+import { distributionCommand } from './commands/version-command.ts';
 import { routeClient } from './commands/routes.ts';
 import type { AuthInteraction } from '@zf/ai';
 import { ScopePaths } from '@zf/config';

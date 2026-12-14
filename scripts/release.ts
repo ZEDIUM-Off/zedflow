@@ -1,11 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { globSync, readFileSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
-import { describe, readJson } from '../packages/cli/src/distribution/manifest.ts';
-import { version } from '../packages/cli/src/distribution/versions.ts';
+import { describeDistribution, distributionVersion } from '@zf/distribution';
 import { PROTOCOL_VERSION } from '../packages/server/src/protocol.ts';
 
-const info = describe(process.cwd(), PROTOCOL_VERSION);
+const info = describeDistribution(process.cwd(), PROTOCOL_VERSION);
 const git = (...args: string[]): string => execFileSync('git', args, { encoding: 'utf8' }).trim();
 const notes = (): string => {
   const section = readFileSync('CHANGELOG.md', 'utf8')
@@ -29,7 +28,7 @@ const draft = (): void => {
   if (
     !info.commit ||
     git('status', '--porcelain') ||
-    !isDeepStrictEqual(info, readJson(`${path}.manifest.json`))
+    !isDeepStrictEqual(info, JSON.parse(readFileSync(`${path}.manifest.json`, 'utf8')))
   ) {
     throw new Error('Qualify a clean, committed revision before drafting');
   }
@@ -39,7 +38,7 @@ const draft = (): void => {
   console.log(`Local release notes: ${path}.md`);
 };
 const prepare = (target: string | undefined): void => {
-  const next = version.parse(target);
+  const next = distributionVersion.parse(target);
   const text = readFileSync('package.json', 'utf8');
   const updated = text.replace(`"version": "${info.version}"`, `"version": "${next}"`);
   if (next !== info.version && updated === text) {

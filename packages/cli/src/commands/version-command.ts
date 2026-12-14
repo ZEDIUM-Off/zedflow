@@ -1,16 +1,15 @@
-import { display } from './display.ts';
-import { manage, manages } from './manager.ts';
 import { dirname } from 'node:path';
 import { getDocsPath } from '@zf/kit';
 import { PROTOCOL_VERSION } from '@zf/server';
 import type { CliPresenter } from '../output/presenter.ts';
-import { describe } from './manifest.ts';
+import { describeDistribution } from '@zf/distribution';
+import { display, manage, manages } from '@zf/distribution/cli';
 
 const showVersion = (args: readonly string[], presenter: CliPresenter): number => {
   if (args.slice(1).some((arg) => !['--packages', '--json'].includes(arg))) {
     throw new Error('Usage: zf version [--packages] [--json]');
   }
-  const info = describe(dirname(getDocsPath()), PROTOCOL_VERSION, true);
+  const info = describeDistribution(dirname(getDocsPath()), PROTOCOL_VERSION, true);
   const installation =
     process.env['ZF_ACTIVE_INSTALLATION'] ?? (info.channel === 'dev' ? 'source' : 'archive');
   const title = `Zedflow ${info.version}`;

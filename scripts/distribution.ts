@@ -3,11 +3,11 @@ import { checksum, installer } from './installer.ts';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { build } from 'esbuild';
-import { describe, type Distribution } from '../packages/cli/src/distribution/manifest.ts';
+import { describeDistribution, type Distribution } from '@zf/distribution';
 import { PROTOCOL_VERSION } from '../packages/server/src/protocol.ts';
 
 export const writeManifest = (stage: string): Distribution => {
-  const info = describe(process.cwd(), PROTOCOL_VERSION);
+  const info = describeDistribution(process.cwd(), PROTOCOL_VERSION);
   if (info.commit && execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).trim()) {
     info.commit = null;
   }
@@ -20,12 +20,12 @@ export const releaseAssets = async (output: string, info: Distribution): Promise
   const files = [`${base}.tgz`, `${base}.manifest.json`, 'zf.mjs', 'install.sh'];
   writeFileSync(join(output, `${base}.manifest.json`), JSON.stringify(info, null, 2) + '\n');
   await build({
-    entryPoints: ['packages/cli/bin/launcher.ts'],
+    entryPoints: ['packages/distribution/bin/launcher.ts'],
     outfile: join(output, 'zf.mjs'),
     bundle: true,
     footer: {
       js: `/*
-${['NOTICE', 'LICENSE', 'packages/cli/node_modules/zod/LICENSE'].map((path) => readFileSync(path, 'utf8')).join('\n')}
+${['NOTICE', 'LICENSE', 'packages/distribution/node_modules/zod/LICENSE'].map((path) => readFileSync(path, 'utf8')).join('\n')}
 */`,
     },
     format: 'esm',

@@ -11,6 +11,7 @@ Check package dependencies with `pnpm test:quality`.
 | Layer | Packages | Responsibility |
 |---|---|---|
 | Foundation | `@zf/config`, `@zf/ai`, `@zf/tools` | Code validates configuration, accesses providers, and executes tools without importing XState. |
+| [Distribution](installation.md) | `@zf/distribution` | Code selects and installs runtimes. |
 | Runtime integration | `@zf/kit`, `@zf/durable` | Code binds agentic actors and persists native XState execution. |
 | [Clients](../clients/DOMAIN.md) | `@zf/client`, `@zf/server`, `@zf/tui` | Code connects applications to [runs](../product/terms/run/TERM.md) directly or through a transport. |
 | Harness | `@zf/cli` | Code loads TypeScript, resolves configuration, executes runs, and formats observations. |
@@ -48,9 +49,9 @@ Code retains credentials in scoped `auth.json` and custom provider models in sco
 
 Run `zf --help` to list commands.
 Set a [local default command](../clients/hosting.md#local-default-command) for bare `zf`.
-Use [the installed handbook](handbook.md) for the documentation that matches the CLI.
+Read [the installed handbook](handbook.md).
 
-The operator manages packages with pnpm and writes source directly.
+Manage project packages with pnpm.
 Code provides no `zf packages`, `zf tools`, `zf config set`, or `zf machines init` command.
 Code writes credentials through `auth.json` with mode `0600`.
 Code writes durable execution data under `.zedflow/runs/` and derived tool schemas under `.zedflow/cache/tool-schemas/`.
@@ -58,8 +59,7 @@ Code never rewrites operator configuration or machine source.
 
 ## Durable storage contract
 
-Code stores each machine run independently beneath the selected runs directory.
-Code keeps child machine persistence separate from parent checkpoints.
+Code stores each run separately, including child runs.
 
 | Path relative to the runs directory | Contract |
 |---|---|

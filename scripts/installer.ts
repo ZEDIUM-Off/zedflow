@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { readJson } from '../packages/cli/src/distribution/manifest.ts';
 
 export const checksum = (path: string): string =>
   createHash('sha256').update(readFileSync(path)).digest('hex');
@@ -20,7 +19,7 @@ const nativeIntegrity = (platform: string, pnpm: string): string => {
 export const installer = (output: string, version: string): void => {
   const metadata = z
     .object({ packageManager: z.string().regex(/^pnpm@\d+\.\d+\.\d+$/) })
-    .parse(readJson('package.json'));
+    .parse(JSON.parse(readFileSync('package.json', 'utf8')));
   const pnpm = metadata.packageManager.slice(5);
   let script = readFileSync('scripts/distribution/install.sh', 'utf8')
     .replaceAll('@VERSION@', version)

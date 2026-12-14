@@ -191,6 +191,9 @@ importers:
       '@zf/config':
         specifier: workspace:*
         version: link:packages/config
+      '@zf/distribution':
+        specifier: workspace:*
+        version: link:packages/distribution
       '@zf/durable':
         specifier: workspace:*
         version: link:packages/durable
@@ -260,6 +263,9 @@ importers:
       '@zf/config':
         specifier: workspace:*
         version: link:../config
+      '@zf/distribution':
+        specifier: workspace:*
+        version: link:../distribution
       '@zf/durable':
         specifier: workspace:*
         version: link:../durable
@@ -288,6 +294,12 @@ importers:
   packages/client: {}
 
   packages/config:
+    dependencies:
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
+  packages/distribution:
     dependencies:
       zod:
         specifier: 4.6.7

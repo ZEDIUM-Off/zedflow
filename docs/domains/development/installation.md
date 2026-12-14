@@ -86,3 +86,20 @@ Removing `local` forgets the link without deleting the checkout.
 
 After an interrupted write, check for running installers before inspecting `.changing` under the installation home.
 Compare `installations.json` with `versions/`. Move unregistered folders aside before removing a stale lock.
+
+## Workspace API
+
+Use `DistributionManager` from `@zf/distribution` to manage installations without parsing terminal arguments.
+The standalone launcher and `@zf/cli` share the `@zf/distribution/cli` adapter.
+The runtime CLI and release scripts supply the ZCP version from `@zf/server`.
+
+```ts [host]
+import { DistributionManager } from '@zf/distribution';
+
+const manager = new DistributionManager();
+const installed = await manager.versions();
+const releases = await manager.versions({ remote: true, channel: 'release' });
+```
+
+Pass an absolute directory to the constructor to isolate installations without changing environment variables.
+Use `manager.install({ release: '0.3.0' })` before `manager.use('0.3.0')`.

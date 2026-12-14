@@ -1,5 +1,5 @@
 import { expect, test } from 'vite-plus/test';
-import { manage, manages } from './manager.ts';
+import { manage, manages } from './cli.ts';
 
 test('rejects accidental writes and unknown management options', async () => {
   expect(manages('toString')).toBe(false);

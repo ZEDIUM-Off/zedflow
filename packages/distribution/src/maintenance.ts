@@ -5,6 +5,24 @@ import type { Registry } from './registry.ts';
 import { catalog, remoteArchive, type Asset } from './releases.ts';
 import { channelOf, select, compare } from './versions.ts';
 
+export interface Activation {
+  readonly active: string;
+  readonly version: string;
+}
+export type UpdateResult =
+  | { readonly current: string; readonly latest: string; readonly available: boolean }
+  | { readonly previous: string; readonly active: string };
+export type Diagnosis =
+  | { readonly home: string; readonly active: 'none'; readonly next: string }
+  | {
+      readonly home: string;
+      readonly active: string;
+      readonly node: string;
+      readonly pnpm: string;
+      readonly version: string;
+      readonly docs: boolean;
+    };
+
 const ensureInstalled = async (
   registry: Registry,
   latest: string,
@@ -17,7 +35,7 @@ const ensureInstalled = async (
     throw new Error('Installed digest differs from release');
   }
 };
-export const update = async (registry: Registry, check: boolean): Promise<unknown> => {
+export const update = async (registry: Registry, check: boolean): Promise<UpdateResult> => {
   const current = registry.state.active;
   if (!current || current === 'local') {
     throw new Error('Select a managed version first. Update linked checkouts with Git.');
@@ -33,7 +51,7 @@ export const update = async (registry: Registry, check: boolean): Promise<unknow
   return { previous: current, active: latest };
 };
 
-export const activate = (registry: Registry, target: string): unknown => {
+export const activate = (registry: Registry, target: string): Activation => {
   const info = probe(registry.entry(target));
   if (target !== 'local' && target !== info.version) {
     throw new Error('Installed version mismatch');
@@ -41,7 +59,7 @@ export const activate = (registry: Registry, target: string): unknown => {
   registry.activate(target);
   return { active: target, version: info.version };
 };
-export const diagnose = (registry: Registry): unknown => {
+export const diagnose = (registry: Registry): Diagnosis => {
   if (!registry.state.active) {
     return { home: registry.home, active: 'none', next: 'Run zf versions, then zf use <version>.' };
   }
