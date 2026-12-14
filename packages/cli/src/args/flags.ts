@@ -34,7 +34,8 @@ type BooleanFlagKey =
   | 'ephemeral'
   | 'trace'
   | 'oauth'
-  | 'flat';
+  | 'flat'
+  | 'open';
 
 type IntFlagKey = 'maxStates' | 'restartLimit' | 'limit';
 
@@ -77,6 +78,7 @@ export const BOOLEAN_FLAG_MAP: Readonly<Record<string, BooleanFlagKey>> = {
   '--trace': 'trace',
   '--oauth': 'oauth',
   '--flat': 'flat',
+  '--open': 'open',
 };
 
 export const INT_FLAG_MAP: Readonly<Record<string, IntFlagKey>> = {

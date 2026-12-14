@@ -25,6 +25,7 @@ test "$("$zf" docs path)" = "$package/docs"
 "$zf" docs domains/product/terms/run/TERM.md | cmp - "$root/docs/domains/product/terms/run/TERM.md"
 "$zf" docs ../../docs/domains/agents/runtime.md | cmp - "$root/docs/domains/agents/runtime.md"
 diff -r "$root/docs/domains" "$package/docs/domains"
+diff -r "$root/.artifacts/docs/site" "$package/docs-site"
 for source in docs skills; do
   (cd "$root" && find "$source" -type f ! -path 'docs/.vitepress/*' ! -path 'docs/public/*' -print0) |
     while IFS= read -r -d '' file; do cmp "$root/$file" "$package/$file"; done

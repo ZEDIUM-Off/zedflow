@@ -37,6 +37,7 @@ export interface CliFlags {
   readonly status?: string;
   readonly oauth: boolean;
   readonly flat: boolean;
+  readonly open: boolean;
   readonly limit?: number;
 }
 
@@ -138,6 +139,7 @@ const createInitialFlags = (): MutableFlags => ({
   trace: false,
   oauth: false,
   flat: false,
+  open: false,
 });
 
 export const parseCliArgs = (argv: readonly string[]): ParsedCliArgs => {

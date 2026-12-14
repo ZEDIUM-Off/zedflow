@@ -22,9 +22,9 @@
     "docs:dev": "vitepress dev docs",
     "docs:build": "vitepress build docs",
     "docs:preview": "vitepress preview docs",
-    "docs:verify": "python3 -I scripts/docs/examples.py && pnpm docs:build && pnpm pack:cli && bash scripts/docs/verify.sh",
+    "docs:verify": "python3 -I scripts/docs/examples.py && pnpm pack:cli && bash scripts/docs/verify.sh",
     "docs:check": "python3 -I scripts/docs/check.py",
-    "pack:cli": "pnpm docs:check && node scripts/pack-cli.ts"
+    "pack:cli": "pnpm docs:check && pnpm docs:build && node scripts/pack-cli.ts"
   },
   "dependencies": {
     "@zf/cli": "workspace:*"

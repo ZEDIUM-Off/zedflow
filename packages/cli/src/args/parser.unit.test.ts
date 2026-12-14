@@ -126,4 +126,6 @@ test('keeps remote targets and explicit local grants separate', () => {
       .flags,
   ).toMatchObject({ allowControl: true, allowStart: true, socket: '/runtime/s' });
   expect(parseCliArgs(['run', 'demo', '--zcp']).flags.zcp).toBe(true);
+  expect(parseCliArgs(['docs', 'domains/clients/hosting.md', '--open']).flags.open).toBe(true);
+  expect(() => parseCliArgs(['docs', '--open=true'])).toThrow(/does not accept a value/);
 });

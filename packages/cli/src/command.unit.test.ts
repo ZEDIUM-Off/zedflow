@@ -79,6 +79,7 @@ describe('Command', () => {
     expect(stdout.chunks.join('')).toContain(
       '<run|runs|config|auth|models|machines|docs|roots|serve|tui>',
     );
+    expect(stdout.chunks.join('')).toContain('--open');
     expect(stdout.chunks.join('')).not.toContain('scaffold');
   });
 

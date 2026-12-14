@@ -1,10 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import {
   copyFileSync,
+  existsSync,
   globSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   writeFileSync,
 } from 'node:fs';
@@ -81,6 +83,35 @@ const installResources = (stage: string): void => {
   }
 };
 
+const copySiteTree = (sourceDir: string, targetDir: string): void => {
+  for (const entry of readdirSync(sourceDir, { withFileTypes: true })) {
+    const source = join(sourceDir, entry.name);
+    const target = join(targetDir, entry.name);
+    if (entry.isSymbolicLink()) {
+      throw new Error(`Unexpected symlink in built documentation site: ${source}`);
+    }
+    if (entry.isDirectory()) {
+      mkdirSync(target, { recursive: true });
+      copySiteTree(source, target);
+    } else if (entry.isFile()) {
+      copyFileSync(source, target);
+    }
+  }
+};
+
+const installDocsSite = (stage: string): void => {
+  const sourceRoot = resolve('.artifacts/docs/site');
+  const indexFile = join(sourceRoot, 'index.html');
+  if (!existsSync(indexFile) || !lstatSync(indexFile).isFile()) {
+    throw new Error(
+      'Missing built documentation site at .artifacts/docs/site; run pnpm docs:build',
+    );
+  }
+  const targetRoot = join(stage, 'docs-site');
+  mkdirSync(targetRoot, { recursive: true });
+  copySiteTree(sourceRoot, targetRoot);
+};
+
 const output = resolve('.artifacts/cli');
 mkdirSync(output, { recursive: true });
 const stage = mkdtempSync(join(output, 'package-'));
@@ -104,6 +135,7 @@ writeFileSync(
   ),
 );
 installResources(stage);
+installDocsSite(stage);
 await build({
   entryPoints: sources,
   outdir: join(stage, bin),

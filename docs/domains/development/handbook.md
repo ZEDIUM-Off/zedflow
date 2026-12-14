@@ -7,6 +7,9 @@ description: Read when you need local instructions, configure an agent or publis
 Use `zf docs` to read the [index](../../index.md) for your installation.
 Read the matching domain before choosing a guide.
 Use `zf docs domains/product/terms/run/TERM.md` to read one definition.
+Use `zf docs --open` to browse the local documentation site in a browser.
+Use `zf docs domains/clients/hosting.md --open` to open a specific page.
+Code serves the installed site on `127.0.0.1` in the foreground until Ctrl+C.
 
 ## Coding agents
 
@@ -43,5 +46,5 @@ Keep executable recipes beside their skill.
 Run `pnpm docs:check` to validate navigation and skill links.
 Run `pnpm docs:dev` to preview edits.
 Run `pnpm docs:build` to build the searchable site.
-Run `pnpm pack:cli` to prepare a local CLI archive with the same Markdown and skills.
+Run `pnpm pack:cli` to build the site and package the CLI archive.
 Run `pnpm docs:verify` to test a local installation offline from a separate working directory.

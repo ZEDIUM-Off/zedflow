@@ -1,8 +1,11 @@
 """Exercise installed resources, runtime imports and a non-TypeScript stdio client without credentials."""
+import http.client
 import json
+import os
 from pathlib import Path
 import re
 import select
+import socket
 import subprocess
 import sys
 
@@ -14,6 +17,60 @@ route = re.search(r'\(([^)]+/zcp.md)\)', skill.read_text())[1]
 page = (skill.parent / route).resolve()
 assert page.is_relative_to(Path(paths['docs']))
 assert page.read_bytes() == subprocess.check_output([zf, 'docs', route])
+
+
+def request_local(port, method, target, host=None):
+    conn = http.client.HTTPConnection('127.0.0.1', port, timeout=10)
+    try:
+        headers = {} if host is None else {'Host': host}
+        conn.request(method, target, headers=headers)
+        resp = conn.getresponse()
+        return resp.status, dict(resp.getheaders()), resp.read()
+    finally:
+        conn.close()
+
+
+for invalid in (['docs', 'path', '--open'], ['docs', '--open', '--json'], ['docs', '--open', '--root', 'demo']):
+    bad = subprocess.run([zf, *invalid], capture_output=True, text=True)
+    assert bad.returncode == 1 and 'Documentation must not load this file' not in bad.stderr, bad
+
+headless_env = {**os.environ, 'SSH_CONNECTION': '1', 'DISPLAY': '', 'WAYLAND_DISPLAY': ''}
+site = Path(package, 'docs-site')
+with subprocess.Popen([zf, 'docs', 'domains/clients/hosting.md', '--open'],
+                      text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                      env=headless_env) as docs_proc:
+    if not select.select([docs_proc.stdout], [], [], 15)[0]:
+        docs_proc.kill()
+        raise TimeoutError('docs --open did not print URL')
+    first_line = docs_proc.stdout.readline().strip()
+    match = re.search(r'http://127\.0\.0\.1:(\d+)/domains/clients/hosting\.html$', first_line)
+    assert match, first_line
+    port = int(match.group(1))
+    status, headers, body = request_local(port, 'GET', '/domains/clients/hosting.html')
+    assert status == 200 and 'text/html' in headers.get('Content-Type', '')
+    assert body == (site / 'domains/clients/hosting.html').read_bytes()
+    status, headers, body = request_local(port, 'GET', '/')
+    assert status == 200 and body == (site / 'index.html').read_bytes()
+    status, headers, body = request_local(port, 'HEAD', '/brand.css')
+    assert status == 200 and 'text/css' in headers.get('Content-Type', '') and body == b''
+    assert int(headers['Content-Length']) == (site / 'brand.css').stat().st_size
+    search_chunk = next((site / 'assets/chunks').glob('@localSearchIndex*.js'))
+    status, headers, _ = request_local(port, 'GET', f'/assets/chunks/{search_chunk.name}')
+    assert status == 200 and 'text/javascript' in headers.get('Content-Type', '')
+    font_file = next((site / 'assets').glob('*.woff2'))
+    status, headers, _ = request_local(port, 'GET', f'/assets/{font_file.name}')
+    assert status == 200 and headers.get('Content-Type') == 'font/woff2'
+    assert request_local(port, 'GET', '/%2e%2e/package.json')[0] == 403
+    assert request_local(port, 'GET', '/', host='evil.example')[0] == 403
+    assert request_local(port, 'POST', '/')[0] == 405
+    docs_proc.terminate()
+    assert docs_proc.wait(timeout=10) == 0
+
+try:
+    with socket.create_connection(('127.0.0.1', port), timeout=1):
+        raise AssertionError('docs --open did not release loopback port')
+except OSError:
+    pass
 
 Path('demo/.zedflow').mkdir(parents=True)
 Path('home').mkdir()
@@ -57,4 +114,4 @@ with subprocess.Popen([zf, 'serve', 'demo', '--global-dir', 'home', '--allow-sta
     assert not view['interactive'] and not view['events'] and view['data']['turnCount'] == 0
     server.stdin.close()
     assert server.wait(timeout=10) == 0
-print('Verified installed skill route in CodeCall, machine configuration, ZCP negotiation and idle launch.')
+print('Verified installed docs --open, skill route in CodeCall, machine configuration, ZCP negotiation and idle launch.')

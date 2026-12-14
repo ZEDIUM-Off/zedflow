@@ -19,12 +19,10 @@ const assertRemote = (flags: CliFlags): void => {
     flags.allowControl,
     flags.structure,
   ];
-  if (
+  const hasLocalOption =
     local.some((value) => value !== undefined) ||
-    flags.sets.length ||
-    flags.ephemeral ||
-    flags.trace
-  ) {
+    [flags.sets.length > 0, flags.ephemeral, flags.trace, flags.open].some(Boolean);
+  if (hasLocalOption) {
     throw new Error('Remote requests cannot configure a local runtime');
   }
 };
@@ -57,6 +55,10 @@ const validateAttachment = ({ command, flags, subargs }: ParsedCliArgs): void =>
 export const routeClient = (parsed: ParsedCliArgs): CommandHandler | undefined => {
   validateAttachment(parsed);
   const { command, flags } = parsed;
+  if (command === 'docs') {
+    assertDocsRoute(flags);
+    return undefined;
+  }
   if (flags.connect !== undefined) {
     assertRemote(flags);
     return new ClientCommand();
@@ -64,11 +66,22 @@ export const routeClient = (parsed: ParsedCliArgs): CommandHandler | undefined =
   if (flags.zcp && command === 'run') {
     return new ServeCommand();
   }
-  if (command === 'serve' || command === 'serv') {
+  return routeLocalCommand(parsed);
+};
+
+const routeLocalCommand = (parsed: ParsedCliArgs): CommandHandler | undefined => {
+  if (parsed.command === 'serve' || parsed.command === 'serv') {
     return undefined;
   }
-  assertLocal(flags);
+  assertLocal(parsed.flags);
   return isClientRequest(parsed) ? new ClientCommand() : undefined;
+};
+
+const assertDocsRoute = (flags: CliFlags): void => {
+  assertLocal(flags);
+  if (flags.connect !== undefined || flags.root !== undefined) {
+    throw new Error('zf docs cannot be used with --connect or --root');
+  }
 };
 
 const assertLocal = (flags: CliFlags): void => {
