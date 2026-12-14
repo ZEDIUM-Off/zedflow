@@ -64,7 +64,10 @@ The host opens a root on first access.
 
 ## Local default command
 
-Set `defaultCommand` in `./zedflow.config.ts` inside a trusted directory to run bare `zf`:
+Bare `zf` evaluates `./zedflow.config.ts` even when the file declares no default command.
+Use `zf --help` in untrusted directories.
+
+Set `defaultCommand` to the arguments you normally type after `zf`, one string per argument:
 
 ```ts [host]
 import { defineZedflowConfig } from '@zf/config';
@@ -74,7 +77,8 @@ export default defineZedflowConfig({
 });
 ```
 
-Use `zf --help` or any explicit argument to bypass local default discovery.
+Any explicit argument bypasses default command discovery.
+Without a default, bare `zf` prints help.
 Code ignores `defaultCommand` in `~/.zedflow/zedflow.config.ts` and ancestor directories.
 Code strips `defaultCommand` from resolved machine options.
 
@@ -98,7 +102,8 @@ The graph describes static transitions, not every dynamic decision.
 Choose the correct root explicitly.
 The host neither creates the marker nor searches parent directories.
 
-Migration note: the host registry uses `roots`, `zf roots list`, `--root`, `rootId`, `openRoot` and `rootClient` in place of the former `projects`, `zf projects list`, `--project`, `projectId`, `openProject` and `projectClient` names.
+Replace `projects`, `zf projects list` and `--project` with `roots`, `zf roots list` and `--root`.
+In TypeScript, replace `projectId`, `openProject` and `projectClient` with `rootId`, `openRoot` and `rootClient`.
 Storage scopes (`--scope project`) and local project config files remain unchanged.
 
 Continue with [client commands and transports](operations.md).

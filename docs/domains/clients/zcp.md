@@ -59,7 +59,7 @@ Choose a unique `subscriptionId` and register its listener **before** sending th
 The host sends `run/update` notifications with `params.subscriptionId`, `params.sequence` and `params.update`.
 A `snapshot` update carries `view` and precedes the subscription response.
 `activity` and `emitted` updates carry `event`.
-In an `activity` update, `event.rootId` is the XState actor session identifier, distinct from `RunView.rootId`.
+With `--structure`, an `activity` update uses `event.rootId` for the root actor’s session identifier, distinct from `RunView.rootId`.
 Expect contiguous sequences starting at one for each subscription.
 A snapshot version can skip values.
 
